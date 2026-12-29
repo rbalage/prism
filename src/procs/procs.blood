@@ -2,7 +2,7 @@
 /// become per-process rates, and the signals a caller may send. Every function here is pure; the
 /// readings themselves come from the `Procs` service (`procs/sys.blood`), so tests feed fixtures.
 /// Kept apart from the app so it can move to `pkg/procs` unchanged.
-namespace istat.procs
+namespace prism.procs
 
 /// A process's scheduling state as the kernel names it.
 @derive(Copy, std.Eq, std.Show)

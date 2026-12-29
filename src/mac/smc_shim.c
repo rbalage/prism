@@ -8,66 +8,66 @@
 #include <stdint.h>
 #include <string.h>
 
-#define ISTAT_SMC_MAX_FANS 8
-#define ISTAT_SMC_CMD_READ_VALUE 5
-#define ISTAT_SMC_CMD_WRITE_VALUE 6
-#define ISTAT_SMC_CMD_KEY_BY_INDEX 8
-#define ISTAT_SMC_CMD_KEY_INFO 9
-#define ISTAT_SMC_RESULT_NOT_FOUND 132
-#define ISTAT_SMC_FLOAT_TYPE 1718383648u // FourCC "flt ".
+#define PRISM_SMC_MAX_FANS 8
+#define PRISM_SMC_CMD_READ_VALUE 5
+#define PRISM_SMC_CMD_WRITE_VALUE 6
+#define PRISM_SMC_CMD_KEY_BY_INDEX 8
+#define PRISM_SMC_CMD_KEY_INFO 9
+#define PRISM_SMC_RESULT_NOT_FOUND 132
+#define PRISM_SMC_FLOAT_TYPE 1718383648u // FourCC "flt ".
 
 // Negative results are errors; zero is a valid empty fan list or successful write.
-#define ISTAT_SMC_ERR_INVALID -1
-#define ISTAT_SMC_ERR_UNAVAILABLE -2
-#define ISTAT_SMC_ERR_IOKIT -3
-#define ISTAT_SMC_ERR_KEY -4
-#define ISTAT_SMC_ERR_TYPE -5
+#define PRISM_SMC_ERR_INVALID -1
+#define PRISM_SMC_ERR_UNAVAILABLE -2
+#define PRISM_SMC_ERR_IOKIT -3
+#define PRISM_SMC_ERR_KEY -4
+#define PRISM_SMC_ERR_TYPE -5
 
 // The app samples fans every few seconds. Cache the actual-key list per
 // connection instead of walking every SMC key on each sample.
-static uint32_t istat_smc_cache_handle = 0;
-static int istat_smc_cache_count = -1;
-static char istat_smc_cache_keys[ISTAT_SMC_MAX_FANS][5];
+static uint32_t prism_smc_cache_handle = 0;
+static int prism_smc_cache_count = -1;
+static char prism_smc_cache_keys[PRISM_SMC_MAX_FANS][5];
 
 // These layouts mirror the repr(C) types in macmon's sources.rs. In particular,
 // do not pack KeyData: its natural alignment produces the 80-byte SMC payload.
 typedef struct {
     uint8_t major, minor, build, reserved;
     uint16_t release;
-} IstSmcVersion;
+} PrismSmcVersion;
 
 typedef struct {
     uint16_t version, length;
     uint32_t cpu_p_limit, gpu_p_limit, mem_p_limit;
-} IstSmcPLimitData;
+} PrismSmcPLimitData;
 
 typedef struct {
     uint32_t data_size, data_type;
     uint8_t data_attributes;
-} IstSmcKeyInfo;
+} PrismSmcKeyInfo;
 
 typedef struct {
     uint32_t key;
-    IstSmcVersion vers;
-    IstSmcPLimitData p_limit_data;
-    IstSmcKeyInfo key_info;
+    PrismSmcVersion vers;
+    PrismSmcPLimitData p_limit_data;
+    PrismSmcKeyInfo key_info;
     uint8_t result, status, data8;
     uint32_t data32;
     uint8_t bytes[32];
-} IstSmcKeyData;
+} PrismSmcKeyData;
 
-_Static_assert(sizeof(IstSmcKeyData) == 80, "Unexpected SMC KeyData layout");
-_Static_assert(offsetof(IstSmcKeyData, data32) == 44, "Unexpected SMC data32 offset");
-_Static_assert(offsetof(IstSmcKeyData, bytes) == 48, "Unexpected SMC bytes offset");
+_Static_assert(sizeof(PrismSmcKeyData) == 80, "Unexpected SMC KeyData layout");
+_Static_assert(offsetof(PrismSmcKeyData, data32) == 44, "Unexpected SMC data32 offset");
+_Static_assert(offsetof(PrismSmcKeyData, bytes) == 48, "Unexpected SMC bytes offset");
 
-static uint32_t istat_smc_key_id(const char key[5]) {
+static uint32_t prism_smc_key_id(const char key[5]) {
     return ((uint32_t)(uint8_t)key[0] << 24) |
            ((uint32_t)(uint8_t)key[1] << 16) |
            ((uint32_t)(uint8_t)key[2] << 8) |
            (uint32_t)(uint8_t)key[3];
 }
 
-static void istat_smc_key_name(uint32_t id, char key[5]) {
+static void prism_smc_key_name(uint32_t id, char key[5]) {
     key[0] = (char)((id >> 24) & 0xff);
     key[1] = (char)((id >> 16) & 0xff);
     key[2] = (char)((id >> 8) & 0xff);
@@ -77,74 +77,74 @@ static void istat_smc_key_name(uint32_t id, char key[5]) {
 
 // Selector 2 is the AppleSMCKeysEndpoint struct-method channel. A fresh output
 // buffer and an explicit size check prevent short responses being read as data.
-static int istat_smc_call(io_connect_t connection, IstSmcKeyData *input,
-                          IstSmcKeyData *output) {
-    if (connection == 0) return ISTAT_SMC_ERR_UNAVAILABLE;
+static int prism_smc_call(io_connect_t connection, PrismSmcKeyData *input,
+                          PrismSmcKeyData *output) {
+    if (connection == 0) return PRISM_SMC_ERR_UNAVAILABLE;
     memset(output, 0, sizeof(*output));
     size_t output_size = sizeof(*output);
     kern_return_t kr = IOConnectCallStructMethod(connection, 2, input, sizeof(*input),
                                                  output, &output_size);
-    if (kr != KERN_SUCCESS || output_size != sizeof(*output)) return ISTAT_SMC_ERR_IOKIT;
-    if (output->result == ISTAT_SMC_RESULT_NOT_FOUND) return ISTAT_SMC_ERR_KEY;
-    if (output->result != 0) return ISTAT_SMC_ERR_KEY;
+    if (kr != KERN_SUCCESS || output_size != sizeof(*output)) return PRISM_SMC_ERR_IOKIT;
+    if (output->result == PRISM_SMC_RESULT_NOT_FOUND) return PRISM_SMC_ERR_KEY;
+    if (output->result != 0) return PRISM_SMC_ERR_KEY;
     return 0;
 }
 
-static int istat_smc_read_key_info(io_connect_t connection, uint32_t key_id,
-                                   IstSmcKeyInfo *info) {
-    IstSmcKeyData input;
+static int prism_smc_read_key_info(io_connect_t connection, uint32_t key_id,
+                                   PrismSmcKeyInfo *info) {
+    PrismSmcKeyData input;
     memset(&input, 0, sizeof(input));
-    input.data8 = ISTAT_SMC_CMD_KEY_INFO;
+    input.data8 = PRISM_SMC_CMD_KEY_INFO;
     input.key = key_id;
-    IstSmcKeyData output;
-    int rc = istat_smc_call(connection, &input, &output);
+    PrismSmcKeyData output;
+    int rc = prism_smc_call(connection, &input, &output);
     if (rc != 0) return rc;
     *info = output.key_info;
     return 0;
 }
 
-static int istat_smc_read_value(io_connect_t connection, uint32_t key_id,
-                                IstSmcKeyInfo info, IstSmcKeyData *output) {
-    IstSmcKeyData input;
+static int prism_smc_read_value(io_connect_t connection, uint32_t key_id,
+                                PrismSmcKeyInfo info, PrismSmcKeyData *output) {
+    PrismSmcKeyData input;
     memset(&input, 0, sizeof(input));
-    input.data8 = ISTAT_SMC_CMD_READ_VALUE;
+    input.data8 = PRISM_SMC_CMD_READ_VALUE;
     input.key = key_id;
     input.key_info = info;
-    return istat_smc_call(connection, &input, output);
+    return prism_smc_call(connection, &input, output);
 }
 
 // Read a four-byte little-endian SMC float. Missing keys and wrong types are
 // reported separately so callers can skip a fan without losing the whole sample.
-static int istat_smc_read_float(io_connect_t connection, const char key[5], float *value) {
-    if (value == NULL) return ISTAT_SMC_ERR_INVALID;
+static int prism_smc_read_float(io_connect_t connection, const char key[5], float *value) {
+    if (value == NULL) return PRISM_SMC_ERR_INVALID;
     *value = 0.0f;
-    IstSmcKeyInfo info;
-    int rc = istat_smc_read_key_info(connection, istat_smc_key_id(key), &info);
+    PrismSmcKeyInfo info;
+    int rc = prism_smc_read_key_info(connection, prism_smc_key_id(key), &info);
     if (rc != 0) return rc;
-    if (info.data_size != 4 || info.data_type != ISTAT_SMC_FLOAT_TYPE)
-        return ISTAT_SMC_ERR_TYPE;
-    IstSmcKeyData output;
-    rc = istat_smc_read_value(connection, istat_smc_key_id(key), info, &output);
+    if (info.data_size != 4 || info.data_type != PRISM_SMC_FLOAT_TYPE)
+        return PRISM_SMC_ERR_TYPE;
+    PrismSmcKeyData output;
+    rc = prism_smc_read_value(connection, prism_smc_key_id(key), info, &output);
     if (rc != 0) return rc;
     uint32_t bits = (uint32_t)output.bytes[0] |
                     ((uint32_t)output.bytes[1] << 8) |
                     ((uint32_t)output.bytes[2] << 16) |
                     ((uint32_t)output.bytes[3] << 24);
     memcpy(value, &bits, sizeof(bits));
-    if (!isfinite(*value) || *value < 0.0f) return ISTAT_SMC_ERR_TYPE;
+    if (!isfinite(*value) || *value < 0.0f) return PRISM_SMC_ERR_TYPE;
     return 0;
 }
 
-static int istat_smc_write_float(io_connect_t connection, const char key[5], float value) {
-    IstSmcKeyInfo info;
-    int rc = istat_smc_read_key_info(connection, istat_smc_key_id(key), &info);
+static int prism_smc_write_float(io_connect_t connection, const char key[5], float value) {
+    PrismSmcKeyInfo info;
+    int rc = prism_smc_read_key_info(connection, prism_smc_key_id(key), &info);
     if (rc != 0) return rc;
-    if (info.data_size != 4 || info.data_type != ISTAT_SMC_FLOAT_TYPE)
-        return ISTAT_SMC_ERR_TYPE;
-    IstSmcKeyData input;
+    if (info.data_size != 4 || info.data_type != PRISM_SMC_FLOAT_TYPE)
+        return PRISM_SMC_ERR_TYPE;
+    PrismSmcKeyData input;
     memset(&input, 0, sizeof(input));
-    input.data8 = ISTAT_SMC_CMD_WRITE_VALUE;
-    input.key = istat_smc_key_id(key);
+    input.data8 = PRISM_SMC_CMD_WRITE_VALUE;
+    input.key = prism_smc_key_id(key);
     // The SMC write channel expects only dataSize in keyInfo. Passing the
     // complete read metadata makes AppleSMCClient reject the write with
     // kIOReturnUnsupported on Apple Silicon.
@@ -155,33 +155,33 @@ static int istat_smc_write_float(io_connect_t connection, const char key[5], flo
     input.bytes[1] = (uint8_t)((bits >> 8) & 0xff);
     input.bytes[2] = (uint8_t)((bits >> 16) & 0xff);
     input.bytes[3] = (uint8_t)((bits >> 24) & 0xff);
-    IstSmcKeyData output;
-    return istat_smc_call(connection, &input, &output);
+    PrismSmcKeyData output;
+    return prism_smc_call(connection, &input, &output);
 }
 
-static int istat_smc_write_byte(io_connect_t connection, const char key[5], uint8_t value) {
-    IstSmcKeyInfo info;
-    int rc = istat_smc_read_key_info(connection, istat_smc_key_id(key), &info);
+static int prism_smc_write_byte(io_connect_t connection, const char key[5], uint8_t value) {
+    PrismSmcKeyInfo info;
+    int rc = prism_smc_read_key_info(connection, prism_smc_key_id(key), &info);
     if (rc != 0) return rc;
-    if (info.data_size != 1) return ISTAT_SMC_ERR_TYPE;
-    IstSmcKeyData input;
+    if (info.data_size != 1) return PRISM_SMC_ERR_TYPE;
+    PrismSmcKeyData input;
     memset(&input, 0, sizeof(input));
-    input.data8 = ISTAT_SMC_CMD_WRITE_VALUE;
-    input.key = istat_smc_key_id(key);
+    input.data8 = PRISM_SMC_CMD_WRITE_VALUE;
+    input.key = prism_smc_key_id(key);
     input.key_info.data_size = info.data_size;
     input.bytes[0] = value;
-    IstSmcKeyData output;
-    return istat_smc_call(connection, &input, &output);
+    PrismSmcKeyData output;
+    return prism_smc_call(connection, &input, &output);
 }
 
-static int istat_smc_key_count(io_connect_t connection, uint32_t *count) {
+static int prism_smc_key_count(io_connect_t connection, uint32_t *count) {
     const char key[5] = { '#', 'K', 'E', 'Y', '\0' };
-    IstSmcKeyInfo info;
-    int rc = istat_smc_read_key_info(connection, istat_smc_key_id(key), &info);
+    PrismSmcKeyInfo info;
+    int rc = prism_smc_read_key_info(connection, prism_smc_key_id(key), &info);
     if (rc != 0) return rc;
-    if (info.data_size < 4 || info.data_size > 32) return ISTAT_SMC_ERR_TYPE;
-    IstSmcKeyData output;
-    rc = istat_smc_read_value(connection, istat_smc_key_id(key), info, &output);
+    if (info.data_size < 4 || info.data_size > 32) return PRISM_SMC_ERR_TYPE;
+    PrismSmcKeyData output;
+    rc = prism_smc_read_value(connection, prism_smc_key_id(key), info, &output);
     if (rc != 0) return rc;
     // #KEY is a big-endian u32, unlike the little-endian float payloads.
     *count = ((uint32_t)output.bytes[0] << 24) |
@@ -191,19 +191,19 @@ static int istat_smc_key_count(io_connect_t connection, uint32_t *count) {
     return 0;
 }
 
-static int istat_smc_key_by_index(io_connect_t connection, uint32_t index, char key[5]) {
-    IstSmcKeyData input;
+static int prism_smc_key_by_index(io_connect_t connection, uint32_t index, char key[5]) {
+    PrismSmcKeyData input;
     memset(&input, 0, sizeof(input));
-    input.data8 = ISTAT_SMC_CMD_KEY_BY_INDEX;
+    input.data8 = PRISM_SMC_CMD_KEY_BY_INDEX;
     input.data32 = index;
-    IstSmcKeyData output;
-    int rc = istat_smc_call(connection, &input, &output);
+    PrismSmcKeyData output;
+    int rc = prism_smc_call(connection, &input, &output);
     if (rc != 0) return rc;
-    istat_smc_key_name(output.key, key);
+    prism_smc_key_name(output.key, key);
     return 0;
 }
 
-static int istat_smc_is_actual_key(const char key[5]) {
+static int prism_smc_is_actual_key(const char key[5]) {
     // F0Ac, F1Ac, ...; the first two bytes identify the fan and suffix the value.
     return key[0] == 'F' && key[1] >= '0' && key[1] <= '9' &&
            key[2] == 'A' && key[3] == 'c' && key[4] == '\0';
@@ -211,41 +211,41 @@ static int istat_smc_is_actual_key(const char key[5]) {
 
 // Keep the lexicographically first eight actual keys, even if the SMC enumerates
 // them out of order. This also removes duplicates before fan indices are exposed.
-static void istat_smc_insert_key(char keys[ISTAT_SMC_MAX_FANS][5], int *count,
+static void prism_smc_insert_key(char keys[PRISM_SMC_MAX_FANS][5], int *count,
                                  const char key[5]) {
     int at = 0;
     while (at < *count && strcmp(keys[at], key) < 0) ++at;
     if (at < *count && strcmp(keys[at], key) == 0) return;
-    if (*count == ISTAT_SMC_MAX_FANS && at == ISTAT_SMC_MAX_FANS) return;
-    int last = (*count < ISTAT_SMC_MAX_FANS) ? *count : ISTAT_SMC_MAX_FANS - 1;
+    if (*count == PRISM_SMC_MAX_FANS && at == PRISM_SMC_MAX_FANS) return;
+    int last = (*count < PRISM_SMC_MAX_FANS) ? *count : PRISM_SMC_MAX_FANS - 1;
     for (int j = last; j > at; --j) memcpy(keys[j], keys[j - 1], 5);
     memcpy(keys[at], key, 5);
-    if (*count < ISTAT_SMC_MAX_FANS) ++*count;
+    if (*count < PRISM_SMC_MAX_FANS) ++*count;
 }
 
-static int istat_smc_collect_keys(io_connect_t connection,
-                                  char keys[ISTAT_SMC_MAX_FANS][5], int *count) {
-    if (connection == (io_connect_t)istat_smc_cache_handle && istat_smc_cache_count >= 0) {
-        memcpy(keys, istat_smc_cache_keys, sizeof(istat_smc_cache_keys));
-        *count = istat_smc_cache_count;
+static int prism_smc_collect_keys(io_connect_t connection,
+                                  char keys[PRISM_SMC_MAX_FANS][5], int *count) {
+    if (connection == (io_connect_t)prism_smc_cache_handle && prism_smc_cache_count >= 0) {
+        memcpy(keys, prism_smc_cache_keys, sizeof(prism_smc_cache_keys));
+        *count = prism_smc_cache_count;
         return 0;
     }
     uint32_t total = 0;
-    int rc = istat_smc_key_count(connection, &total);
+    int rc = prism_smc_key_count(connection, &total);
     if (rc != 0) return rc;
     *count = 0;
     for (uint32_t i = 0; i < total; ++i) {
         char key[5];
-        if (istat_smc_key_by_index(connection, i, key) != 0) continue;
-        if (istat_smc_is_actual_key(key)) istat_smc_insert_key(keys, count, key);
+        if (prism_smc_key_by_index(connection, i, key) != 0) continue;
+        if (prism_smc_is_actual_key(key)) prism_smc_insert_key(keys, count, key);
     }
-    istat_smc_cache_handle = (uint32_t)connection;
-    istat_smc_cache_count = *count;
-    memcpy(istat_smc_cache_keys, keys, sizeof(istat_smc_cache_keys));
+    prism_smc_cache_handle = (uint32_t)connection;
+    prism_smc_cache_count = *count;
+    memcpy(prism_smc_cache_keys, keys, sizeof(prism_smc_cache_keys));
     return 0;
 }
 
-static void istat_smc_aux_key(const char actual[5], char suffix[2], char out[5]) {
+static void prism_smc_aux_key(const char actual[5], char suffix[2], char out[5]) {
     out[0] = actual[0];
     out[1] = actual[1];
     out[2] = suffix[0];
@@ -255,29 +255,29 @@ static void istat_smc_aux_key(const char actual[5], char suffix[2], char out[5])
 
 // Use the same readable, sorted fan list for reads and writes. Thus fan_index is
 // the index returned by read_fans, not an assumed numeric suffix in the SMC key.
-static int istat_smc_select_key(io_connect_t connection, int32_t fan_index, char selected[5]) {
-    char keys[ISTAT_SMC_MAX_FANS][5];
+static int prism_smc_select_key(io_connect_t connection, int32_t fan_index, char selected[5]) {
+    char keys[PRISM_SMC_MAX_FANS][5];
     int count = 0;
-    int rc = istat_smc_collect_keys(connection, keys, &count);
+    int rc = prism_smc_collect_keys(connection, keys, &count);
     if (rc != 0) return rc;
     int valid = 0;
     for (int i = 0; i < count; ++i) {
         float ignored;
-        if (istat_smc_read_float(connection, keys[i], &ignored) != 0) continue;
+        if (prism_smc_read_float(connection, keys[i], &ignored) != 0) continue;
         if (valid == fan_index) {
             memcpy(selected, keys[i], 5);
             return 0;
         }
         ++valid;
     }
-    return ISTAT_SMC_ERR_INVALID;
+    return PRISM_SMC_ERR_INVALID;
 }
 
 // Open the AppleSMCKeysEndpoint child of AppleSMC. VMs and machines without SMC
 // simply return handle 0; all IOKit objects are released on every path.
-uint32_t istat_smc_open(void) {
-    istat_smc_cache_handle = 0;
-    istat_smc_cache_count = -1;
+uint32_t prism_smc_open(void) {
+    prism_smc_cache_handle = 0;
+    prism_smc_cache_count = -1;
     // Intel Macs expose the writable AppleSMC user client directly. A candidate
     // is only accepted after a key-count read succeeds, so opening a service
     // that does not speak the keys-endpoint protocol falls through instead of
@@ -290,7 +290,7 @@ uint32_t istat_smc_open(void) {
         IOObjectRelease(native);
         if (opened == KERN_SUCCESS && connection != 0) {
             uint32_t count = 0;
-            if (istat_smc_key_count(connection, &count) == 0 && count > 0) return (uint32_t)connection;
+            if (prism_smc_key_count(connection, &count) == 0 && count > 0) return (uint32_t)connection;
             IOServiceClose(connection);
         }
     }
@@ -305,7 +305,7 @@ uint32_t istat_smc_open(void) {
         IOObjectRelease(direct);
         if (opened == KERN_SUCCESS && connection != 0) {
             uint32_t count = 0;
-            if (istat_smc_key_count(connection, &count) == 0 && count > 0) return (uint32_t)connection;
+            if (prism_smc_key_count(connection, &count) == 0 && count > 0) return (uint32_t)connection;
             IOServiceClose(connection);
         }
     }
@@ -324,7 +324,7 @@ uint32_t istat_smc_open(void) {
             if (IOServiceOpen(service, mach_task_self(), 0, &candidate) == KERN_SUCCESS &&
                 candidate != 0) {
                 uint32_t count = 0;
-                if (istat_smc_key_count(candidate, &count) == 0 && count > 0) {
+                if (prism_smc_key_count(candidate, &count) == 0 && count > 0) {
                     connection = candidate;
                     IOObjectRelease(service);
                     break;
@@ -338,12 +338,12 @@ uint32_t istat_smc_open(void) {
     return connection != 0 ? (uint32_t)connection : 0;
 }
 
-void istat_smc_close(uint32_t handle) {
+void prism_smc_close(uint32_t handle) {
     if (handle != 0) {
         IOServiceClose((io_connect_t)handle);
-        if (istat_smc_cache_handle == handle) {
-            istat_smc_cache_handle = 0;
-            istat_smc_cache_count = -1;
+        if (prism_smc_cache_handle == handle) {
+            prism_smc_cache_handle = 0;
+            prism_smc_cache_count = -1;
         }
     }
 }
@@ -352,34 +352,34 @@ void istat_smc_close(uint32_t handle) {
 // unreadable target/max/min key produces 0.0f for that entry. `manual` is set to
 // 1 when the fan exposes a writable-style F<n>md mode key. Handle 0 means no SMC
 // and returns an empty list, while transport/layout errors return a negative code.
-int32_t istat_smc_read_fans(uint32_t handle, float *actual, float *target,
+int32_t prism_smc_read_fans(uint32_t handle, float *actual, float *target,
                             float *max, float *min, int32_t *manual, int32_t max_fans) {
     if (max_fans < 0 || (max_fans > 0 && (actual == NULL || target == NULL || max == NULL || min == NULL || manual == NULL)))
-        return ISTAT_SMC_ERR_INVALID;
-    if (max_fans > ISTAT_SMC_MAX_FANS) max_fans = ISTAT_SMC_MAX_FANS;
+        return PRISM_SMC_ERR_INVALID;
+    if (max_fans > PRISM_SMC_MAX_FANS) max_fans = PRISM_SMC_MAX_FANS;
     for (int32_t i = 0; i < max_fans; ++i) {
         actual[i] = target[i] = max[i] = min[i] = 0.0f;
         manual[i] = 0;
     }
     if (handle == 0 || max_fans == 0) return 0;
-    char keys[ISTAT_SMC_MAX_FANS][5];
+    char keys[PRISM_SMC_MAX_FANS][5];
     int count = 0;
-    int rc = istat_smc_collect_keys((io_connect_t)handle, keys, &count);
+    int rc = prism_smc_collect_keys((io_connect_t)handle, keys, &count);
     if (rc != 0) return rc;
     int written = 0;
     for (int i = 0; i < count && written < max_fans; ++i) {
         float a, t, m, mn;
-        if (istat_smc_read_float((io_connect_t)handle, keys[i], &a) != 0) continue;
+        if (prism_smc_read_float((io_connect_t)handle, keys[i], &a) != 0) continue;
         char target_key[5], max_key[5], min_key[5], mode_key[5];
-        istat_smc_aux_key(keys[i], (char[2]){ 'T', 'g' }, target_key);
-        istat_smc_aux_key(keys[i], (char[2]){ 'M', 'x' }, max_key);
-        istat_smc_aux_key(keys[i], (char[2]){ 'M', 'n' }, min_key);
-        istat_smc_aux_key(keys[i], (char[2]){ 'm', 'd' }, mode_key);
-        if (istat_smc_read_float((io_connect_t)handle, target_key, &t) != 0) t = 0.0f;
-        if (istat_smc_read_float((io_connect_t)handle, max_key, &m) != 0) m = 0.0f;
-        if (istat_smc_read_float((io_connect_t)handle, min_key, &mn) != 0) mn = 0.0f;
-        IstSmcKeyInfo mode_info;
-        int has_mode = istat_smc_read_key_info((io_connect_t)handle, istat_smc_key_id(mode_key), &mode_info) == 0 &&
+        prism_smc_aux_key(keys[i], (char[2]){ 'T', 'g' }, target_key);
+        prism_smc_aux_key(keys[i], (char[2]){ 'M', 'x' }, max_key);
+        prism_smc_aux_key(keys[i], (char[2]){ 'M', 'n' }, min_key);
+        prism_smc_aux_key(keys[i], (char[2]){ 'm', 'd' }, mode_key);
+        if (prism_smc_read_float((io_connect_t)handle, target_key, &t) != 0) t = 0.0f;
+        if (prism_smc_read_float((io_connect_t)handle, max_key, &m) != 0) m = 0.0f;
+        if (prism_smc_read_float((io_connect_t)handle, min_key, &mn) != 0) mn = 0.0f;
+        PrismSmcKeyInfo mode_info;
+        int has_mode = prism_smc_read_key_info((io_connect_t)handle, prism_smc_key_id(mode_key), &mode_info) == 0 &&
                        mode_info.data_size == 1;
         actual[written] = a;
         target[written] = t;
@@ -391,13 +391,13 @@ int32_t istat_smc_read_fans(uint32_t handle, float *actual, float *target,
     return written;
 }
 
-static float istat_smc_clamp_for_key(io_connect_t connection, const char actual_key[5], float rpm) {
+static float prism_smc_clamp_for_key(io_connect_t connection, const char actual_key[5], float rpm) {
     float minimum = 0.0f, maximum = 0.0f;
     char key[5];
-    istat_smc_aux_key(actual_key, (char[2]){ 'M', 'n' }, key);
-    if (istat_smc_read_float(connection, key, &minimum) != 0) minimum = 0.0f;
-    istat_smc_aux_key(actual_key, (char[2]){ 'M', 'x' }, key);
-    if (istat_smc_read_float(connection, key, &maximum) != 0) maximum = 0.0f;
+    prism_smc_aux_key(actual_key, (char[2]){ 'M', 'n' }, key);
+    if (prism_smc_read_float(connection, key, &minimum) != 0) minimum = 0.0f;
+    prism_smc_aux_key(actual_key, (char[2]){ 'M', 'x' }, key);
+    if (prism_smc_read_float(connection, key, &maximum) != 0) maximum = 0.0f;
     if (minimum > 0.0f && rpm < minimum) rpm = minimum;
     if (maximum > 0.0f && rpm > maximum) rpm = maximum;
     return rpm;
@@ -405,72 +405,72 @@ static float istat_smc_clamp_for_key(io_connect_t connection, const char actual_
 
 // Restores automatic control for every readable fan. Safe to call repeatedly.
 // Returns 0 when at least one fan was restored or none needed it.
-int32_t istat_smc_restore_all_auto(uint32_t handle) {
-    if (handle == 0) return ISTAT_SMC_ERR_UNAVAILABLE;
-    char keys[ISTAT_SMC_MAX_FANS][5];
+int32_t prism_smc_restore_all_auto(uint32_t handle) {
+    if (handle == 0) return PRISM_SMC_ERR_UNAVAILABLE;
+    char keys[PRISM_SMC_MAX_FANS][5];
     int count = 0;
-    int rc = istat_smc_collect_keys((io_connect_t)handle, keys, &count);
+    int rc = prism_smc_collect_keys((io_connect_t)handle, keys, &count);
     if (rc != 0) return rc;
     int restored = 0;
     int failures = 0;
     for (int i = 0; i < count; ++i) {
         float ignored;
-        if (istat_smc_read_float((io_connect_t)handle, keys[i], &ignored) != 0) continue;
+        if (prism_smc_read_float((io_connect_t)handle, keys[i], &ignored) != 0) continue;
         char mode_key[5], min_key[5], target_key[5];
-        istat_smc_aux_key(keys[i], (char[2]){ 'm', 'd' }, mode_key);
-        istat_smc_aux_key(keys[i], (char[2]){ 'M', 'n' }, min_key);
-        istat_smc_aux_key(keys[i], (char[2]){ 'T', 'g' }, target_key);
-        IstSmcKeyInfo mode_info;
-        int has_mode = istat_smc_read_key_info((io_connect_t)handle, istat_smc_key_id(mode_key), &mode_info) == 0 &&
+        prism_smc_aux_key(keys[i], (char[2]){ 'm', 'd' }, mode_key);
+        prism_smc_aux_key(keys[i], (char[2]){ 'M', 'n' }, min_key);
+        prism_smc_aux_key(keys[i], (char[2]){ 'T', 'g' }, target_key);
+        PrismSmcKeyInfo mode_info;
+        int has_mode = prism_smc_read_key_info((io_connect_t)handle, prism_smc_key_id(mode_key), &mode_info) == 0 &&
                        mode_info.data_size == 1;
         if (has_mode) {
-            if (istat_smc_write_byte((io_connect_t)handle, mode_key, 0) == 0) ++restored;
+            if (prism_smc_write_byte((io_connect_t)handle, mode_key, 0) == 0) ++restored;
             else ++failures;
         } else {
             float minimum = 0.0f;
-            if (istat_smc_read_float((io_connect_t)handle, min_key, &minimum) == 0) {
-                if (istat_smc_write_float((io_connect_t)handle, target_key, minimum) == 0) ++restored;
+            if (prism_smc_read_float((io_connect_t)handle, min_key, &minimum) == 0) {
+                if (prism_smc_write_float((io_connect_t)handle, target_key, minimum) == 0) ++restored;
                 else ++failures;
             }
         }
     }
-    return failures > 0 && restored == 0 ? ISTAT_SMC_ERR_KEY : 0;
+    return failures > 0 && restored == 0 ? PRISM_SMC_ERR_KEY : 0;
 }
 
 // Writes F<n>Tg for the selected readable fan. Returns 0 on success or a negative
 // error for an invalid handle/index, a missing/read-only key, or an SMC failure.
-int32_t istat_smc_set_target(uint32_t handle, int32_t fan_index, float rpm) {
-    if (handle == 0) return ISTAT_SMC_ERR_UNAVAILABLE;
-    if (fan_index < 0 || fan_index >= ISTAT_SMC_MAX_FANS || !isfinite(rpm))
-        return ISTAT_SMC_ERR_INVALID;
+int32_t prism_smc_set_target(uint32_t handle, int32_t fan_index, float rpm) {
+    if (handle == 0) return PRISM_SMC_ERR_UNAVAILABLE;
+    if (fan_index < 0 || fan_index >= PRISM_SMC_MAX_FANS || !isfinite(rpm))
+        return PRISM_SMC_ERR_INVALID;
     char actual_key[5];
-    int rc = istat_smc_select_key((io_connect_t)handle, fan_index, actual_key);
+    int rc = prism_smc_select_key((io_connect_t)handle, fan_index, actual_key);
     if (rc != 0) return rc;
-    if (rpm >= 0.0f) rpm = istat_smc_clamp_for_key((io_connect_t)handle, actual_key, rpm);
+    if (rpm >= 0.0f) rpm = prism_smc_clamp_for_key((io_connect_t)handle, actual_key, rpm);
     char mode_key[5];
-    istat_smc_aux_key(actual_key, (char[2]){ 'm', 'd' }, mode_key);
-    IstSmcKeyInfo mode_info;
-    int mode_rc = istat_smc_read_key_info((io_connect_t)handle, istat_smc_key_id(mode_key), &mode_info);
+    prism_smc_aux_key(actual_key, (char[2]){ 'm', 'd' }, mode_key);
+    PrismSmcKeyInfo mode_info;
+    int mode_rc = prism_smc_read_key_info((io_connect_t)handle, prism_smc_key_id(mode_key), &mode_info);
     int has_manual_mode = mode_rc == 0 && mode_info.data_size == 1;
 
     if (rpm < 0.0f) {
-        if (has_manual_mode) return istat_smc_write_byte((io_connect_t)handle, mode_key, 0);
+        if (has_manual_mode) return prism_smc_write_byte((io_connect_t)handle, mode_key, 0);
         // Machines without a manual-mode key use the minimum target to hand
         // control back to the firmware.
         char minimum_key[5];
-        istat_smc_aux_key(actual_key, (char[2]){ 'M', 'n' }, minimum_key);
+        prism_smc_aux_key(actual_key, (char[2]){ 'M', 'n' }, minimum_key);
         float minimum = 0.0f;
-        rc = istat_smc_read_float((io_connect_t)handle, minimum_key, &minimum);
+        rc = prism_smc_read_float((io_connect_t)handle, minimum_key, &minimum);
         if (rc != 0) {
-            rc = istat_smc_read_float((io_connect_t)handle, actual_key, &minimum);
+            rc = prism_smc_read_float((io_connect_t)handle, actual_key, &minimum);
             if (rc != 0) return rc;
         }
         rpm = minimum;
     } else if (has_manual_mode) {
-        rc = istat_smc_write_byte((io_connect_t)handle, mode_key, 1);
+        rc = prism_smc_write_byte((io_connect_t)handle, mode_key, 1);
         if (rc != 0) return rc;
     }
     char target_key[5];
-    istat_smc_aux_key(actual_key, (char[2]){ 'T', 'g' }, target_key);
-    return istat_smc_write_float((io_connect_t)handle, target_key, rpm);
+    prism_smc_aux_key(actual_key, (char[2]){ 'T', 'g' }, target_key);
+    return prism_smc_write_float((io_connect_t)handle, target_key, rpm);
 }

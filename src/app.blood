@@ -1,6 +1,6 @@
 /// Application state, scheduling, action codes and fan-control rules. Nothing
 /// native lives here, so refresh and fan decisions stay unit-testable.
-namespace istat
+namespace prism
 
 pub const SYSTEM_INTERVAL_NS: u64 = 1_000_000_000u64
 pub const SENSOR_INTERVAL_NS: u64 = 1_000_000_000u64

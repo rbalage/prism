@@ -100,7 +100,7 @@
       "inst.req3": "macmon optional — brew install macmon", "inst.req4": "Source build: Xcode Command Line Tools",
 
       "ft.tagline": "A calm instrument panel for the macOS menu bar.", "ft.license": "MIT licensed",
-      "ft.disclaimer": "Independent project. Inspired by the density of iStat Menus; not affiliated with or endorsed by Bjango. Instrument Sans and JetBrains Mono are used under the SIL Open Font License."
+      "ft.disclaimer": "Independent project. Inspired by the density of classic macOS system monitors; not affiliated with or endorsed by Bjango. Instrument Sans and JetBrains Mono are used under the SIL Open Font License."
     },
     hu: {
       "skip": "Ugrás a tartalomra",
@@ -199,7 +199,7 @@
       "inst.req3": "macmon opcionális — brew install macmon", "inst.req4": "Forrásból: Xcode Command Line Tools",
 
       "ft.tagline": "Nyugodt műszerfal a macOS menüsávjában.", "ft.license": "MIT licenc",
-      "ft.disclaimer": "Független projekt. Az iStat Menus sűrűsége ihlette; nem áll kapcsolatban a Bjangóval, és nem is támogatja azt. Az Instrument Sans és a JetBrains Mono az SIL Open Font License alatt használt betűtípusok."
+      "ft.disclaimer": "Független projekt. A klasszikus macOS-rendszerfigyelők sűrűsége ihlette; nem áll kapcsolatban a Bjangóval, és nem is támogatja azt. Az Instrument Sans és a JetBrains Mono az SIL Open Font License alatt használt betűtípusok."
     }
   };
 

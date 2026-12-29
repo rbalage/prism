@@ -1,6 +1,6 @@
 /// Connectivity, public IP and latency probe: a short-lived non-blocking `curl`
 /// to api.ipify.org (5-minute interval). Failure marks the connection offline.
-namespace istat
+namespace prism
 
 /// Parses `curl -w "\nHTTP:%{http_code} TIME:%{time_total}"` output.
 pub fn netcheck_parse(text: str) -> Option<(str, f64)> {

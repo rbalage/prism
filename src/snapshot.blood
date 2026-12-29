@@ -1,6 +1,6 @@
 /// Builds the single JSON document the native UI renders. Blood owns every
 /// number and every status key; the AppKit side only lays out and localizes.
-namespace istat
+namespace prism
 
 @derive(std.Json)
 pub struct ProcSnapshot {

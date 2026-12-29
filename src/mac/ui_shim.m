@@ -2315,13 +2315,13 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 - (BOOL)canBecomeMainWindow { return NO; }
 @end
 
-@interface IstUiController : NSObject
+@interface PrismUiController : NSObject
 - (void)applySnapshot:(NSDictionary *)snapshot;
 - (int)pumpWithTimeout:(NSTimeInterval)timeout;
 - (void)shutdown;
 @end
 
-@interface IstUiController ()
+@interface PrismUiController ()
 - (void)runSelfTest;
 - (BOOL)alertsEnabled;
 - (void)deliverAlertsFromSnapshot:(NSDictionary *)snap;
@@ -2340,7 +2340,7 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 - (void)applyStoredAppearance;
 @end
 
-@implementation IstUiController {
+@implementation PrismUiController {
     NSStatusItem *_statusItem;
     PZPanel *_panel;
     NSView *_panelContainer;
@@ -2792,16 +2792,16 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 }
 
 - (void)installMonitors {
-    __weak IstUiController *weakSelf = self;
+    __weak PrismUiController *weakSelf = self;
     _localMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *e) {
-        IstUiController *s = weakSelf;
+        PrismUiController *s = weakSelf;
         if (!s) return e;
         return [s handleLocalKey:e];
     }];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(appDidResignActive:) name:NSApplicationDidResignActiveNotification object:nil];
     _globalMonitor = [NSEvent addGlobalMonitorForEventsMatchingMask:(NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown) handler:^(NSEvent *e) {
         (void)e;
-        IstUiController *s = weakSelf;
+        PrismUiController *s = weakSelf;
         if (!s) return;
         dispatch_async(dispatch_get_main_queue(), ^{ [s closePopover]; });
     }];
@@ -3245,19 +3245,19 @@ static void PZInstallSignalHandlers(void) {
     });
 }
 
-uint64_t istat_ui_open(const char *title, size_t title_length) {
+uint64_t prism_ui_open(const char *title, size_t title_length) {
     (void)title; (void)title_length;
     PZInstallSignalHandlers();
     @autoreleasepool {
-        IstUiController *controller = [[IstUiController alloc] init];
+        PrismUiController *controller = [[PrismUiController alloc] init];
         return (uint64_t)(__bridge_retained void *)controller;
     }
 }
 
-int istat_ui_set_snapshot(uint64_t handle, const char *json, size_t length) {
+int prism_ui_set_snapshot(uint64_t handle, const char *json, size_t length) {
     if (handle == 0 || json == NULL || length == 0) return -1;
     @autoreleasepool {
-        IstUiController *controller = (__bridge IstUiController *)(void *)(uintptr_t)handle;
+        PrismUiController *controller = (__bridge PrismUiController *)(void *)(uintptr_t)handle;
         NSData *data = [NSData dataWithBytes:json length:length];
         NSError *error = nil;
         id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:&error];
@@ -3267,27 +3267,27 @@ int istat_ui_set_snapshot(uint64_t handle, const char *json, size_t length) {
     }
 }
 
-int istat_ui_pump(uint64_t handle, int timeout_ms) {
+int prism_ui_pump(uint64_t handle, int timeout_ms) {
     if (handle == 0) return -1;
     @autoreleasepool {
-        IstUiController *controller = (__bridge IstUiController *)(void *)(uintptr_t)handle;
+        PrismUiController *controller = (__bridge PrismUiController *)(void *)(uintptr_t)handle;
         return [controller pumpWithTimeout:(NSTimeInterval)timeout_ms / 1000.0];
     }
 }
 
-int istat_ui_stop(uint64_t handle) {
+int prism_ui_stop(uint64_t handle) {
     if (handle == 0) return -1;
     @autoreleasepool {
-        IstUiController *controller = (__bridge IstUiController *)(void *)(uintptr_t)handle;
+        PrismUiController *controller = (__bridge PrismUiController *)(void *)(uintptr_t)handle;
         [controller shutdown];
     }
     return 0;
 }
 
-int istat_ui_close(uint64_t handle) {
+int prism_ui_close(uint64_t handle) {
     if (handle == 0) return -1;
     @autoreleasepool {
-        IstUiController *controller = (__bridge_transfer IstUiController *)(void *)(uintptr_t)handle;
+        PrismUiController *controller = (__bridge_transfer PrismUiController *)(void *)(uintptr_t)handle;
         [controller shutdown];
     }
     return 0;
@@ -3305,7 +3305,7 @@ static const char *PZSites[6][3] = {
     { "Sydney", "-33.8688", "151.2093" },
 };
 
-int istat_weather_site(char *out, size_t cap) {
+int prism_weather_site(char *out, size_t cap) {
     if (out == NULL || cap == 0) return -1;
     NSInteger idx = [[NSUserDefaults standardUserDefaults] integerForKey:@"PZWeatherLocation"];
     if (idx < 0 || idx > 5) idx = 0;
@@ -3313,7 +3313,7 @@ int istat_weather_site(char *out, size_t cap) {
     return 0;
 }
 
-int istat_rule_settings(char *out, size_t cap) {
+int prism_rule_settings(char *out, size_t cap) {
     if (out == NULL || cap == 0) return -1;
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
     NSInteger cpu = [d objectForKey:@"PZRuleCpu"] ? [d integerForKey:@"PZRuleCpu"] : 90;

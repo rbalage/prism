@@ -1,6 +1,6 @@
 /// S.M.A.R.T. status of the boot volume through an asynchronous `diskutil info /`
 /// child. Disk health changes rarely, so one probe every five minutes is enough.
-namespace istat
+namespace prism
 
 /// Maps `diskutil info` text to a localization key.
 pub fn smart_status_key(text: str) -> str {

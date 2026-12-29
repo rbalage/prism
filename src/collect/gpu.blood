@@ -1,5 +1,5 @@
 /// GPU utilisation from IOKit's IOAccelerator registry properties (no `ioreg` spawn).
-namespace istat
+namespace prism
 
 @derive(std.Json)
 pub struct GpuData {

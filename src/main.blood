@@ -1,7 +1,7 @@
 /// Prism — a lightweight macOS menu-bar system monitor written in Blood.
 /// Blood owns collection, history, scheduling, fan-control decisions and the
 /// JSON snapshot; the native AppKit bridge only renders and reports events.
-namespace istat
+namespace prism
 
 priv fn read_fans(handle: u32) -> Vec<FanReading> needs { SmcSys } {
     let fans: Vec<FanReading> = []

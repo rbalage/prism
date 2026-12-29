@@ -1,5 +1,5 @@
 /// Battery state from IOPowerSources (in-process, no `pmset` spawn).
-namespace istat
+namespace prism
 
 @derive(std.Json)
 pub struct BatteryData {

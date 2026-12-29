@@ -1,7 +1,7 @@
 /// The `Procs` service: the one door to the machine's process table. `SystemProcs`
 /// reads Darwin's kernel through `DarwinProcSys` and sends signals through
 /// `std.sys.Process`; a test provides its own layer and never touches the host.
-namespace istat.procs
+namespace prism.procs
 
 pub service Procs {
     /// One reading of every process this user can see.

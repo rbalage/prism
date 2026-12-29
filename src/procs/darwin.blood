@@ -3,7 +3,7 @@
 /// records (offsets from the arm64 macOS 26 SDK's `offsetof`), so tests feed them synthetic
 /// records on any host; the `extern service` is the only foreign surface and its calls stay
 /// private to this file.
-namespace istat.procs
+namespace prism.procs
 
 /// `sizeof(struct kinfo_proc)` on 64-bit Darwin, and where each field this reads sits in it.
 pub const KINFO_SIZE: u64 = 648

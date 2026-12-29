@@ -1,7 +1,7 @@
 /// Rootless power, frequency and die-temperature sampling through the optional
 /// `macmon` CLI. The probe spawns one short-lived `macmon pipe -s 1 -i 100`
 /// child at most every 15 seconds and polls it without ever blocking the UI loop.
-namespace istat
+namespace prism
 
 @derive(std.Json)
 pub struct TempReading {

@@ -1,7 +1,7 @@
 /// The system collector: host facts, CPU (per core), memory, disk I/O and
 /// capacity, and network totals. Everything on the one-second path is an
 /// in-process syscall or IOKit lookup; no helper processes are spawned.
-namespace istat
+namespace prism
 
 @derive(std.Json)
 pub struct HostInfo {

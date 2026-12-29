@@ -1,7 +1,7 @@
 /// Threshold rules for alerts. Each rule must stay in violation for its hold
 /// time before firing, then respects a cooldown. Thresholds, hold times and the
 /// cooldown can come from preferences (`RuleConfig.from_text`). Pure logic.
-namespace istat
+namespace prism
 
 pub const RULE_CPU: u8 = 1u8
 pub const RULE_MEMORY: u8 = 2u8

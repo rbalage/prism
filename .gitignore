@@ -2,6 +2,6 @@
 .blood/store-main/
 package.lock
 build/
-istat
+prism
 .DS_Store
 *.log

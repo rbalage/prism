@@ -19,21 +19,21 @@
 #include <sys/sysctl.h>
 #include <unistd.h>
 
-#define ISTAT_NET_MAX_IF 64
+#define PRISM_NET_MAX_IF 64
 
 typedef struct {
     uint64_t rx_bytes;
     uint64_t tx_bytes;
     int32_t interface_count;
     int32_t reserved;
-} IstNetTotals;
+} PrismNetTotals;
 
 typedef struct {
     uint64_t read_bytes;
     uint64_t write_bytes;
     uint64_t capacity_total;
     uint64_t capacity_available;
-} IstDiskInfo;
+} PrismDiskInfo;
 
 typedef struct {
     int32_t available;
@@ -46,7 +46,7 @@ typedef struct {
     uint64_t mem_allocated;
     char name[128];
     char metal[64];
-} IstGpuInfo;
+} PrismGpuInfo;
 
 typedef struct {
     int32_t present;
@@ -59,16 +59,16 @@ typedef struct {
     int32_t reserved;
     char state[48];
     char source[32];
-} IstBatteryInfo;
+} PrismBatteryInfo;
 
-static void istat_copy_cfstring(CFStringRef s, char *out, size_t cap) {
+static void prism_copy_cfstring(CFStringRef s, char *out, size_t cap) {
     if (out == NULL || cap == 0) return;
     out[0] = '\0';
     if (s == NULL || CFGetTypeID(s) != CFStringGetTypeID()) return;
     CFStringGetCString(s, out, (CFIndex)cap, kCFStringEncodingUTF8);
 }
 
-static int istat_cf_int(CFDictionaryRef d, CFStringRef key, int *out) {
+static int prism_cf_int(CFDictionaryRef d, CFStringRef key, int *out) {
     CFTypeRef v = CFDictionaryGetValue(d, key);
     if (v == NULL || CFGetTypeID(v) != CFNumberGetTypeID()) return 0;
     int64_t n = 0;
@@ -77,7 +77,7 @@ static int istat_cf_int(CFDictionaryRef d, CFStringRef key, int *out) {
     return 1;
 }
 
-static int istat_cf_bool(CFDictionaryRef d, CFStringRef key, int *out) {
+static int prism_cf_bool(CFDictionaryRef d, CFStringRef key, int *out) {
     CFTypeRef v = CFDictionaryGetValue(d, key);
     if (v == NULL || CFGetTypeID(v) != CFBooleanGetTypeID()) return 0;
     *out = CFBooleanGetValue((CFBooleanRef)v) ? 1 : 0;
@@ -86,7 +86,7 @@ static int istat_cf_bool(CFDictionaryRef d, CFStringRef key, int *out) {
 
 // Tunnel-like and virtual interfaces replicate traffic that is already counted
 // on the physical interface beneath them. Counting them would double the rate.
-static int istat_net_ignored(const char *name) {
+static int prism_net_ignored(const char *name) {
     static const char *prefixes[] = {
         "lo", "utun", "ipsec", "ppp", "awdl", "llw", "anpi", "bridge",
         "gif", "stf", "feth", "vmnet", "vmenet", "iptap", "tap", "tun",
@@ -100,33 +100,33 @@ static int istat_net_ignored(const char *name) {
     return 0;
 }
 
-static char *istat_net_buf = NULL;
-static size_t istat_net_cap = 0;
+static char *prism_net_buf = NULL;
+static size_t prism_net_cap = 0;
 
-int istat_net_totals(IstNetTotals *out) {
+int prism_net_totals(PrismNetTotals *out) {
     if (out == NULL) return -1;
     memset(out, 0, sizeof(*out));
     int mib[6] = { CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST2, 0 };
-    if (istat_net_buf == NULL) {
+    if (prism_net_buf == NULL) {
         size_t need = 0;
         if (sysctl(mib, 6, NULL, &need, NULL, 0) != 0 || need == 0) return -1;
-        istat_net_buf = (char *)malloc(need);
-        if (istat_net_buf == NULL) return -1;
-        istat_net_cap = need;
+        prism_net_buf = (char *)malloc(need);
+        if (prism_net_buf == NULL) return -1;
+        prism_net_cap = need;
     }
-    size_t len = istat_net_cap;
-    if (sysctl(mib, 6, istat_net_buf, &len, NULL, 0) != 0) {
+    size_t len = prism_net_cap;
+    if (sysctl(mib, 6, prism_net_buf, &len, NULL, 0) != 0) {
         size_t need = 0;
         if (sysctl(mib, 6, NULL, &need, NULL, 0) != 0 || need == 0) return -1;
-        char *grown = (char *)realloc(istat_net_buf, need);
+        char *grown = (char *)realloc(prism_net_buf, need);
         if (grown == NULL) return -1;
-        istat_net_buf = grown;
-        istat_net_cap = need;
+        prism_net_buf = grown;
+        prism_net_cap = need;
         len = need;
-        if (sysctl(mib, 6, istat_net_buf, &len, NULL, 0) != 0) return -1;
+        if (sysctl(mib, 6, prism_net_buf, &len, NULL, 0) != 0) return -1;
     }
-    char *p = istat_net_buf;
-    char *end = istat_net_buf + len;
+    char *p = prism_net_buf;
+    char *end = prism_net_buf + len;
     while (p + sizeof(struct if_msghdr) <= end) {
         struct if_msghdr *ifm = (struct if_msghdr *)p;
         if (ifm->ifm_msglen == 0) break;
@@ -135,7 +135,7 @@ int istat_net_totals(IstNetTotals *out) {
             if ((ifm2->ifm_flags & IFF_UP) && !(ifm2->ifm_flags & IFF_LOOPBACK)) {
                 char name[IFNAMSIZ];
                 name[0] = '\0';
-                if (if_indextoname(ifm2->ifm_index, name) != NULL && !istat_net_ignored(name)) {
+                if (if_indextoname(ifm2->ifm_index, name) != NULL && !prism_net_ignored(name)) {
                     out->rx_bytes += ifm2->ifm_data.ifi_ibytes;
                     out->tx_bytes += ifm2->ifm_data.ifi_obytes;
                     out->interface_count += 1;
@@ -148,7 +148,7 @@ int istat_net_totals(IstNetTotals *out) {
 }
 
 // Primary IPv4 address of the first active, non-loopback, non-tunnel interface.
-int istat_primary_ipv4(char *out, size_t cap) {
+int prism_primary_ipv4(char *out, size_t cap) {
     if (out == NULL || cap == 0) return -1;
     out[0] = '\0';
     struct ifaddrs *list = NULL;
@@ -156,7 +156,7 @@ int istat_primary_ipv4(char *out, size_t cap) {
     for (struct ifaddrs *a = list; a != NULL; a = a->ifa_next) {
         if (a->ifa_addr == NULL || a->ifa_addr->sa_family != AF_INET) continue;
         if ((a->ifa_flags & IFF_UP) == 0 || (a->ifa_flags & IFF_LOOPBACK) != 0) continue;
-        if (a->ifa_name == NULL || istat_net_ignored(a->ifa_name)) continue;
+        if (a->ifa_name == NULL || prism_net_ignored(a->ifa_name)) continue;
         struct sockaddr_in *sin = (struct sockaddr_in *)a->ifa_addr;
         if (inet_ntop(AF_INET, &sin->sin_addr, out, (socklen_t)cap) != NULL) {
             freeifaddrs(list);
@@ -167,22 +167,22 @@ int istat_primary_ipv4(char *out, size_t cap) {
     return -1;
 }
 
-static io_object_t istat_disk_services[8];
-static int istat_disk_service_count = 0;
-static int istat_disk_ticks = 0;
+static io_object_t prism_disk_services[8];
+static int prism_disk_service_count = 0;
+static int prism_disk_ticks = 0;
 
-static void istat_disk_scan(void) {
-    for (int i = 0; i < istat_disk_service_count; i++) {
-        if (istat_disk_services[i] != 0) IOObjectRelease(istat_disk_services[i]);
-        istat_disk_services[i] = 0;
+static void prism_disk_scan(void) {
+    for (int i = 0; i < prism_disk_service_count; i++) {
+        if (prism_disk_services[i] != 0) IOObjectRelease(prism_disk_services[i]);
+        prism_disk_services[i] = 0;
     }
-    istat_disk_service_count = 0;
+    prism_disk_service_count = 0;
     io_iterator_t it = 0;
     if (IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOBlockStorageDriver"), &it) != KERN_SUCCESS) return;
     io_object_t svc;
     while ((svc = IOIteratorNext(it)) != 0) {
-        if (istat_disk_service_count < 8) {
-            istat_disk_services[istat_disk_service_count++] = svc;
+        if (prism_disk_service_count < 8) {
+            prism_disk_services[prism_disk_service_count++] = svc;
         } else {
             IOObjectRelease(svc);
         }
@@ -190,17 +190,17 @@ static void istat_disk_scan(void) {
     IOObjectRelease(it);
 }
 
-int istat_disk_info(IstDiskInfo *out) {
+int prism_disk_info(PrismDiskInfo *out) {
     if (out == NULL) return -1;
     memset(out, 0, sizeof(*out));
-    if (istat_disk_service_count == 0 || istat_disk_ticks >= 120) {
-        istat_disk_scan();
-        istat_disk_ticks = 0;
+    if (prism_disk_service_count == 0 || prism_disk_ticks >= 120) {
+        prism_disk_scan();
+        prism_disk_ticks = 0;
     }
-    istat_disk_ticks += 1;
-    for (int i = 0; i < istat_disk_service_count; i++) {
-        CFTypeRef stats = IORegistryEntryCreateCFProperty(istat_disk_services[i], CFSTR("Statistics"), kCFAllocatorDefault, 0);
-        if (stats == NULL) { istat_disk_ticks = 1000; continue; }
+    prism_disk_ticks += 1;
+    for (int i = 0; i < prism_disk_service_count; i++) {
+        CFTypeRef stats = IORegistryEntryCreateCFProperty(prism_disk_services[i], CFSTR("Statistics"), kCFAllocatorDefault, 0);
+        if (stats == NULL) { prism_disk_ticks = 1000; continue; }
         if (CFGetTypeID(stats) == CFDictionaryGetTypeID()) {
             CFDictionaryRef d = (CFDictionaryRef)stats;
             CFTypeRef r = CFDictionaryGetValue(d, CFSTR("Bytes (Read)"));
@@ -222,22 +222,22 @@ int istat_disk_info(IstDiskInfo *out) {
     return 0;
 }
 
-static io_object_t istat_gpu_service = 0;
-static char istat_gpu_name[128];
-static char istat_gpu_metal[64];
-static int32_t istat_gpu_cores = 0;
+static io_object_t prism_gpu_service = 0;
+static char prism_gpu_name[128];
+static char prism_gpu_metal[64];
+static int32_t prism_gpu_cores = 0;
 
-static void istat_gpu_forget(void) {
-    if (istat_gpu_service != 0) {
-        IOObjectRelease(istat_gpu_service);
-        istat_gpu_service = 0;
+static void prism_gpu_forget(void) {
+    if (prism_gpu_service != 0) {
+        IOObjectRelease(prism_gpu_service);
+        prism_gpu_service = 0;
     }
-    istat_gpu_name[0] = '\0';
-    istat_gpu_metal[0] = '\0';
-    istat_gpu_cores = 0;
+    prism_gpu_name[0] = '\0';
+    prism_gpu_metal[0] = '\0';
+    prism_gpu_cores = 0;
 }
 
-static int istat_gpu_scan(void) {
+static int prism_gpu_scan(void) {
     io_iterator_t it = 0;
     if (IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOAccelerator"), &it) != KERN_SUCCESS) return -1;
     io_object_t svc;
@@ -246,29 +246,29 @@ static int istat_gpu_scan(void) {
         if (!found) {
             CFTypeRef stats = IORegistryEntryCreateCFProperty(svc, CFSTR("PerformanceStatistics"), kCFAllocatorDefault, 0);
             if (stats != NULL && CFGetTypeID(stats) == CFDictionaryGetTypeID()) {
-                istat_gpu_service = svc; // keep the retained handle for later samples
+                prism_gpu_service = svc; // keep the retained handle for later samples
                 found = 1;
                 CFTypeRef model = IORegistryEntryCreateCFProperty(svc, CFSTR("model"), kCFAllocatorDefault, 0);
                 if (model != NULL) {
-                    istat_copy_cfstring((CFStringRef)model, istat_gpu_name, sizeof(istat_gpu_name));
+                    prism_copy_cfstring((CFStringRef)model, prism_gpu_name, sizeof(prism_gpu_name));
                     CFRelease(model);
                 }
                 CFTypeRef metal = IORegistryEntryCreateCFProperty(svc, CFSTR("MetalPluginName"), kCFAllocatorDefault, 0);
                 if (metal != NULL) {
-                    istat_copy_cfstring((CFStringRef)metal, istat_gpu_metal, sizeof(istat_gpu_metal));
+                    prism_copy_cfstring((CFStringRef)metal, prism_gpu_metal, sizeof(prism_gpu_metal));
                     CFRelease(metal);
                 }
                 CFTypeRef gc = IORegistryEntryCreateCFProperty(svc, CFSTR("gpu-core-count"), kCFAllocatorDefault, 0);
                 if (gc != NULL) {
                     int64_t cv = 0;
-                    if (CFGetTypeID(gc) == CFNumberGetTypeID() && CFNumberGetValue((CFNumberRef)gc, kCFNumberSInt64Type, &cv)) istat_gpu_cores = (int32_t)cv;
+                    if (CFGetTypeID(gc) == CFNumberGetTypeID() && CFNumberGetValue((CFNumberRef)gc, kCFNumberSInt64Type, &cv)) prism_gpu_cores = (int32_t)cv;
                     CFRelease(gc);
                 }
-                if (istat_gpu_cores == 0) {
+                if (prism_gpu_cores == 0) {
                     CFTypeRef gc2 = CFDictionaryGetValue((CFDictionaryRef)stats, CFSTR("gpu-core-count"));
                     if (gc2 != NULL && CFGetTypeID(gc2) == CFNumberGetTypeID()) {
                         int64_t cv = 0;
-                        if (CFNumberGetValue((CFNumberRef)gc2, kCFNumberSInt64Type, &cv)) istat_gpu_cores = (int32_t)cv;
+                        if (CFNumberGetValue((CFNumberRef)gc2, kCFNumberSInt64Type, &cv)) prism_gpu_cores = (int32_t)cv;
                     }
                 }
             }
@@ -279,28 +279,28 @@ static int istat_gpu_scan(void) {
         }
     }
     IOObjectRelease(it);
-    if (found && istat_gpu_name[0] == '\0') {
-        size_t len = sizeof(istat_gpu_name);
-        if (sysctlbyname("machdep.cpu.brand_string", istat_gpu_name, &len, NULL, 0) != 0) istat_gpu_name[0] = '\0';
+    if (found && prism_gpu_name[0] == '\0') {
+        size_t len = sizeof(prism_gpu_name);
+        if (sysctlbyname("machdep.cpu.brand_string", prism_gpu_name, &len, NULL, 0) != 0) prism_gpu_name[0] = '\0';
     }
     return found ? 0 : -1;
 }
 
-int istat_gpu_info(IstGpuInfo *out) {
+int prism_gpu_info(PrismGpuInfo *out) {
     if (out == NULL) return -1;
     memset(out, 0, sizeof(*out));
-    if (istat_gpu_service == 0 && istat_gpu_scan() != 0) return -1;
-    CFTypeRef stats = IORegistryEntryCreateCFProperty(istat_gpu_service, CFSTR("PerformanceStatistics"), kCFAllocatorDefault, 0);
+    if (prism_gpu_service == 0 && prism_gpu_scan() != 0) return -1;
+    CFTypeRef stats = IORegistryEntryCreateCFProperty(prism_gpu_service, CFSTR("PerformanceStatistics"), kCFAllocatorDefault, 0);
     if (stats == NULL || CFGetTypeID(stats) != CFDictionaryGetTypeID()) {
         if (stats != NULL) CFRelease(stats);
-        istat_gpu_forget();
+        prism_gpu_forget();
         return -1;
     }
     CFDictionaryRef d = (CFDictionaryRef)stats;
     int v = 0;
-    if (istat_cf_int(d, CFSTR("Device Utilization %"), &v)) out->device_util = v;
-    if (istat_cf_int(d, CFSTR("Renderer Utilization %"), &v)) out->renderer_util = v;
-    if (istat_cf_int(d, CFSTR("Tiler Utilization %"), &v)) out->tiler_util = v;
+    if (prism_cf_int(d, CFSTR("Device Utilization %"), &v)) out->device_util = v;
+    if (prism_cf_int(d, CFSTR("Renderer Utilization %"), &v)) out->renderer_util = v;
+    if (prism_cf_int(d, CFSTR("Tiler Utilization %"), &v)) out->tiler_util = v;
     int64_t big = 0;
     CFTypeRef mi = CFDictionaryGetValue(d, CFSTR("In use system memory"));
     if (mi != NULL && CFGetTypeID(mi) == CFNumberGetTypeID() && CFNumberGetValue((CFNumberRef)mi, kCFNumberSInt64Type, &big) && big > 0) out->mem_in_use = (uint64_t)big;
@@ -308,14 +308,14 @@ int istat_gpu_info(IstGpuInfo *out) {
     if (ma != NULL && CFGetTypeID(ma) == CFNumberGetTypeID() && CFNumberGetValue((CFNumberRef)ma, kCFNumberSInt64Type, &big) && big > 0) out->mem_allocated = (uint64_t)big;
     CFRelease(stats);
     out->available = 1;
-    out->cores = istat_gpu_cores;
-    snprintf(out->name, sizeof(out->name), "%s", istat_gpu_name);
-    snprintf(out->metal, sizeof(out->metal), "%s", istat_gpu_metal);
+    out->cores = prism_gpu_cores;
+    snprintf(out->name, sizeof(out->name), "%s", prism_gpu_name);
+    snprintf(out->metal, sizeof(out->metal), "%s", prism_gpu_metal);
     return 0;
 }
 
 // Cycles and health from AppleSmartBattery, when the platform exposes it.
-static void istat_battery_health(int *cycles, int *health_percent) {
+static void prism_battery_health(int *cycles, int *health_percent) {
     *cycles = -1;
     *health_percent = -1;
     io_service_t svc = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"));
@@ -323,10 +323,10 @@ static void istat_battery_health(int *cycles, int *health_percent) {
     CFMutableDictionaryRef props = NULL;
     if (IORegistryEntryCreateCFProperties(svc, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS && props != NULL) {
         int cyc = -1;
-        if (istat_cf_int(props, CFSTR("CycleCount"), &cyc)) *cycles = cyc;
+        if (prism_cf_int(props, CFSTR("CycleCount"), &cyc)) *cycles = cyc;
         int max_cap = 0, design_cap = 0;
-        if (!istat_cf_int(props, CFSTR("AppleRawMaxCapacity"), &max_cap)) istat_cf_int(props, CFSTR("MaxCapacity"), &max_cap);
-        if (istat_cf_int(props, CFSTR("DesignCapacity"), &design_cap) && design_cap > 0 && max_cap > 0) {
+        if (!prism_cf_int(props, CFSTR("AppleRawMaxCapacity"), &max_cap)) prism_cf_int(props, CFSTR("MaxCapacity"), &max_cap);
+        if (prism_cf_int(props, CFSTR("DesignCapacity"), &design_cap) && design_cap > 0 && max_cap > 0) {
             int pct = (int)(((int64_t)max_cap * 100 + design_cap / 2) / design_cap);
             if (pct > 200) pct = 200;
             *health_percent = pct;
@@ -336,7 +336,7 @@ static void istat_battery_health(int *cycles, int *health_percent) {
     IOObjectRelease(svc);
 }
 
-int istat_battery_info(IstBatteryInfo *out) {
+int prism_battery_info(PrismBatteryInfo *out) {
     if (out == NULL) return -1;
     memset(out, 0, sizeof(*out));
     out->minutes_remaining = -1;
@@ -357,10 +357,10 @@ int istat_battery_info(IstBatteryInfo *out) {
             if (type == NULL || CFGetTypeID(type) != CFStringGetTypeID()) continue;
             if (!CFEqual(type, CFSTR(kIOPSInternalBatteryType))) continue;
             int cur = 0, max = 0, chg = 0, present = 1, tte = -1, ttf = -1;
-            istat_cf_int(d, CFSTR(kIOPSCurrentCapacityKey), &cur);
-            istat_cf_int(d, CFSTR(kIOPSMaxCapacityKey), &max);
-            istat_cf_bool(d, CFSTR(kIOPSIsChargingKey), &chg);
-            istat_cf_bool(d, CFSTR(kIOPSIsPresentKey), &present);
+            prism_cf_int(d, CFSTR(kIOPSCurrentCapacityKey), &cur);
+            prism_cf_int(d, CFSTR(kIOPSMaxCapacityKey), &max);
+            prism_cf_bool(d, CFSTR(kIOPSIsChargingKey), &chg);
+            prism_cf_bool(d, CFSTR(kIOPSIsPresentKey), &present);
             if (!present) continue;
             out->present = 1;
             out->percent = max > 0 ? (int)(((int64_t)cur * 100 + max / 2) / max) : cur;
@@ -373,8 +373,8 @@ int istat_battery_info(IstBatteryInfo *out) {
                 out->on_ac = 0;
                 snprintf(out->source, sizeof(out->source), "Battery Power");
             }
-            istat_cf_int(d, CFSTR(kIOPSTimeToEmptyKey), &tte);
-            istat_cf_int(d, CFSTR(kIOPSTimeToFullChargeKey), &ttf);
+            prism_cf_int(d, CFSTR(kIOPSTimeToEmptyKey), &tte);
+            prism_cf_int(d, CFSTR(kIOPSTimeToFullChargeKey), &ttf);
             if (chg && ttf > 0) out->minutes_remaining = ttf;
             else if (!chg && !out->on_ac && tte > 0) out->minutes_remaining = tte;
             if (chg) snprintf(out->state, sizeof(out->state), "Charging");
@@ -382,7 +382,7 @@ int istat_battery_info(IstBatteryInfo *out) {
             else if (out->on_ac) snprintf(out->state, sizeof(out->state), "AC attached");
             else snprintf(out->state, sizeof(out->state), "Discharging");
             int cycles = -1, health = -1;
-            istat_battery_health(&cycles, &health);
+            prism_battery_health(&cycles, &health);
             out->cycle_count = cycles;
             out->health_percent = health;
             found = 1;
@@ -397,7 +397,7 @@ int istat_battery_info(IstBatteryInfo *out) {
 // Bluetooth accessory batteries. Reads IOKit properties exposed by connected
 // HID devices (Magic Keyboard/Mouse/Trackpad, headsets) and IOBluetoothDevice.
 // Names are written with a fixed 96-byte stride; returns the device count.
-int32_t istat_bluetooth_batteries(char *names, int32_t *battery, int32_t *kind, int32_t max) {
+int32_t prism_bluetooth_batteries(char *names, int32_t *battery, int32_t *kind, int32_t max) {
     if (names == NULL || battery == NULL || kind == NULL || max <= 0) return 0;
     if (max > 8) max = 8;
     int count = 0;
@@ -419,7 +419,7 @@ int32_t istat_bluetooth_batteries(char *names, int32_t *battery, int32_t *kind, 
                 if (name_ref != NULL && CFGetTypeID(name_ref) == CFStringGetTypeID()) {
                     char name[96];
                     name[0] = '\0';
-                    istat_copy_cfstring((CFStringRef)name_ref, name, sizeof(name));
+                    prism_copy_cfstring((CFStringRef)name_ref, name, sizeof(name));
                     int batt = -1;
                     for (int k = 0; k < 6 && batt < 0; k++) {
                         // CFSTR needs a literal; look up with a static CFString.
@@ -457,7 +457,7 @@ int32_t istat_bluetooth_batteries(char *names, int32_t *battery, int32_t *kind, 
 }
 
 // Locate macmon without hardcoding one Homebrew prefix.
-int istat_macmon_path(char *out, size_t cap) {
+int prism_macmon_path(char *out, size_t cap) {
     if (out == NULL || cap == 0) return -1;
     out[0] = '\0';
     if (getenv("PRISM_NO_MACMON") != NULL) return -1;

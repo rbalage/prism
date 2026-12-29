@@ -1,7 +1,7 @@
 /// Fixed-capacity sample history for the live graphs. Old samples fall off the
 /// front, NaN is rejected and values are clamped so a bad sensor read can never
 /// poison the chart scale.
-namespace istat
+namespace prism
 
 pub struct History {
     pub values: Vec<f32> = [],

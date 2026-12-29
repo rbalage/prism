@@ -2,7 +2,7 @@
 
 **Product page:** [rbalage.github.io/prism](https://rbalage.github.io/prism/) · **Download:** [Releases](https://github.com/rbalage/prism/releases/latest) · **License:** MIT
 
-**Prism** (originally iStat) is a lightweight, native macOS menu-bar system monitor. All collection, history, scheduling, fan-control decisions, the rule engine and the snapshot encoding are written in **Blood**; the native AppKit layer only draws and reports events back. The look follows the language of Bjango's iStat Menus 7.5, with real Liquid Glass on macOS 26/27 (and a clean fallback on older systems).
+**Prism** is a lightweight, native macOS menu-bar system monitor. All collection, history, scheduling, fan-control decisions, the rule engine and the snapshot encoding are written in **Blood**; the native AppKit layer only draws and reports events back. The panel language follows the classic macOS system-monitor tradition — dense instrument panels, ring gauges and real history graphs — with real Liquid Glass on macOS 26/27 and a clean fallback on older systems.
 
 Universal binary: **arm64 + x86_64**, minimum **macOS 15.0**. The interface is available in English and Hungarian.
 
@@ -86,7 +86,7 @@ Measured on a Mac Studio (Apple M4 Max), macOS 27.4, using `ps -o cputime` delta
 |---|---|---|
 | Prism, panel closed | **1.28%** | 74.2 MB |
 | Prism, panel open (Weather page) | **1.72%** | 81.9 MB |
-| First iStat build (per the old README) | 4.5–6.3% | 64 MB |
+| First prototype build (per the old README) | 4.5–6.3% | 64 MB |
 
 The hot path spawns no helper processes; there is no `ioreg`/`df`/`netstat`/`pmset` in the per-second loop. RSS grew from 58 MB to about 74 MB with the three extra pages (Weather, Clock, Alerts) and top processes.
 
@@ -144,10 +144,10 @@ The GitHub Pages site lives in [`docs/`](docs/) and is served from the `main` br
 - S.M.A.R.T. reads the boot volume (`/`) only.
 - Bluetooth batteries only appear for connected accessories that expose IOKit battery properties; none was connected on the test machine, so only the empty state was verified live (collector and UI path are covered by compilation and unit-level checks).
 - The rule editor offers preset thresholds and cooldowns in Settings → Rules; hold times and the memory-pressure threshold are fixed. Delivery through `UNUserNotificationCenter` could not be verified end-to-end automatically because it depends on a system permission prompt; the rule engine and alert states are unit- and UI-tested.
-- Additional iStat Menus 7.5 modules (a separate Astronomy page, multi-day hourly detail, arbitrary world clocks, Bluetooth device lists, detailed S.M.A.R.T. attributes, free-form rule editor) are not part of this project.
+- Further modules common in desktop system monitors (a separate Astronomy page, multi-day hourly detail, arbitrary world clocks, Bluetooth device lists, detailed S.M.A.R.T. attributes, a free-form rule editor) are not part of this project.
 - Ad-hoc signed for local use, not notarized.
-- The icon and interface are original work; Bjango's iStat Menus is only a design reference.
+- The icon and interface are original work. The project is independent and not affiliated with or endorsed by Bjango.
 
 ## License
 
-MIT — see [LICENSE](LICENSE). The icon and interface are original work; Bjango's iStat Menus is only a design reference and this project is not affiliated with or endorsed by Bjango.
+MIT — see [LICENSE](LICENSE). The icon and interface are original work. The project is independent and not affiliated with or endorsed by Bjango.

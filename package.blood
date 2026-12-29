@@ -1,10 +1,10 @@
 /// Prism — a lightweight macOS menu-bar system monitor written in Blood.
 Package {
-    name: "istat"
+    name: "prism"
     version: "1.0.0"
-    entry: "istat.main"
+    entry: "prism.main"
     ffi: Ffi {
-        symbols: ["istat_*", "proc_listallpids", "proc_pidinfo", "proc_pidfdinfo", "proc_pidpath", "sysctl", "mach_timebase_info"]
+        symbols: ["prism_*", "proc_listallpids", "proc_pidinfo", "proc_pidfdinfo", "proc_pidpath", "sysctl", "mach_timebase_info"]
         macos: Link {
             c_sources: ["src/mac/sys_shim.c", "src/mac/collect_shim.c", "src/mac/ui_shim.m", "src/mac/smc_shim.c"]
             c_flags: ["-fobjc-arc"]

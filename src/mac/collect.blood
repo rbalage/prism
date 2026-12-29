@@ -1,7 +1,7 @@
 /// In-process host statistics supplied by `collect_shim.c`: network totals from
 /// the routing sysctl, disk I/O + capacity from IOKit/statfs, GPU utilisation
 /// from IOAccelerator, battery state from IOPowerSources and macmon discovery.
-namespace istat
+namespace prism
 
 @repr(C)
 @derive(Copy)
@@ -53,23 +53,23 @@ pub struct BatteryInfoRaw {
 
 pub shareable extern service HostStats {
     @target(os: "macos")
-    priv fn net_totals(mut out: NetTotalsRaw) -> i32 = "istat_net_totals";
+    priv fn net_totals(mut out: NetTotalsRaw) -> i32 = "prism_net_totals";
     @target(os: "macos")
-    priv fn primary_ipv4(mut out: [u8]) -> i32 = "istat_primary_ipv4";
+    priv fn primary_ipv4(mut out: [u8]) -> i32 = "prism_primary_ipv4";
     @target(os: "macos")
-    priv fn disk_info(mut out: DiskInfoRaw) -> i32 = "istat_disk_info";
+    priv fn disk_info(mut out: DiskInfoRaw) -> i32 = "prism_disk_info";
     @target(os: "macos")
-    priv fn gpu_info(mut out: GpuInfoRaw) -> i32 = "istat_gpu_info";
+    priv fn gpu_info(mut out: GpuInfoRaw) -> i32 = "prism_gpu_info";
     @target(os: "macos")
-    priv fn battery_info(mut out: BatteryInfoRaw) -> i32 = "istat_battery_info";
+    priv fn battery_info(mut out: BatteryInfoRaw) -> i32 = "prism_battery_info";
     @target(os: "macos")
-    priv fn macmon_path(mut out: [u8]) -> i32 = "istat_macmon_path";
+    priv fn macmon_path(mut out: [u8]) -> i32 = "prism_macmon_path";
     @target(os: "macos")
-    priv fn bluetooth_batteries(@ptr mut names: [u8], @ptr mut battery: [i32], @ptr mut kind: [i32], max: i32) -> i32 = "istat_bluetooth_batteries";
+    priv fn bluetooth_batteries(@ptr mut names: [u8], @ptr mut battery: [i32], @ptr mut kind: [i32], max: i32) -> i32 = "prism_bluetooth_batteries";
     @target(os: "macos")
-    priv fn weather_site(mut out: [u8]) -> i32 = "istat_weather_site";
+    priv fn weather_site(mut out: [u8]) -> i32 = "prism_weather_site";
     @target(os: "macos")
-    priv fn rule_settings(mut out: [u8]) -> i32 = "istat_rule_settings";
+    priv fn rule_settings(mut out: [u8]) -> i32 = "prism_rule_settings";
 }
 
 /// Decodes a NUL-terminated UTF-8 string stored in a fixed byte array.
@@ -119,7 +119,7 @@ pub struct BtDevice {
 }
 
 /// Reads connected Bluetooth accessory batteries from IOKit. The names buffer
-/// uses a 96-byte stride, matching `istat_bluetooth_batteries`.
+/// uses a 96-byte stride, matching `prism_bluetooth_batteries`.
 pub fn bluetooth_devices() -> Vec<BtDevice> needs { HostStats } {
     let out: Vec<BtDevice> = []
     let names: Vec<u8> = Vec.filled<u8>(8u64 * 96u64, 0u8)

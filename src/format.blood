@@ -1,7 +1,7 @@
 /// Pure number formatting for the monitor. All rounding happens once, at the
 /// boundary, and values that round up into the next unit are promoted so labels
 /// like "1024.0 MB" can never appear.
-namespace istat
+namespace prism
 
 fn round_nonneg(v: f64) -> u64 {
     if v <= 0.0 { return 0u64 }

@@ -1,20 +1,20 @@
 /// The Mach/sysctl shim: CPU tick counters, VM statistics, load average, uptime
 /// and sysctl lookups, backed by `src/mac/sys_shim.c`.
-namespace istat
+namespace prism
 
 pub shareable extern service MacSys {
     @target(os: "macos")
-    priv fn cpu_ticks(@ptr mut out: [u64], max_cores: i32) -> i32 = "istat_cpu_ticks";
+    priv fn cpu_ticks(@ptr mut out: [u64], max_cores: i32) -> i32 = "prism_cpu_ticks";
     @target(os: "macos")
-    priv fn vm_stats(@ptr mut out: [u64]) -> i32 = "istat_vm_stats";
+    priv fn vm_stats(@ptr mut out: [u64]) -> i32 = "prism_vm_stats";
     @target(os: "macos")
-    priv fn loadavg(@ptr mut out: [f64]) -> i32 = "istat_loadavg";
+    priv fn loadavg(@ptr mut out: [f64]) -> i32 = "prism_loadavg";
     @target(os: "macos")
-    priv fn uptime() -> u64 = "istat_uptime";
+    priv fn uptime() -> u64 = "prism_uptime";
     @target(os: "macos")
-    priv fn sysctl_str(name: [u8], mut out: [u8]) -> i32 = "istat_sysctl_str";
+    priv fn sysctl_str(name: [u8], mut out: [u8]) -> i32 = "prism_sysctl_str";
     @target(os: "macos")
-    priv fn sysctl_u64(name: [u8]) -> u64 = "istat_sysctl_u64";
+    priv fn sysctl_u64(name: [u8]) -> u64 = "prism_sysctl_u64";
     @target(os: "macos")
-    priv fn swap_usage(@ptr mut out: [u64]) -> i32 = "istat_swap_usage";
+    priv fn swap_usage(@ptr mut out: [u64]) -> i32 = "prism_swap_usage";
 }
