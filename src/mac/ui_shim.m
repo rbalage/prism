@@ -2,6 +2,7 @@
 // Blood sends one JSON snapshot; this file lays it out, localizes labels and
 // reports user actions back through a single integer event channel.
 #import <AppKit/AppKit.h>
+#import <QuartzCore/QuartzCore.h>
 #import <ServiceManagement/ServiceManagement.h>
 #import <UserNotifications/UserNotifications.h>
 #include <errno.h>
@@ -5008,6 +5009,20 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 }
 @end
 
+static BOOL PZReduceMotionEnabled(void) {
+    return [NSWorkspace sharedWorkspace].accessibilityDisplayShouldReduceMotion;
+}
+
+static CAMediaTimingFunction *PZEaseOutTiming(void) {
+    static CAMediaTimingFunction *fn = nil;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        // Strong ease-out: cubic-bezier(0.23, 1, 0.32, 1).
+        fn = [CAMediaTimingFunction functionWithControlPoints:0.23f :1.0f :0.32f :1.0f];
+    });
+    return fn;
+}
+
 @interface PZPanel : NSPanel
 @end
 @implementation PZPanel
@@ -5400,6 +5415,8 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
 - (void)applyHeader:(NSDictionary *)snap;
 - (void)applyVisiblePage;
 - (void)showPage:(NSInteger)index;
+- (void)showPage:(NSInteger)index animated:(BOOL)animated;
+- (BOOL)animationsDisabled;
 - (void)appearanceMenu:(NSMenuItem *)sender;
 - (void)temperatureMenu:(NSMenuItem *)sender;
 - (void)refreshNow:(id)sender;
@@ -5428,6 +5445,9 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
     PZHoverBackgroundView *_hoverContainer;
     PZApplyBlock _hoverApplier;
     BOOL _hoverCardShown;
+    NSInteger _panelTransitionToken;
+    NSInteger _hoverTransitionToken;
+    NSInteger _pageTransitionToken;
     NSView *_panelContainer;
     NSView *_panelBacking;
     PZRootView *_rootView;
@@ -6098,6 +6118,7 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
 }
 
 - (void)rebuildPagesForDensity {
+    _pageTransitionToken += 1;
     CGFloat pageH = [self pageContentHeight];
     PZPageView *content = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, pageH)];
     [self buildPagesInView:content detailed:[self detailedMode]];
@@ -6239,7 +6260,7 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
     button.imagePosition = NSImageOnly;
     button.imageScaling = NSImageScaleNone;
     button.title = @"";
-    button.toolTip = @"Prism";
+    button.toolTip = nil;
     button.accessibilityLabel = @"Prism";
     _statusDark = [self statusIsDark];
     _statusTheme = [self menuBarTheme];
@@ -6631,6 +6652,10 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
     }
 }
 
+- (BOOL)animationsDisabled {
+    return _renderDir.length > 0 || getenv("PRISM_SELFTEST") != NULL;
+}
+
 - (void)showHoverCard {
     if (_hoverCardShown || _popoverShown || !_hoverPanel || !_statusItem.button || !_statusItem.button.window) return;
     if (_snapshot && _hoverApplier) _hoverApplier(_snapshot);
@@ -6652,18 +6677,64 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
     CGFloat topLimit = NSMaxY(vf) - 4.0;
     CGFloat y = topLimit - h;
     if (y < NSMinY(vf) + 8.0) y = NSMinY(vf) + 8.0;
-    [_hoverPanel setFrame:NSMakeRect(x, y, w, h) display:YES];
+    NSRect finalFrame = NSMakeRect(x, y, w, h);
+    _hoverCloseDeadline = 0.0;
+    if ([self animationsDisabled]) {
+        _hoverTransitionToken += 1;
+        _hoverPanel.alphaValue = 1.0;
+        [_hoverPanel setFrame:finalFrame display:YES];
+        [_hoverPanel orderFrontRegardless];
+        _hoverCardShown = _hoverPanel.isVisible;
+        return;
+    }
+    NSInteger token = ++_hoverTransitionToken;
+    BOOL reduce = PZReduceMotionEnabled();
+    NSRect startFrame = finalFrame;
+    if (!reduce) startFrame.origin.y += 4.0;
+    [_hoverPanel setAlphaValue:0.0];
+    [_hoverPanel setFrame:startFrame display:YES];
     [_hoverPanel orderFrontRegardless];
     _hoverCardShown = _hoverPanel.isVisible;
-    _hoverCloseDeadline = 0.0;
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
+        context.duration = 0.14;
+        context.timingFunction = PZEaseOutTiming();
+        _hoverPanel.animator.alphaValue = 1.0;
+        if (!reduce) [_hoverPanel.animator setFrame:finalFrame display:YES];
+    } completionHandler:^{
+        if (_hoverTransitionToken != token) return;
+        [_hoverPanel setAlphaValue:1.0];
+        [_hoverPanel setFrame:finalFrame display:NO];
+    }];
 }
 
 - (void)hideHoverCard {
     _hoverCloseDeadline = 0.0;
-    if (_hoverCardShown || _hoverPanel.isVisible) {
-        _hoverCardShown = NO;
+    if (!_hoverCardShown && !_hoverPanel.isVisible) return;
+    _hoverCardShown = NO;
+    if ([self animationsDisabled] || !_hoverPanel.isVisible) {
+        _hoverTransitionToken += 1;
         [_hoverPanel orderOut:nil];
+        _hoverPanel.alphaValue = 1.0;
+        return;
     }
+    NSInteger token = ++_hoverTransitionToken;
+    BOOL reduce = PZReduceMotionEnabled();
+    NSRect frame = _hoverPanel.frame;
+    NSRect endFrame = frame;
+    if (!reduce) endFrame.origin.y += 3.0;
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
+        context.duration = 0.10;
+        context.timingFunction = PZEaseOutTiming();
+        _hoverPanel.animator.alphaValue = 0.0;
+        if (!reduce) [_hoverPanel.animator setFrame:endFrame display:YES];
+    } completionHandler:^{
+        if (_hoverTransitionToken != token) return;
+        if (!_hoverCardShown) {
+            [_hoverPanel orderOut:nil];
+            [_hoverPanel setAlphaValue:1.0];
+            [_hoverPanel setFrame:frame display:NO];
+        }
+    }];
 }
 
 - (void)showPopover {
@@ -6693,11 +6764,36 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
     CGFloat y = topLimit - h;
     if (y < bottomLimit) y = bottomLimit;
     if (y + h > topLimit) y = topLimit - h;
-    [_panel setFrame:NSMakeRect(x, y, w, h) display:YES];
+    NSRect finalFrame = NSMakeRect(x, y, w, h);
     [self layoutContentForPanelHeight:h];
-    [NSApp activateIgnoringOtherApps:YES];
-    [_panel makeKeyAndOrderFront:nil];
-    _popoverShown = _panel.isVisible;
+    if ([self animationsDisabled]) {
+        _panelTransitionToken += 1;
+        _panel.alphaValue = 1.0;
+        [_panel setFrame:finalFrame display:YES];
+        [NSApp activateIgnoringOtherApps:YES];
+        [_panel makeKeyAndOrderFront:nil];
+        _popoverShown = _panel.isVisible;
+    } else {
+        NSInteger token = ++_panelTransitionToken;
+        BOOL reduce = PZReduceMotionEnabled();
+        NSRect startFrame = finalFrame;
+        if (!reduce) startFrame.origin.y += 6.0;
+        _panel.alphaValue = 0.0;
+        [_panel setFrame:startFrame display:YES];
+        [NSApp activateIgnoringOtherApps:YES];
+        [_panel makeKeyAndOrderFront:nil];
+        _popoverShown = _panel.isVisible;
+        [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
+            context.duration = 0.18;
+            context.timingFunction = PZEaseOutTiming();
+            _panel.animator.alphaValue = 1.0;
+            if (!reduce) [_panel.animator setFrame:finalFrame display:YES];
+        } completionHandler:^{
+            if (_panelTransitionToken != token) return;
+            [_panel setAlphaValue:1.0];
+            [_panel setFrame:finalFrame display:NO];
+        }];
+    }
     if (_snapshot) {
         [self applyHeader:_snapshot];
         [self applyVisiblePage];
@@ -6708,10 +6804,32 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
     _hoverOpenDeadline = 0.0;
     _hoverCloseDeadline = 0.0;
     [self hideHoverCard];
-    if (_popoverShown) {
-        _popoverShown = NO;
+    if (!_popoverShown) return;
+    _popoverShown = NO;
+    if ([self animationsDisabled] || !_panel.isVisible) {
+        _panelTransitionToken += 1;
         [_panel orderOut:nil];
+        _panel.alphaValue = 1.0;
+        return;
     }
+    NSInteger token = ++_panelTransitionToken;
+    BOOL reduce = PZReduceMotionEnabled();
+    NSRect finalFrame = _panel.frame;
+    NSRect endFrame = finalFrame;
+    if (!reduce) endFrame.origin.y += 4.0;
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
+        context.duration = 0.12;
+        context.timingFunction = PZEaseOutTiming();
+        _panel.animator.alphaValue = 0.0;
+        if (!reduce) [_panel.animator setFrame:endFrame display:YES];
+    } completionHandler:^{
+        if (_panelTransitionToken != token) return;
+        if (!_popoverShown) {
+            [_panel orderOut:nil];
+            [_panel setAlphaValue:1.0];
+            [_panel setFrame:finalFrame display:NO];
+        }
+    }];
 }
 
 - (void)appDidResignActive:(NSNotification *)notification {
@@ -6758,11 +6876,15 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
     NSArray<NSNumber *> *visible = [self visiblePageIndexes];
     NSInteger seg = _tabs.selectedSegment;
     if (seg >= 0 && seg < (NSInteger)visible.count) {
-        [self showPage:visible[(NSUInteger)seg].integerValue];
+        [self showPage:visible[(NSUInteger)seg].integerValue animated:YES];
     }
 }
 
 - (void)showPage:(NSInteger)index {
+    [self showPage:index animated:NO];
+}
+
+- (void)showPage:(NSInteger)index animated:(BOOL)animated {
     if (index < 0 || index >= (NSInteger)_pages.count) return;
     NSInteger target = index;
     if ([self pageHidden:target]) {
@@ -6770,10 +6892,9 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
         if (visible.count == 0) return;
         target = visible[0].integerValue;
     }
+    NSInteger previous = _tabIndex;
+    BOOL hadVisible = previous >= 0 && previous < (NSInteger)_pages.count && !_pages[(NSUInteger)previous].hidden;
     _tabIndex = target;
-    for (NSUInteger i = 0; i < _pages.count; i++) {
-        _pages[i].hidden = (i != (NSUInteger)target);
-    }
     NSArray<NSNumber *> *visible = [self visiblePageIndexes];
     for (NSUInteger i = 0; i < visible.count; i++) {
         if (visible[i].integerValue == target) {
@@ -6786,6 +6907,41 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
         [_contentScroll.contentView scrollToPoint:NSMakePoint(0, 0)];
         [_contentScroll reflectScrolledClipView:_contentScroll.contentView];
     }
+    BOOL canAnimate = animated && hadVisible && previous != target && _contentView != nil &&
+        _popoverShown && _pages.count > 1u && ![self animationsDisabled];
+    if (!canAnimate) {
+        _pageTransitionToken += 1;
+        for (NSUInteger i = 0; i < _pages.count; i++) {
+            _pages[i].alphaValue = 1.0;
+            _pages[i].hidden = (i != (NSUInteger)target);
+        }
+        return;
+    }
+    NSView *oldPage = _pages[(NSUInteger)previous];
+    NSView *newPage = _pages[(NSUInteger)target];
+    for (NSUInteger i = 0; i < _pages.count; i++) {
+        if ((NSInteger)i != previous && (NSInteger)i != target) _pages[i].hidden = YES;
+        _pages[i].alphaValue = 1.0;
+    }
+    oldPage.wantsLayer = YES;
+    newPage.wantsLayer = YES;
+    oldPage.alphaValue = 1.0;
+    newPage.alphaValue = 0.0;
+    newPage.hidden = NO;
+    NSInteger token = ++_pageTransitionToken;
+    // Crossfade only (opacity); reduced-motion users get the same gentle fade.
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
+        context.duration = 0.14;
+        context.timingFunction = PZEaseOutTiming();
+        oldPage.animator.alphaValue = 0.0;
+        newPage.animator.alphaValue = 1.0;
+    } completionHandler:^{
+        if (_pageTransitionToken != token) return;
+        for (NSUInteger i = 0; i < _pages.count; i++) {
+            _pages[i].alphaValue = 1.0;
+            _pages[i].hidden = ((NSInteger)i != target);
+        }
+    }];
 }
 
 #pragma mark Actions
@@ -7239,15 +7395,6 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
 
 - (void)updateStatusItem {
     if (!_statusItem || !_snapshot) return;
-    NSDictionary *app = PZDict(_snapshot, @"app");
-    NSDictionary *cpu = PZDict(_snapshot, @"cpu");
-    NSDictionary *mem = PZDict(_snapshot, @"memory");
-    NSDictionary *batt = PZDict(_snapshot, @"battery");
-    NSDictionary *net = PZDict(_snapshot, @"network");
-    NSDictionary *disk = PZDict(_snapshot, @"disk");
-    NSDictionary *gpu = PZDict(_snapshot, @"gpu");
-    NSDictionary *power = PZDict(_snapshot, @"power");
-    double usage = PZNum(cpu, @"usage"), memPct = PZNum(mem, @"percent");
     NSStatusBarButton *button = _statusItem.button;
     BOOL dark = [self statusIsDark];
     NSInteger theme = [self menuBarTheme];
@@ -7265,18 +7412,12 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     }
     _lastStatusTitle = [newTitle copy];
     _statusPausedShown = _paused;
-    button.accessibilityLabel = [NSString stringWithFormat:@"Prism, %@", newTitle];
-    NSMutableString *tip = [NSMutableString stringWithFormat:@"Prism — %@\nCPU %.1f%% · Memory %.1f%% (%@ / %@)",
-                            PZStr(app, @"hostname"), usage, memPct,
-                            PZFormatBytes(PZNum(mem, @"used"), NO), PZFormatBytes(PZNum(mem, @"total"), NO)];
-    double diskTotal = PZNum(disk, @"total"), diskAvail = PZNum(disk, @"available");
-    if (diskTotal > 0.0) [tip appendFormat:@"\nDisk %.0f%% used · %@ free", (diskTotal - diskAvail) * 100.0 / diskTotal, PZFormatBytes(diskAvail, NO)];
-    if (PZBool(batt, @"present")) [tip appendFormat:@"\nBattery %.0f%%", PZNum(batt, @"percent")];
-    [tip appendFormat:@"\nNetwork ↓ %@  ↑ %@", PZFormatBytes(PZNum(net, @"rx_bps"), YES), PZFormatBytes(PZNum(net, @"tx_bps"), YES)];
-    if (PZBool(power, @"available")) [tip appendFormat:@"\nChip power %@", PZFormatWatts(PZNum(power, @"chip_mw"))];
-    if (PZBool(gpu, @"available")) [tip appendFormat:@"\nGPU %.0f%%", PZNum(gpu, @"device_util")];
-    if (_paused) [tip appendString:@"\nPaused"];
-    button.toolTip = tip;
+    // No native tooltip: reassigning it every tick made macOS keep a tooltip
+    // window glued to the pointer. The hover card is the detailed readout and
+    // accessibilityLabel still carries the live summary.
+    button.accessibilityLabel = _paused
+        ? [NSString stringWithFormat:@"Prism, %@, %@", newTitle, PZLoc(@"paused")]
+        : [NSString stringWithFormat:@"Prism, %@", newTitle];
 }
 
 - (void)applyHeader:(NSDictionary *)snap {
@@ -7718,6 +7859,7 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
             [_lastStatusTitle containsString:@"NET"] && [_lastStatusTitle containsString:@"SEN"] &&
             [_lastStatusTitle containsString:@"GPU"] && [_lastStatusTitle containsString:@"BAT"] &&
             [_lastStatusTitle containsString:@"PWR"];
+        defaultOK = defaultOK && _statusItem.button.toolTip == nil;
         check(@"menu bar defaults and show-all preset update the capsule", defaultOK && allOK);
 
         NSMenuItem *cpuItem = [[NSMenuItem alloc] init];

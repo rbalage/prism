@@ -8,7 +8,7 @@ Package {
         macos: Link {
             c_sources: ["src/mac/sys_shim.c", "src/mac/collect_shim.c", "src/mac/ui_shim.m", "src/mac/smc_shim.c"]
             c_flags: ["-fobjc-arc"]
-            frameworks: ["IOKit", "AppKit", "Foundation", "CoreFoundation", "ServiceManagement", "UserNotifications"]
+            frameworks: ["IOKit", "AppKit", "Foundation", "CoreFoundation", "QuartzCore", "ServiceManagement", "UserNotifications"]
         }
     }
 }

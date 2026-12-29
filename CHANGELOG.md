@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Stuck tooltip fixed:** removed the dynamically reassigned native status-item tooltip that could stay attached to and follow the pointer. The hover statistics card remains the detailed readout, and the status item's accessibility label still carries the live summary.
+- **Fast interface motion:** the main panel fades and settles 6 px from the menu bar in 180 ms (closing in 120 ms), the hover card appears in 140 ms / leaves in 100 ms, and page switches crossfade in 140 ms using a strong ease-out curve (`0.23, 1, 0.32, 1`). Reduce Motion keeps the fades and drops the slide.
+
 ## Prism 1.4.1 — 2026-12-29
 
 - **Panel placement fix:** the main panel and the hover statistics card now anchor to the menu bar click/hover position and the screen under the pointer, instead of relying solely on the `NSStatusItem` button window frame. On macOS 27 with a wide module capsule or multiple displays, the panel could open at the right edge of the screen rather than below the menu bar item. Detail-level resizing also uses the screen's visible frame rather than the status item rect.
