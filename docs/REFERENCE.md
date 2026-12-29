@@ -1,0 +1,164 @@
+# Prism — technical reference
+
+Full feature details, architecture, performance measurements, compatibility notes, build/test/render commands and known limitations for **Prism 1.5.0**.
+
+[← Back to README](../README.md) · [Product page](https://rbalage.github.io/prism/) · [Feature tour](https://rbalage.github.io/prism/features.html) · [Changelog](../CHANGELOG.md)
+
+---
+
+## Features
+
+**Menu bar**
+- One combined status item drawn as a single frosted capsule, composed from up to eight toggleable modules: CPU, memory, disk, network, temperature, GPU, battery and power. Each module shows a compact label, a live value and an optional 10-bar sparkline (CPU, memory, GPU); network stacks download and upload rates on two lines. Everything is drawn in light and dark menu bar variants and carries an accessibility summary; the detailed readout is the hover statistics card (no native tooltip, so nothing can linger under the pointer).
+- Hovering over the item shows an iStat-style detailed statistics card after 150 ms: CPU user/system history, load and uptime, memory pressure + segmented composition + breakdown + swap, disk and network rates with sparklines, CPU/GPU temperatures and clocks, GPU usage, VRAM, fans, chip power and the top CPU / memory processes. Moving the pointer out of both the item and the card closes it after a 350 ms grace period. Clicking opens the full panel; right click (or Control-click) opens a menu with Refresh, Pause/Resume, Settings, About and Quit. The hover card uses the same Liquid Glass material as the full panel on macOS 26+ and the same popover material fallback on older systems.
+- **Settings → Menu Bar** toggles each of the eight modules individually, plus Show Labels, Show Graphs, Show All Modules and Reset to Default. At least one module always stays visible; old menu bar presets migrate automatically. Module display sits in a fixed order (CPU, memory, disk, network, temperature, GPU, battery, power).
+- **Menu bar themes:** Settings → Appearance offers four capsule themes: **Glass** (default adaptive frosted capsule), **OLED** (near-black capsule with a hairline rim that blends into a black menu bar), **Graphite** (opaque dark capsule) and **Bare** (no capsule; adaptive text and sparklines). The capsule redraws immediately when the theme changes.
+
+**Panel — 13 pages**
+- **Updates & changelog:** Settings → Updates → **Check for Updates…** queries the latest GitHub release (`api.github.com/repos/rbalage/prism/releases/latest`) via a short-lived `curl`; automatic checks run at most every 24 hours (`Settings → Updates → Check Automatically`, default on, persisted in `NSUserDefaults`). A new version opens a Liquid Glass window with the version, GitHub release notes/changelog and a Download button (release zip asset, falling back to the release page); manual checks also show an up-to-date or error result, and an in-app Changelog window is available from Settings → Updates, the right-click menu and this release. The app never downloads or executes an update by itself — it opens the GitHub asset/release link in the browser.
+- **Detail level:** Settings → Detail level switches the panel instantly between **Detailed** (default) and **Minimal**. Detailed gives every one of the 13 pages a rich, dense multi-card layout in the style of the hover card — larger charts, rings, metric grids, process lists and detail rows — and opens the panel at 400×756 (368×632 content); on shorter screens the height is clamped to the visible frame and the page scrolls instead of hanging off-screen. Minimal keeps the original compact 13 pages at 400×600. The hover card and menu bar are unaffected.
+- **Overview:** 2×3 tiles for CPU, memory, network, disk, GPU and battery/power, with live micro-graphs and ring gauges.
+- **Dashboard:** compact combined view: a CPU card with current frequency and temperature, a stacked User / System 60-second histogram and legend; memory-pressure and segmented memory-composition rings; a disk row with usage ring, volume name, available space and read/write activity dots; upload / download rates with a dual sparkline; CPU, GPU and battery mini rings; and a battery bar with remaining time.
+- **CPU:** usage ring, 1/5/15-minute load averages, core counts (P+E), a 60-second history, per-core bars and the top five CPU processes.
+- **Memory:** memory and swap rings, pressure, a breakdown (App, Wired, Compressed, Cached, Free), history and the top memory processes.
+- **Disk:** every mounted, browsable volume — the boot volume, external SSD/HDD/NVMe volumes under `/Volumes` and mounted network/NAS shares — listed with a drive icon, filesystem, Boot/External/Network type, used percentage, free-of-total space and a usage bar. The Volumes card lists all mounted volumes at once (up to 32) with no inner scroll: the panel window grows to fit the list, activity chart and storage details while they fit on the screen (clamped to the visible frame, then the whole panel scrolls). S.M.A.R.T. status for the boot volume (async `diskutil`, every 5 minutes), read/write rate with a mirrored history graph, totals since launch and detailed storage metrics (capacity, used, available, SMART, read/write totals and peaks).
+- **Network:** download/upload rates, mirrored bandwidth history, active interface count, local IP, **public IP, latency and internet connectivity** (async `curl`, every 5 minutes) and totals since boot. An **Interfaces** card lists the active adapters with friendly SystemConfiguration names — Ethernet, Wi-Fi, USB LAN dongles, Thunderbolt Bridge and active VPN tunnels such as Tailscale — with the BSD name, primary IPv4/IPv6 address, type icon and a tooltip with all addresses. Inactive/loopback/Apple wireless helper interfaces are hidden; the list is collected in-process every 10 s and the Network page grows to fit it in both detail levels.
+- **GPU:** usage ring, renderer/tiler, temperature (direct SMC) and frequency (bundled macmon), history and GPU memory (in use / allocated / Metal device).
+- **Battery:** charge and health rings, state-dependent colors (green charging, orange discharging, blue on AC/charged), a 60-second history chart colored per sample by charge state, and details for power source, state, time remaining or time to full, battery power in watts, energy mode (Automatic / Low Power), battery temperature, health with condition, cycle count and full/design capacity in mAh. Health reads the macOS 27 nested `BatteryData` capacities (`FccComp1` / `NominalChargeCapacity` / `AppleRawMaxCapacity` against `DesignCapacity`) with older-key fallbacks. Clicking the battery card (or the info glyph in its corner) opens a **Battery report** window with extended data from `AppleSmartBattery` and `IOPowerSources`: charge now (mAh), full-charge and design capacity, cycle count and design cycle count, battery condition and health rating, voltage, current, signed power, temperature, time remaining/to full, state, power source, energy mode, serial number, manufacture date and age, battery controller (`DeviceName`), and the connected adapter’s name, wattage, voltage/current output and connection state. Fields the controller does not expose show “—”; the report refreshes live while open. On desktops it shows a “Running on AC power” empty state. Bluetooth accessory batteries appear in a card at the bottom (IOKit `AppleDeviceManagementHIDEventService` / `IOBluetoothDevice` battery properties).
+- **Sensors:** direct SMC temperatures with no external tool. Detailed mode leads with an iStat-style temperature list with a mini ring gauge per row: Airflow, per-core CPU Efficiency/Performance rows, Graphics, Apple SSD, Memory, Wi-Fi and Battery whenever the hardware exposes them, plus **SMART temperature rows for externally connected SMART-capable SSDs** (USB/Thunderbolt ATA SMART bridges such as Samsung T5 and external NVMe) read in-process through the public IOKit ATA/NVMe SMART plugin interfaces — named by vendor/product, sampled every 10 s, no `smartctl` or subprocess, and omitted when the drive reports no temperature. Core rows follow the Mac’s reported logical core counts dynamically (curated SMC sensor groups per Apple Silicon family, live keys only): when several logical cores share a sensor group — e.g. the 4 E cores on M4 Pro/Max backed by 2 E-cluster groups — the group value is shown for each of those cores, and groups are trimmed when the table has more sensors than reported cores. Up to 64 rows are supported and the Sensors page grows/scrolls for tall lists; compact fan cards below carry RPM (with an `F0Ac`..`F7Ac` fallback when SMC key enumeration misses fans), target, min–max range bar and Auto / Quiet / Balanced / Max control. On Apple Silicon, where SMC writes require root, the first fan change prompts for administrator authorization once and installs a small validated setuid-root helper (`/Library/PrivilegedHelperTools/com.rbalage.prism.fanhelper`); it runs a per-user daemon with an open SMC connection, probes both `F0Md`/`F0md` mode keys and performs the M4 `Ftst` unlock sequence, so settings apply without repeated prompts while automatic mode is restored on quit or disconnect. If authorization is cancelled the page says so and keeps the controls available to retry. The temperature list is grouped into CPU, GPU, Storage, Memory, Wi-Fi, Airflow, Battery and Other categories with small coloured SF Symbol icons; multi-sensor groups collapse by default into one average-temperature summary row (count, average and ring gauge) and expand/collapse individually on click, with the choice persisted and the panel resizing dynamically. The Power & Clocks strip adds P/E/GPU clocks, CPU/GPU activity and board power with bundled `macmon`.
+- **Power:** chip-power ring, CPU/GPU/ANE/System/All/RAM breakdown, P/E/GPU clocks and activity and 60-second power history; Apple Silicon builds bundle `macmon` 0.13.0 (MIT) for this, so no `brew install` is required. It falls back to direct SMC power rails — `PSTR` system total power, `PDTR`/`PD0R` DC-in power, `VD0R`/`ID0R` adapter voltage/current, `PZD1..PZD9` DRAM rails / `PMVC` and `PHPC` heatpipe rails — showing system total power and a clear SMC source label. Unknown per-block values display as “—”. When a macOS-compatible USB HID UPS is attached (Eaton, APC, CyberPower, etc.), a UPS card replaces the duplicated power grid: device name, line voltage (e.g. 235 V), state (On AC / Charging / On battery), charge bar, runtime, current and the Mac’s DC-in/adapter readings. Battery and UPS are read together from IOPowerSources in-process every 10 s; no vendor driver or helper process is needed.
+- **Weather & astronomy:** Open-Meteo without an API key (async `curl`, every 10 minutes); six preset cities (Budapest, London, New York, Los Angeles, Tokyo, Sydney) plus **Custom Location…** — enter a city name (geocoded through Open-Meteo) or coordinates as `lat, lon`. Current temperature, feels-like, WMO description and SF Symbol, daily high/low, wind and direction, humidity, pressure, cloud cover, precipitation and chance, **next 5 hours** and **next 4 days** forecast, sunrise/sunset and moon phase + illumination computed locally from the synodic cycle.
+- **Clock:** large local time, localized date, time zone, five world clocks and a month calendar with today marked.
+- **Alerts & rules:** five rules (CPU, memory pressure, free disk space, battery, temperature) with hold times and a cooldown. Every rule can be switched off individually with the checkbox on the Rules page or under Settings → Rules. Thresholds are editable under Settings → Rules (CPU 70/80/90/95%, free disk 5/8/10/15%, battery 10/15/20/25%, temperature 85/90/95/100 °C) and cooldown can be set to 1, 5 or 15 minutes. Notifications are delivered through `UNUserNotificationCenter` and can be switched off.
+
+**Interaction and customization**
+- Header: Pause/Resume, Refresh, Settings menu (appearance including the menu bar theme, detail level, updates, °C/°F, weather location with Custom Location…, rule thresholds, menu bar modules and labels/graphs, Pages visibility, Launch at Login via `SMAppService`, notification toggle). All preferences persist in `NSUserDefaults`.
+- **Settings → Pages** shows or hides any of the 13 pages from the tab bar (at least one page always stays visible). Hiding Weather, Network, Disk or Battery also stops their background probes (weather, public IP/latency, S.M.A.R.T., Bluetooth).
+- On quit, SIGTERM, SIGINT or SIGHUP, Blood stops cleanly; if manual fan control was used, every fan is restored to automatic mode.
+- Bilingual interface (English/Hungarian) following the system language; `PRISM_LANG=hu|en` for development.
+- **Motion:** opening the panel (180 ms) and showing the hover card (140 ms) use a strong ease-out fade with a 4–6 px settle from the menu bar; closing is faster (120 ms / 100 ms) and page switches crossfade in 140 ms. Reduce Motion keeps the opacity fades and drops positional movement.
+- The panel is a borderless, non-activating `NSPanel` (`NSGlassEffectView` on macOS 26+, `NSVisualEffectView` fallback) that closes on an outside click, Esc, or app deactivation. Its height adapts to the detail level and is clamped to the screen's visible frame (with vertical scrolling in Detailed mode when space is tight). The hover statistics card is a separate non-activating rounded glass panel that updates live from the snapshot and never steals focus; clicking the menu bar item hides it and opens the full panel.
+
+## Architecture
+
+```
+src/
+├── main.blood            # event loop, scheduling, fan actions, JSON snapshot dispatch
+├── app.blood             # action codes, FanPreset, fan_target_rpm (range clamp), tests
+├── history.blood         # 60-sample ring buffer (NaN rejection, clamp)
+├── format.blood          # number formatting with unit promotion (KB→MB→GB→TB)
+├── rules.blood           # threshold rule engine (hold time + cooldown), tests
+├── snapshot.blood        # UiSnapshot structs + std.Json encoding, Histories
+├── collect/
+│   ├── sys.blood         # CPU, memory, disk I/O, network (in-process, no subprocess)
+│   ├── battery.blood     # IOPowerSources decoding
+│   ├── drivetemp.blood   # external SSDs: IOKit ATA/NVMe SMART temperature
+│   ├── ups.blood         # IOPowerSources USB/HID UPS decoding
+│   ├── gpu.blood         # IOAccelerator decoding
+│   ├── power.blood       # macmon JSON parser + non-blocking PowerProbe
+│   ├── weather.blood     # Open-Meteo parser, moon phase, non-blocking WeatherProbe
+│   ├── netcheck.blood    # public IP / latency / connectivity probe
+│   ├── netif.blood       # active network interfaces (SystemConfiguration + getifaddrs)
+│   └── smart.blood       # diskutil SMART parser + non-blocking SmartProbe
+├── procs/                # Darwin process table (top processes, every 10 s)
+└── mac/
+    ├── collect.blood/.c  # sysctl(NET_RT_IFLIST2), SystemConfiguration NICs, IOKit disk/GPU + SMART SSD temps, IOPowerSources (battery + UPS), statfs, BT
+    ├── smc.blood/.c      # SMC direct temperatures/power rails, fans, md flag, target writes, auto restore
+    ├── sys.blood/.c      # Mach CPU ticks, VM statistics, loadavg, uptime, swap
+    └── ui.blood/.m       # AppKit status item, NSPanel + Liquid Glass, 13 pages, hover/click, localization
+```
+
+- **Blood → native:** one `UiSys.set_snapshot(handle, json)` call per snapshot (1 Hz). The native side parses it with `NSJSONSerialization`; there is no “Title: value” text protocol.
+- **Native → Blood:** `UiSys.pump` returns a single integer action code (`(index+1)<<8 | action`), keeping the bridge callback-free.
+- **Real history:** every graph reads the last 60 samples from Blood ring buffers.
+- **Flexible height:** the panel’s window height follows the current page and content (mounted volumes, sensor rows, UPS card) up to the screen’s visible frame, anchored to the menu bar top; content taller than that scrolls in the panel. Keep the base Detailed/Minimal heights (632/476 pt content) as the minimum layout grid for fixed pages.
+- **Non-blocking external work:** bundled `macmon` (15 s, Apple Silicon), `curl` for Open-Meteo (10 min), `curl` for public IP (5 min) and `diskutil` for SMART (5 min) are short-lived child processes read without blocking the main loop, with timeouts and cancellation. Disk, network, GPU, battery, Bluetooth, temperatures, fans and SMC power rails are collected in-process.
+- **Efficiency:** pages only update while the panel is visible; the menu bar capsule redraws when its text changes and every fourth tick for graphs; the pump waits at 1 Hz; hover detection is a lightweight 60 ms pointer check; SMC temperature/power sampling runs every 10 s, processes every 10 s, fans every 3 s, battery, UPS and network interfaces every 10 s, Bluetooth every 30 s.
+- **Memory management:** the Objective-C bridge is built with ARC (`c_flags: ["-fobjc-arc"]`); native collectors use static IOKit-handle and sysctl-buffer caches.
+
+## Performance
+
+Measured on a Mac Studio (Apple M4 Max), macOS 27.4, using `ps -o cputime` deltas over 25-second windows with the installed universal `Prism.app` (arm64 slice).
+
+| State | CPU | RSS |
+|---|---|---|
+| Prism 1.1, detailed UI, panel closed | **2.0%** | 92 MB |
+| Prism 1.1, detailed Weather page open | **2.9%** | 97 MB |
+| Prism 1.0, panel closed (previous release) | 1.28% | 74.2 MB |
+| First prototype build (per the old README) | 4.5–6.3% | 64 MB |
+
+The hot path spawns no helper processes; there is no `ioreg`/`df`/`netstat`/`pmset` in the per-second loop. Prism 1.1 grew by about 18 MB RSS and ~0.7 percentage points of CPU because the rich detailed pages are built for all 13 tabs and SMC temperatures/power are read directly instead of relying on macmon (SMC thermal keys are sampled every 10 s, power rails with them).
+
+## Compatibility
+
+- **Universal release:** `build/Prism.app` is an `x86_64 arm64` universal binary; both slices target `minos 15.0` (verified with `otool -l`). The x86_64 slice also passed the 35-check native self-test under Rosetta 2 and rendered all 26 page screenshots. Intel Macs (up to macOS 26 Tahoe) run the x86_64 slice natively; Apple Silicon runs the arm64 slice natively.
+- **Local install is arm64-only by default:** `./scripts/build.sh --install` strips the Intel slice from `~/Applications/Prism.app`. macOS 27 warns after an x86_64 slice is launched under Rosetta (“App Update Required … will not open in macOS 28”); an arm64-only local install avoids that. Use `--install-universal` for a universal local install.
+- **Liquid Glass:** `NSGlassEffectView` on macOS 26+, `NSVisualEffectView` + toolbar buttons as fallback, for both the main panel and the hover statistics card. Both paths pass `PRISM_LEGACY_UI=1` self-test.
+- **Desktop Mac:** no battery → empty state; the power tile appears on Overview and the Bluetooth card stays visible.
+- **No fans / read-only SMC:** controls are disabled with an explanatory status message.
+- **Fan writes need admin once:** on Apple Silicon the SMC endpoint rejects writes from an unprivileged process, so changing a fan preset installs a root-owned setuid helper after a macOS administrator prompt. The helper runs a per-user daemon over a 0600 `/tmp` socket, accepts only a fan index + RPM (or restore-auto), probes `F0Md`/`F0md`, performs the `Ftst` unlock on M4 firmware, and restores automatic mode when the app disconnects; it is not installed until a fan preset is changed.
+- **Without macmon:** temperatures, sensors and system/DC-in/adapter power still come from direct SMC; clocks, activity and CPU/GPU/ANE/RAM power breakdown show “—” (and the Power page uses the SMC system-total fallback). `PRISM_NO_MACMON=1` forces this mode for testing/screenshots; on Intel Macs only the SMC fallback is available.
+- **Network:** `sysctl(NET_RT_IFLIST2)` 64-bit counters; tunnel and virtual interfaces are filtered out so VPN traffic is not double-counted. The Interfaces card uses `getifaddrs` plus SystemConfiguration (`SCNetworkInterfaceCopyAll` / `SCNetworkServiceCopyAll`) for friendly names and `ioctl(SIOCGIFMEDIA)` for link state; Tailscale tunnels are identified by their 100.64/10 and `fd7a:115c:a1e0::/48` addresses, and generic active utun interfaces appear as VPN.
+- **Permissions:** notifications ask once; if denied, the Rules page still works but no banners are delivered.
+
+## Build, test, run
+
+```sh
+./scripts/build.sh                      # check + 45 tests + universal build -> build/Prism.app
+./scripts/build.sh --install            # + arm64-only ~/Applications/Prism.app (recommended on Apple Silicon)
+./scripts/build.sh --install-universal  # + universal ~/Applications/Prism.app (also for Intel Macs)
+BLOOD=/path/to/blood ./scripts/build.sh
+open ~/Applications/Prism.app
+```
+
+Manual run / verification:
+
+```sh
+BLOOD=~/.blood/toolchains/v0.0.25/blood
+$BLOOD check
+$BLOOD test                     # 45 tests (formatting, rules, weather + geocoding, update parser, moon, CPU breakdown, fan clamp, battery state history, …)
+PRISM_SELFTEST=1 ~/Applications/Prism.app/Contents/MacOS/prism
+# -> SELFTEST RESULT pass=35 fail=0 (panel toggle, hover card open/close, 13 pages, menus, custom location, hidden pages, rule toggles, menu bar themes, detail level, update window, settings)
+```
+
+**Off-screen render harness:**
+
+```sh
+PRISM_RENDER_DIR=/tmp/prism-render PRISM_RENDER_DELAY=4 PRISM_RENDER_HOVER=1 PRISM_RENDER_BATTERY_REPORT=1 \
+  PRISM_MOCK_BATTERY=charging PRISM_MOCK_UPS=charging PRISM_RENDER_MASK_IP=1 ~/Applications/Prism.app/Contents/MacOS/prism
+# -> 13 pages × {dark, light} + hovercard + battery report, each page at its adaptive height
+PRISM_RENDER_DIR=docs/screenshots-hi PRISM_RENDER_DELAY=4 PRISM_RENDER_SCALE=2 ... build/Prism.app/Contents/MacOS/prism
+# -> 2x retina renders used by the product pages (PRISM_RENDER_FIXED_HEIGHT=1 restores legacy fixed height)
+# Sensor expansion screenshots: set PZTemperatureExpandedGroups=5 in the render bundle's defaults before a run
+```
+
+Developer switches: `PRISM_LANG=hu|en`, `PRISM_NO_MACMON=1`, `PRISM_LEGACY_UI=1`, `PRISM_AUTO_OPEN=1`, `PRISM_AUTO_TAB=<0..12>`, `PRISM_RENDER_HOVER=1` (adds `hovercard-{dark,light}.png` to the render dir), `PRISM_RENDER_STATUSBAR=1` (adds `statusbar-{dark,light}.png`), `PRISM_MENUBAR_MODULES=<bitmask>`, `PRISM_MENUBAR_LABELS=0|1`, `PRISM_MENUBAR_GRAPHS=0|1`, `PRISM_MENUBAR_THEME=glass|oled|graphite|bare`, `PRISM_STATUSBAR_APPEARANCE=light|dark`, `PRISM_SELFTEST=1`.
+
+## Product page
+
+The GitHub Pages site lives in [`docs/`](../docs/) and is served from the `main` branch `/docs` folder. It is a static English-first site with a landing page (`index.html`) and a feature tour (`features.html`), locally hosted Instrument Sans and JetBrains Mono, fresh 2x screenshots, an interactive 13-panel gallery with dark/light toggle, a live menu bar demo, animated feature bento, performance data and the architecture overview. Download buttons link straight to the release zip.
+
+## Known limitations
+
+- Weather ships six preset cities plus Custom Location: a city name is geocoded through Open-Meteo (network required) or coordinates can be entered directly as `lat, lon`; there is no automatic geolocation. The forecast covers the next 5 hours and 4 days. Hiding the Weather, Network, Disk or Battery page skips its background probe until the page is shown again.
+- World clocks are a fixed list of five cities; the calendar shows the current month only.
+- Temperature sensors are read directly from SMC; the Detailed list maps live keys to curated sensor groups (M1–M5 tables derived from the public iSMC/stats mappings — per-core `Tp`/`Te`/`Tf`, `Tg` for Graphics, `TH0x` for Apple SSD, `Tm*` for Memory, `TaF*`/`TaR*` for Airflow, `TW0P` for Wi-Fi, battery from IOKit). SMC keys vary by chip and model, so only live rows appear and Memory/Wi-Fi/Airflow rows are omitted when absent; external SMART SSDs are discovered through `IOBlockStorageDevice` properties (`Medium Type` = Solid State, `Physical Interconnect Location` = External, `SMART Capable` / `NVMe SMART Capable`) and their temperature comes from ATA SMART attribute 194 (or 190 fallback) or the NVMe SMART temperature field; per-core rows follow the live `hw.perflevel0/1.logicalcpu` counts (e.g. 12 P + 4 E rows on a 16-core M4 Max, with the shared E-cluster sensors applied to each E core), and the hottest 9 raw keys remain in `smc_temps` for diagnostics, and `macmon` still supplies die averages when SMC keys are unavailable. The bundled `macmon` 0.13.0 (MIT, Apple Silicon) supplies CPU/GPU/ANE/RAM power breakdown, P/E/GPU clocks and activity; `PRISM_NO_MACMON=1` disables it for fallback testing. Battery temperature is read from the `AppleSmartBatteryPack` `BatteryData` `Temperature` field (hundredths of °C) when macOS exposes it. Health, battery power, capacity and temperature depend on IOKit fields that Apple may move between macOS releases; the macOS 27 nested `BatteryData` layout is handled and missing fields show as “—”. Power, clock and activity sensors appear on the Power and Sensors pages. The hover card reads the boot volume only (Prism does not track multiple volumes or per-process disk I/O) and lists top CPU / memory processes rather than GPU processes.
+- Dashboard's pressure percentage is a Prism metric — wired, compressed and swapped memory as a share of physical RAM — while its colour follows the kernel memory-pressure level. The CPU User/System split is computed from the same Mach tick counters as total CPU usage.
+- S.M.A.R.T. reads the boot volume (`/`) only. The volume list covers mounted, browsable volumes (`/` and `/Volumes/*`); unmounted partitions, hidden system volumes (Preboot/Recovery/VM) and per-volume I/O or per-volume S.M.A.R.T./temperature are not shown — the read/write activity and history are the sum of all block storage.
+- Bluetooth batteries only appear for connected accessories that expose IOKit battery properties; none was connected on the test machine, so only the empty state was verified live (collector and UI path are covered by compilation and unit-level checks).
+- The build/test machine has no internal battery. The battery page screenshots, report window and visual checks use a synthetic snapshot (`PRISM_MOCK_BATTERY=1`, plus `PRISM_RENDER_BATTERY_REPORT=1` for the report preview); the IOPowerSources/AppleSmartBattery collector and battery state decoding are covered by unit tests and the live health/capacity fallbacks. Manufacture date, serial, controller, design cycles and adapter details depend on keys Apple exposes per model and macOS release; missing values render as “—”.
+- The build/test machine has no UPS attached. The UPS card rendering and selftest use a synthetic snapshot (`PRISM_MOCK_UPS=1`, or `battery` / `charging`); the IOPowerSources collector and UPS decoding are covered by unit tests and by the same keys macOS exposes in System Settings → Energy → UPS Options.
+- Flexible panel sizing is exercised by the selftest with synthetic volume lists (`PRISM_MOCK_VOLUMES=10` / `32` for live checks), including the screen-height clamp and scroll fallback.
+- Each rule has its own on/off toggle on the Rules page and in Settings → Rules; thresholds and cooldowns are presets and hold times and the memory-pressure threshold are fixed. Delivery through `UNUserNotificationCenter` could not be verified end-to-end automatically because it depends on a system permission prompt; the rule engine and alert states are unit- and UI-tested.
+- The menu bar draws all enabled modules inside one frosted status item in a fixed order; separate reorderable status items are not supported.
+- Further modules common in desktop system monitors (a separate Astronomy page, multi-day hourly detail, arbitrary world clocks, Bluetooth device lists, detailed S.M.A.R.T. attributes, a free-form rule editor) are not part of this project.
+- Ad-hoc signed for local use, not notarized.
+- The icon and interface are original work. The project is independent and not affiliated with or endorsed by Bjango.
+
+## Support
+
+If you find Prism useful, you can support development on [Ko-fi](https://ko-fi.com/balazsrosta). The link also lives unobtrusively at the bottom of the in-app Settings menu.
+
+## License
+
+MIT — see [LICENSE](../LICENSE). The icon and interface are original work. The project is independent and not affiliated with or endorsed by Bjango.
