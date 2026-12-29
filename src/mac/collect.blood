@@ -53,6 +53,19 @@ pub struct BatteryInfoRaw {
     pub reserved: i32 = 0i32,
     pub state: [u8; 48] = [0u8; 48],
     pub source: [u8; 32] = [0u8; 32],
+    pub charge_mah: i32 = 0i32,
+    pub voltage_mv: i32 = 0i32,
+    pub amperage_ma: i32 = 0i32,
+    pub design_cycles: i32 = 0i32,
+    pub adapter_watts: i32 = 0i32,
+    pub adapter_voltage_mv: i32 = 0i32,
+    pub adapter_current_ma: i32 = 0i32,
+    pub serial: [u8; 64] = [0u8; 64],
+    pub manufacture_date: [u8; 24] = [0u8; 24],
+    pub condition: [u8; 32] = [0u8; 32],
+    pub health_text: [u8; 24] = [0u8; 24],
+    pub controller: [u8; 32] = [0u8; 32],
+    pub adapter_name: [u8; 64] = [0u8; 64],
 }
 
 @repr(C)

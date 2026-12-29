@@ -139,3 +139,65 @@ pub fn smc_read_temperature_rows(handle: u32, brand: str, cpu_avg: f32, gpu_avg:
     }
     rows
 }
+
+/// Replaces no-data CPU core rows (-1000) with the last good sample for that
+/// core index, so SMC sensor parking does not hide rows or flicker values.
+pub fn smc_merge_temperature_rows(prev: Vec<TempSnapshot>, fresh: Vec<TempSnapshot>) -> Vec<TempSnapshot> {
+    let out: Vec<TempSnapshot> = []
+    for r in fresh.clone() {
+        let row: TempSnapshot = r.clone()
+        if row.celsius <= -100.0 && (row.kind == "cpu.p" || row.kind == "cpu.e") {
+            for p in prev.clone() {
+                if p.kind == row.kind && p.index == row.index && p.celsius > -100.0 {
+                    row.celsius = p.celsius
+                    break
+                }
+            }
+        }
+        out.push(row)
+    }
+    out
+}
+
+/// True while a core row is missing or still a no-data placeholder, so the
+/// main loop retries the SMC read after one second instead of waiting 10 s.
+pub fn smc_missing_core_temps(rows: Vec<TempSnapshot>, p_cores: u64, e_cores: u64) -> bool {
+    let p: u64 = 0u64
+    let e: u64 = 0u64
+    for r in rows.clone() {
+        if r.kind != "cpu.p" && r.kind != "cpu.e" { continue }
+        if r.celsius <= -100.0 { return true }
+        if r.kind == "cpu.p" { p = p + 1u64 } else { e = e + 1u64 }
+    }
+    (p_cores > 0u64 && p < p_cores) || (e_cores > 0u64 && e < e_cores)
+}
+
+test "core temperature placeholders fall back to previous values" {
+    let p1: TempSnapshot = TempSnapshot { label: "cpu.p".clone(), celsius: 55.0, kind: "cpu.p".clone(), index: 1u32 }
+    let p2: TempSnapshot = TempSnapshot { label: "cpu.p".clone(), celsius: 48.0, kind: "cpu.p".clone(), index: 2u32 }
+    let prev: Vec<TempSnapshot> = [p1.clone(), p2.clone()]
+    let fresh: Vec<TempSnapshot> = [
+        TempSnapshot { label: "cpu.p".clone(), celsius: -1000.0, kind: "cpu.p".clone(), index: 1u32 },
+        TempSnapshot { label: "cpu.p".clone(), celsius: 60.0, kind: "cpu.p".clone(), index: 2u32 },
+        TempSnapshot { label: "gpu".clone(), celsius: 41.0, kind: "gpu".clone(), index: 0u32 },
+    ]
+    let out: Vec<TempSnapshot> = smc_merge_temperature_rows(prev, fresh)
+    assert out.len() == 3u64
+    assert out[0].celsius == 55.0
+    assert out[1].celsius == 60.0
+    assert out[2].celsius == 41.0
+}
+
+test "missing core temps detects placeholders and gaps" {
+    let good: Vec<TempSnapshot> = [
+        TempSnapshot { label: "cpu.p".clone(), celsius: 55.0, kind: "cpu.p".clone(), index: 1u32 },
+        TempSnapshot { label: "cpu.e".clone(), celsius: 40.0, kind: "cpu.e".clone(), index: 1u32 },
+    ]
+    assert !smc_missing_core_temps(good, 1u64, 1u64)
+    let parked: Vec<TempSnapshot> = [
+        TempSnapshot { label: "cpu.p".clone(), celsius: -1000.0, kind: "cpu.p".clone(), index: 1u32 },
+        TempSnapshot { label: "cpu.e".clone(), celsius: 40.0, kind: "cpu.e".clone(), index: 1u32 },
+    ]
+    assert smc_missing_core_temps(parked, 1u64, 1u64)
+    assert smc_missing_core_temps(good, 2u64, 1u64)
+}

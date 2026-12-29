@@ -424,7 +424,19 @@ static void prism_host_core_counts(int32_t *p_cores, int32_t *e_cores) {
 static void prism_smc_emit_core_rows(int32_t *n, int32_t max_rows, int32_t kind,
                                      int32_t cores, const float *vals, int live,
                                      int32_t *kinds, int32_t *indices, float *values) {
-    if (cores <= 0 || live <= 0) return;
+    if (cores <= 0) return;
+    if (live <= 0) {
+        // M4 P-core sensors can park at sentinel values (-4/0/2.5/4 C) while the
+        // P-cluster is idle. Keep every logical core row with a no-data
+        // placeholder; Blood fills it from the last good sample when available.
+        for (int32_t i = 0; i < cores && *n < max_rows; ++i) {
+            kinds[*n] = kind;
+            indices[*n] = i + 1;
+            values[*n] = -1000.0f;
+            ++(*n);
+        }
+        return;
+    }
     for (int32_t i = 0; i < cores && *n < max_rows; ++i) {
         int src = live >= cores ? (int)i : (int)(((int64_t)i * live) / cores);
         if (src >= live) src = live - 1;

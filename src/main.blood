@@ -183,12 +183,15 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                     state.last_sensor_ns = now
                     gpu = next_gpu
                     hist.push_gpu(gpu.clone())
-                    if smc_last_ns == 0u64 || now >= smc_last_ns.saturating_add(10_000_000_000u64) {
+                    let smc_retry: bool = smc_missing_core_temps(smc_temp_rows.clone(), sys.host.p_cores, sys.host.e_cores) &&
+                        now >= smc_last_ns.saturating_add(1_000_000_000u64)
+                    if smc_last_ns == 0u64 || now >= smc_last_ns.saturating_add(10_000_000_000u64) || smc_retry {
                         smc_last_ns = now
                         smc_thermal = smc_read_thermal(smc)
                         smc_power = smc_read_power(smc)
-                        smc_temp_rows = smc_temp_snapshots(smc_read_temperature_rows(
+                        let fresh_rows: Vec<TempSnapshot> = smc_temp_snapshots(smc_read_temperature_rows(
                             smc, sys.host.cpu_brand.clone(), smc_thermal.cpu_avg, smc_thermal.gpu_avg))
+                        smc_temp_rows = smc_merge_temperature_rows(smc_temp_rows.clone(), fresh_rows)
                     }
                     dirty = true
                 }

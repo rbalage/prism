@@ -16,6 +16,19 @@ pub struct BatteryData {
     pub temperature_c: f64 = -1.0,
     pub full_mah: u32 = 0u32,
     pub design_mah: u32 = 0u32,
+    pub charge_mah: u32 = 0u32,
+    pub voltage_mv: i32 = 0i32,
+    pub amperage_ma: i32 = 0i32,
+    pub design_cycles: u32 = 0u32,
+    pub serial: str = "",
+    pub manufacture_date: str = "",
+    pub condition: str = "",
+    pub health_text: str = "",
+    pub controller: str = "",
+    pub adapter_watts: i32 = 0i32,
+    pub adapter_voltage_mv: i32 = 0i32,
+    pub adapter_current_ma: i32 = 0i32,
+    pub adapter_name: str = "",
     pub low_power: bool = false,
     pub error: Option<str> = .None,
 }
@@ -36,7 +49,11 @@ fn battery_from_raw_lp(raw: BatteryInfoRaw, rc: i32, low_power: bool) -> Battery
             present: false, percent: 0u8, source: "AC Power".clone(), state: "ac".clone(),
             charging: false, on_ac: true, minutes_remaining: -1i64, health_percent: 0u8,
             cycle_count: 0u32, power_mw: 0i32, temperature_c: -1.0, full_mah: 0u32, design_mah: 0u32,
-            low_power: false, error: .None,
+            charge_mah: 0u32, voltage_mv: 0i32, amperage_ma: 0i32, design_cycles: 0u32,
+            serial: "".clone(), manufacture_date: "".clone(), condition: "".clone(),
+            health_text: "".clone(), controller: "".clone(),
+            adapter_watts: 0i32, adapter_voltage_mv: 0i32, adapter_current_ma: 0i32,
+            adapter_name: "".clone(), low_power: false, error: .None,
         }
     }
     let pct: i32 = if raw.percent < 0i32 { 0i32 } else if raw.percent > 100i32 { 100i32 } else { raw.percent }
@@ -61,6 +78,19 @@ fn battery_from_raw_lp(raw: BatteryInfoRaw, rc: i32, low_power: bool) -> Battery
         temperature_c: if raw.temperature_c_x100 > -1000i32 { raw.temperature_c_x100.to_f64() / 100.0 } else { -1.0 },
         full_mah: if raw.full_mah > 0i32 { raw.full_mah.to_u32() } else { 0u32 },
         design_mah: if raw.design_mah > 0i32 { raw.design_mah.to_u32() } else { 0u32 },
+        charge_mah: if raw.charge_mah > 0i32 { raw.charge_mah.to_u32() } else { 0u32 },
+        voltage_mv: if raw.voltage_mv > 0i32 { raw.voltage_mv } else { 0i32 },
+        amperage_ma: raw.amperage_ma,
+        design_cycles: if raw.design_cycles > 0i32 { raw.design_cycles.to_u32() } else { 0u32 },
+        serial: c_bytes_to_str(raw.serial).clone(),
+        manufacture_date: c_bytes_to_str(raw.manufacture_date).clone(),
+        condition: c_bytes_to_str(raw.condition).clone(),
+        health_text: c_bytes_to_str(raw.health_text).clone(),
+        controller: c_bytes_to_str(raw.controller).clone(),
+        adapter_watts: if raw.adapter_watts > 0i32 { raw.adapter_watts } else { 0i32 },
+        adapter_voltage_mv: if raw.adapter_voltage_mv > 0i32 { raw.adapter_voltage_mv } else { 0i32 },
+        adapter_current_ma: if raw.adapter_current_ma > 0i32 { raw.adapter_current_ma } else { 0i32 },
+        adapter_name: c_bytes_to_str(raw.adapter_name).clone(),
         low_power,
         error: .None,
     }
@@ -100,4 +130,24 @@ test "battery discharge state and clamping" {
     assert b.percent == 100u8
     assert b.state == "discharging"
     assert b.source == "Battery Power"
+}
+
+test "battery extra details decode" {
+    let raw: BatteryInfoRaw = BatteryInfoRaw {
+        present: 1i32, percent: 81i32, charging: 0i32, on_ac: 0i32,
+        charge_mah: 5189i32, voltage_mv: 11509i32, amperage_ma: -1415i32,
+        design_cycles: 1000i32, adapter_watts: 96i32, adapter_voltage_mv: 20000i32,
+        adapter_current_ma: 4600i32,
+    }
+    let b: BatteryData = battery_from_raw(raw, 0)
+    assert b.present
+    assert b.charge_mah == 5189u32
+    assert b.voltage_mv == 11509i32
+    assert b.amperage_ma == -1415i32
+    assert b.design_cycles == 1000u32
+    assert b.adapter_watts == 96i32
+    assert b.adapter_voltage_mv == 20000i32
+    assert b.adapter_current_ma == 4600i32
+    assert b.serial == ""
+    assert b.controller == ""
 }

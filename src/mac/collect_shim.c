@@ -24,6 +24,7 @@
 #include <sys/mount.h>
 #include <sys/socket.h>
 #include <sys/sysctl.h>
+#include <time.h>
 #include <unistd.h>
 
 #define PRISM_NET_MAX_IF 64
@@ -70,6 +71,19 @@ typedef struct {
     int32_t reserved;
     char state[48];
     char source[32];
+    int32_t charge_mah;
+    int32_t voltage_mv;
+    int32_t amperage_ma;
+    int32_t design_cycles;
+    int32_t adapter_watts;
+    int32_t adapter_voltage_mv;
+    int32_t adapter_current_ma;
+    char serial[64];
+    char manufacture_date[24];
+    char condition[32];
+    char health_text[24];
+    char controller[32];
+    char adapter_name[64];
 } PrismBatteryInfo;
 
 typedef struct {
@@ -688,6 +702,107 @@ static int prism_battery_int(CFDictionaryRef props, CFStringRef key, int *out) {
     return 0;
 }
 
+static void prism_battery_trim(char *s) {
+    if (s == NULL) return;
+    size_t len = strlen(s);
+    while (len > 0 && (s[len - 1] == ' ' || s[len - 1] == '\t' || s[len - 1] == '\n' || s[len - 1] == '\r')) {
+        s[--len] = '\0';
+    }
+    size_t start = 0;
+    while (s[start] == ' ' || s[start] == '\t' || s[start] == '\n' || s[start] == '\r') ++start;
+    if (start > 0) memmove(s, s + start, len - start + 1);
+}
+
+static CFTypeRef prism_battery_value(CFDictionaryRef props, CFStringRef key) {
+    CFTypeRef v = CFDictionaryGetValue(props, key);
+    if (v != NULL) return v;
+    CFTypeRef bd = CFDictionaryGetValue(props, CFSTR("BatteryData"));
+    if (bd != NULL && CFGetTypeID(bd) == CFDictionaryGetTypeID()) {
+        return CFDictionaryGetValue((CFDictionaryRef)bd, key);
+    }
+    return NULL;
+}
+
+static void prism_battery_lookup_string(CFDictionaryRef props, CFStringRef key, char *out, size_t cap) {
+    if (out == NULL || cap == 0) return;
+    out[0] = '\0';
+    CFTypeRef v = prism_battery_value(props, key);
+    if (v != NULL && CFGetTypeID(v) == CFStringGetTypeID()) {
+        prism_copy_cfstring((CFStringRef)v, out, cap);
+        prism_battery_trim(out);
+    }
+}
+
+static int prism_battery_lookup_number(CFDictionaryRef props, CFStringRef key, int64_t *out) {
+    CFTypeRef v = prism_battery_value(props, key);
+    if (v == NULL || CFGetTypeID(v) != CFNumberGetTypeID()) return 0;
+    int64_t n = 0;
+    if (!CFNumberGetValue((CFNumberRef)v, kCFNumberSInt64Type, &n)) return 0;
+    *out = n;
+    return 1;
+}
+
+static int prism_battery_signed_amp(CFDictionaryRef props, CFStringRef key, int *out) {
+    int64_t n = 0;
+    if (!prism_battery_lookup_number(props, key, &n)) return 0;
+    uint32_t low = (uint32_t)((uint64_t)n & 0xFFFFFFFFu);
+    *out = (int32_t)low;
+    return 1;
+}
+
+static void prism_battery_lookup_date(CFDictionaryRef props, char *out, size_t cap) {
+    if (out == NULL || cap == 0) return;
+    out[0] = '\0';
+    static const CFStringRef keys[2] = { CFSTR("ManufactureDate"), CFSTR("Date of Manufacture") };
+    for (int i = 0; i < 2 && out[0] == '\0'; ++i) {
+        CFTypeRef v = prism_battery_value(props, keys[i]);
+        if (v == NULL) continue;
+        if (CFGetTypeID(v) == CFStringGetTypeID()) {
+            prism_copy_cfstring((CFStringRef)v, out, cap);
+            prism_battery_trim(out);
+            continue;
+        }
+        if (CFGetTypeID(v) != CFNumberGetTypeID()) continue;
+        int64_t n = 0;
+        if (!CFNumberGetValue((CFNumberRef)v, kCFNumberSInt64Type, &n)) continue;
+        int year = 0, month = 0, day = 0;
+        if (n >= 19800101 && n <= 22001231) {
+            year = (int)(n / 10000);
+            month = (int)((n / 100) % 100);
+            day = (int)(n % 100);
+        } else if (n >= 900000000LL && n <= 2500000000LL) {
+            time_t t = (time_t)n;
+            struct tm tmv;
+            if (gmtime_r(&t, &tmv) != NULL) {
+                year = tmv.tm_year + 1900;
+                month = tmv.tm_mon + 1;
+                day = tmv.tm_mday;
+            }
+        } else if (n > 0 && n < 65536) {
+            year = (int)((n >> 9) & 0x7F) + 1980;
+            month = (int)((n >> 5) & 0x0F);
+            day = (int)(n & 0x1F);
+        }
+        if (year >= 1990 && year <= 2100 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+            snprintf(out, cap, "%04d-%02d-%02d", year, month, day);
+        }
+    }
+}
+
+static CFDictionaryRef prism_battery_adapter_dict(CFDictionaryRef props) {
+    CFTypeRef d = CFDictionaryGetValue(props, CFSTR("AdapterDetails"));
+    if (d != NULL && CFGetTypeID(d) == CFDictionaryGetTypeID()) return (CFDictionaryRef)d;
+    CFTypeRef arr = CFDictionaryGetValue(props, CFSTR("AppleRawAdapterDetails"));
+    if (arr != NULL && CFGetTypeID(arr) == CFArrayGetTypeID() && CFArrayGetCount(arr) > 0) {
+        CFIndex idx = 0;
+        int best = 0;
+        if (prism_cf_int(props, CFSTR("BestAdapterIndex"), &best) && best >= 0 && best < CFArrayGetCount(arr)) idx = best;
+        CFTypeRef item = CFArrayGetValueAtIndex(arr, idx);
+        if (item != NULL && CFGetTypeID(item) == CFDictionaryGetTypeID()) return (CFDictionaryRef)item;
+    }
+    return NULL;
+}
+
 // macOS 27 moved battery temperature into the BatteryData of the
 // AppleSmartBatteryPack child entry (hundredths of a degree Celsius).
 static int prism_battery_pack_temp(void) {
@@ -717,10 +832,52 @@ static void prism_battery_smart(PrismBatteryInfo *out) {
     out->temperature_c_x100 = -10000;
     out->design_mah = 0;
     out->full_mah = 0;
+    out->charge_mah = 0;
+    out->voltage_mv = 0;
+    out->amperage_ma = 0;
+    out->design_cycles = 0;
+    out->adapter_watts = 0;
+    out->adapter_voltage_mv = 0;
+    out->adapter_current_ma = 0;
+    out->serial[0] = '\0';
+    out->manufacture_date[0] = '\0';
+    out->controller[0] = '\0';
+    out->adapter_name[0] = '\0';
     io_service_t svc = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"));
     if (svc == 0) return;
     CFMutableDictionaryRef props = NULL;
     if (IORegistryEntryCreateCFProperties(svc, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS && props != NULL) {
+        prism_battery_lookup_string(props, CFSTR("DeviceName"), out->controller, sizeof(out->controller));
+        prism_battery_lookup_string(props, CFSTR("Serial"), out->serial, sizeof(out->serial));
+        if (out->serial[0] == '\0') prism_battery_lookup_string(props, CFSTR("BatterySerialNumber"), out->serial, sizeof(out->serial));
+        prism_battery_lookup_date(props, out->manufacture_date, sizeof(out->manufacture_date));
+        int design_cycles = 0;
+        if ((prism_battery_int(props, CFSTR("DesignCycleCount9C"), &design_cycles) ||
+             prism_battery_int(props, CFSTR("DesignCycleCount70"), &design_cycles)) &&
+            design_cycles > 0 && design_cycles < 100000) {
+            out->design_cycles = design_cycles;
+        }
+        int cur_mah = 0;
+        if (prism_battery_int(props, CFSTR("AppleRawCurrentCapacity"), &cur_mah) && cur_mah > 0 && cur_mah < 100000) {
+            out->charge_mah = cur_mah;
+        } else if (prism_battery_int(props, CFSTR("RemainingCapacity"), &cur_mah) && cur_mah > 0 && cur_mah < 100000) {
+            out->charge_mah = cur_mah;
+        }
+        CFDictionaryRef adapter = prism_battery_adapter_dict(props);
+        if (adapter != NULL) {
+            int watts = 0, adapter_v = 0, adapter_a = 0;
+            if (prism_cf_int(adapter, CFSTR("Watts"), &watts) && watts > 0 && watts < 1000) out->adapter_watts = watts;
+            if (prism_cf_int(adapter, CFSTR("AdapterVoltage"), &adapter_v) && adapter_v > 0 && adapter_v < 100000) out->adapter_voltage_mv = adapter_v;
+            if (prism_cf_int(adapter, CFSTR("Current"), &adapter_a) && adapter_a > 0 && adapter_a < 100000) out->adapter_current_ma = adapter_a;
+            const CFStringRef name_keys[3] = { CFSTR("Name"), CFSTR("Description"), CFSTR("Model") };
+            for (int i = 0; i < 3 && out->adapter_name[0] == '\0'; i++) {
+                CFTypeRef nv = CFDictionaryGetValue(adapter, name_keys[i]);
+                if (nv != NULL && CFGetTypeID(nv) == CFStringGetTypeID()) {
+                    prism_copy_cfstring((CFStringRef)nv, out->adapter_name, sizeof(out->adapter_name));
+                    prism_battery_trim(out->adapter_name);
+                }
+            }
+        }
         int cycles = -1;
         if (prism_battery_int(props, CFSTR("CycleCount"), &cycles)) out->cycle_count = cycles;
         int design = 0;
@@ -737,10 +894,15 @@ static void prism_battery_smart(PrismBatteryInfo *out) {
             if (pct > 100) pct = 100;
             if (pct > 0) out->health_percent = pct;
         }
-        int voltage = 0, amp = 0, instant = 0;
+        int voltage = 0, amp = 0, instant = 0, amperage = 0;
         prism_battery_int(props, CFSTR("Voltage"), &voltage);
-        if (prism_battery_int(props, CFSTR("InstantAmperage"), &instant) && instant != 0) amp = instant;
-        else prism_battery_int(props, CFSTR("Amperage"), &amp);
+        int have_instant = prism_battery_signed_amp(props, CFSTR("InstantAmperage"), &instant);
+        int have_amp = prism_battery_signed_amp(props, CFSTR("Amperage"), &amperage);
+        if (have_instant && instant != 0) amp = instant;
+        else if (have_amp) amp = amperage;
+        if (amp <= -100000 || amp >= 100000) amp = 0;
+        if (voltage > 0 && voltage < 30000) out->voltage_mv = voltage;
+        out->amperage_ma = amp;
         if (voltage > 0 && amp != 0) {
             int64_t mw = ((int64_t)voltage * (int64_t)amp) / 1000;
             if (mw > -200000 && mw < 200000) out->power_mw = (int32_t)mw;
@@ -801,6 +963,16 @@ int prism_battery_info(PrismBatteryInfo *out) {
             else if (out->on_ac && out->percent >= 100) snprintf(out->state, sizeof(out->state), "Charged");
             else if (out->on_ac) snprintf(out->state, sizeof(out->state), "AC attached");
             else snprintf(out->state, sizeof(out->state), "Discharging");
+            CFTypeRef cond = CFDictionaryGetValue(d, CFSTR(kIOPSBatteryHealthConditionKey));
+            if (cond != NULL && CFGetTypeID(cond) == CFStringGetTypeID()) {
+                prism_copy_cfstring((CFStringRef)cond, out->condition, sizeof(out->condition));
+                prism_battery_trim(out->condition);
+            }
+            CFTypeRef health = CFDictionaryGetValue(d, CFSTR(kIOPSBatteryHealthKey));
+            if (health != NULL && CFGetTypeID(health) == CFStringGetTypeID()) {
+                prism_copy_cfstring((CFStringRef)health, out->health_text, sizeof(out->health_text));
+                prism_battery_trim(out->health_text);
+            }
             prism_battery_smart(out);
             found = 1;
         }

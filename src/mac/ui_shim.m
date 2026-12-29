@@ -81,6 +81,24 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"health": @"Health", @"cycles": @"Cycle count", @"source": @"Power source",
             @"state": @"State", @"battery.none": @"Running on AC power",
             @"battery.none.sub": @"No battery was detected on this Mac.",
+            @"battery.report": @"Battery report", @"battery.report.open": @"Open battery report",
+            @"battery.report.summary": @"Charge & health", @"battery.report.electrical": @"Electrical",
+            @"battery.report.identity": @"Battery identity", @"battery.report.charger": @"Charger",
+            @"battery.report.footer": @"Live data from the system battery controller",
+            @"battery.charge.current": @"Charge now", @"battery.full_charge": @"Full charge capacity",
+            @"battery.design_capacity": @"Design capacity", @"battery.condition": @"Condition",
+            @"battery.health_rating": @"Health rating", @"battery.health.good": @"Good",
+            @"battery.health.fair": @"Fair", @"battery.health.poor": @"Poor",
+            @"battery.voltage": @"Voltage", @"battery.current": @"Current", @"battery.time": @"Time",
+            @"battery.serial": @"Serial number", @"battery.manufacture": @"Manufacture date",
+            @"battery.age": @"Age", @"battery.age.days": @"%d days", @"battery.controller": @"Controller",
+            @"battery.design_cycles": @"Design cycle count", @"battery.adapter": @"Adapter",
+            @"battery.adapter_power": @"Adapter power", @"battery.adapter_output": @"Output",
+            @"battery.charger.status": @"Charger status", @"battery.connected": @"Connected",
+            @"battery.charger.none": @"Not connected",
+            @"battery.power.metric": @"Power", @"battery.temperature.metric": @"Temperature",
+            @"battery.state.metric": @"State", @"battery.source.metric": @"Source",
+            @"battery.charge.ring": @"Charge",
             @"temps": @"TEMPERATURES", @"cpu.avg": @"CPU average", @"gpu.avg": @"GPU average",
             @"sensor.cpue": @"CPU Efficiency Core %d", @"sensor.cpup": @"CPU Performance Core %d",
             @"sensor.gpu": @"Graphics", @"sensor.ssd": @"Apple SSD", @"sensor.memory": @"Memory",
@@ -268,6 +286,24 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"health": @"Állapot", @"cycles": @"Töltési ciklusok", @"source": @"Energiaforrás",
             @"state": @"Töltési állapot", @"battery.none": @"Hálózati tápellátás",
             @"battery.none.sub": @"Ezen a Macen nincs akkumulátor.",
+            @"battery.report": @"Akkumulátor-jelentés", @"battery.report.open": @"Akkumulátor-jelentés megnyitása",
+            @"battery.report.summary": @"Töltöttség és állapot", @"battery.report.electrical": @"Elektromos adatok",
+            @"battery.report.identity": @"Akkumulátor azonosítók", @"battery.report.charger": @"Töltő",
+            @"battery.report.footer": @"Élő adatok a rendszer akkumulátor-vezérlőjétől",
+            @"battery.charge.current": @"Jelenlegi töltés", @"battery.full_charge": @"Teljes kapacitás",
+            @"battery.design_capacity": @"Tervezési kapacitás", @"battery.condition": @"Kondíció",
+            @"battery.health_rating": @"Állapot minősítés", @"battery.health.good": @"Jó",
+            @"battery.health.fair": @"Közepes", @"battery.health.poor": @"Gyenge",
+            @"battery.voltage": @"Feszültség", @"battery.current": @"Áram", @"battery.time": @"Idő",
+            @"battery.serial": @"Sorozatszám", @"battery.manufacture": @"Gyártási dátum",
+            @"battery.age": @"Életkor", @"battery.age.days": @"%d nap", @"battery.controller": @"Vezérlő",
+            @"battery.design_cycles": @"Tervezett ciklusszám", @"battery.adapter": @"Adapter",
+            @"battery.adapter_power": @"Adapter teljesítménye", @"battery.adapter_output": @"Kimenet",
+            @"battery.charger.status": @"Töltő állapota", @"battery.connected": @"Csatlakozva",
+            @"battery.charger.none": @"Nincs csatlakoztatva",
+            @"battery.power.metric": @"Teljesítmény", @"battery.temperature.metric": @"Hőmérséklet",
+            @"battery.state.metric": @"Állapot", @"battery.source.metric": @"Forrás",
+            @"battery.charge.ring": @"Töltés",
             @"temps": @"HŐMÉRSÉKLETEK", @"cpu.avg": @"CPU átlag", @"gpu.avg": @"GPU átlag",
             @"sensor.cpue": @"CPU E-mag %d", @"sensor.cpup": @"CPU P-mag %d",
             @"sensor.gpu": @"Grafika", @"sensor.ssd": @"Apple SSD", @"sensor.memory": @"Memória",
@@ -3023,7 +3059,153 @@ static PZPageView *PZBuildGPU(PZApplyBlock *outApply) {
 
 #pragma mark - Battery page
 
-static PZPageView *PZBuildBattery(PZApplyBlock *outApply) {
+static NSString *PZFormatBatteryCurrentSigned(double ma) {
+    if (!isfinite(ma) || fabs(ma) < 0.5) return @"—";
+    double amps = fabs(ma) / 1000.0;
+    NSString *num = amps >= 1.0 ? [NSString stringWithFormat:@"%.2f A", amps]
+                                : [NSString stringWithFormat:@"%.0f mA", fabs(ma)];
+    return ma > 0.0 ? [@"+" stringByAppendingString:num] : [@"−" stringByAppendingString:num];
+}
+
+static NSString *PZFormatBatteryAge(NSString *dateStr) {
+    if (dateStr.length == 0) return @"—";
+    NSDateFormatter *fmt = [[NSDateFormatter alloc] init];
+    fmt.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+    fmt.dateFormat = @"yyyy-MM-dd";
+    fmt.timeZone = [NSTimeZone timeZoneWithAbbreviation:@"UTC"];
+    NSDate *date = [fmt dateFromString:dateStr];
+    if (date == nil) return @"—";
+    NSCalendar *cal = [[NSCalendar alloc] initWithCalendarIdentifier:NSCalendarIdentifierGregorian];
+    NSDateComponents *comp = [cal components:NSCalendarUnitDay fromDate:date toDate:[NSDate date] options:0];
+    NSInteger days = comp.day;
+    if (days < 0) return @"—";
+    return PZLocFormat(@"battery.age.days", (int)days);
+}
+
+static NSString *PZBatteryConditionLabel(NSDictionary *b) {
+    NSString *raw = PZStr(b, @"condition");
+    NSString *lower = [raw lowercaseString];
+    if (lower.length > 0) {
+        if ([lower containsString:@"service"] || [lower containsString:@"check"] ||
+            [lower containsString:@"replace"] || [lower containsString:@"poor"]) {
+            return PZLoc(@"battery.condition.service");
+        }
+        if ([lower containsString:@"normal"] || [lower containsString:@"good"]) {
+            return PZLoc(@"battery.condition.normal");
+        }
+        return raw;
+    }
+    double health = PZNum(b, @"health");
+    if (health <= 0.0) return @"—";
+    return PZLoc(health >= 80.0 ? @"battery.condition.normal" : @"battery.condition.service");
+}
+
+static NSString *PZBatteryHealthLabel(NSDictionary *b) {
+    NSString *raw = PZStr(b, @"health_text");
+    NSString *lower = [raw lowercaseString];
+    if ([lower containsString:@"good"]) return PZLoc(@"battery.health.good");
+    if ([lower containsString:@"fair"]) return PZLoc(@"battery.health.fair");
+    if ([lower containsString:@"poor"]) return PZLoc(@"battery.health.poor");
+    if (raw.length > 0) return raw;
+    double health = PZNum(b, @"health");
+    if (health <= 0.0) return @"—";
+    return PZLoc(health >= 80.0 ? @"battery.health.good" : (health >= 60.0 ? @"battery.health.fair" : @"battery.health.poor"));
+}
+
+/// Transparent click target placed over the Battery top card: gives the card a
+/// pointing-hand cursor, hover outline and an info glyph, and opens the report.
+@protocol PZBatteryReportTarget <NSObject>
+- (void)batteryReportClicked:(id)sender;
+@end
+
+@interface PZCardClickOverlay : NSView
+@property (nonatomic, copy) void (^onClick)(void);
+@end
+@implementation PZCardClickOverlay {
+    BOOL _hovered;
+    NSTrackingArea *_tracking;
+    NSImageView *_hint;
+}
+- (BOOL)isFlipped { return YES; }
+- (instancetype)initWithFrame:(NSRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        self.wantsLayer = YES;
+        _hint = [[NSImageView alloc] initWithFrame:NSMakeRect(NSWidth(frame) - 30.0, NSHeight(frame) - 26.0, 16.0, 16.0)];
+        _hint.image = PZSymbol(@"info.circle", 12.0, NSFontWeightMedium);
+        _hint.contentTintColor = PZTertiaryText();
+        _hint.accessibilityElement = NO;
+        [self addSubview:_hint];
+        self.toolTip = PZLoc(@"battery.report.open");
+        self.accessibilityElement = YES;
+        self.accessibilityRole = NSAccessibilityButtonRole;
+        self.accessibilityLabel = PZLoc(@"battery.report.open");
+    }
+    return self;
+}
+- (void)updateTrackingAreas {
+    [super updateTrackingAreas];
+    if (_tracking) [self removeTrackingArea:_tracking];
+    _tracking = [[NSTrackingArea alloc] initWithRect:self.bounds
+                                             options:(NSTrackingMouseEnteredAndExited | NSTrackingActiveAlways | NSTrackingInVisibleRect)
+                                               owner:self userInfo:nil];
+    [self addTrackingArea:_tracking];
+}
+- (void)mouseEntered:(NSEvent *)event {
+    (void)event;
+    _hovered = YES;
+    _hint.contentTintColor = PZAccent(PZAccentBattery);
+    [self setNeedsDisplay:YES];
+}
+- (void)mouseExited:(NSEvent *)event {
+    (void)event;
+    _hovered = NO;
+    _hint.contentTintColor = PZTertiaryText();
+    [self setNeedsDisplay:YES];
+}
+- (void)viewDidChangeEffectiveAppearance {
+    [super viewDidChangeEffectiveAppearance];
+    _hint.contentTintColor = _hovered ? PZAccent(PZAccentBattery) : PZTertiaryText();
+    [self setNeedsDisplay:YES];
+}
+- (void)viewDidHide {
+    [super viewDidHide];
+    _hovered = NO;
+    _hint.contentTintColor = PZTertiaryText();
+    [self setNeedsDisplay:YES];
+}
+- (BOOL)acceptsFirstMouse:(NSEvent *)event { (void)event; return YES; }
+- (NSView *)hitTest:(NSPoint)point {
+    return NSPointInRect(point, self.bounds) ? self : nil;
+}
+- (void)mouseDown:(NSEvent *)event {
+    (void)event;
+    if (self.onClick) self.onClick();
+}
+- (void)scrollWheel:(NSEvent *)event {
+    NSScrollView *scroll = [self enclosingScrollView];
+    if (scroll) [scroll scrollWheel:event];
+    else [super scrollWheel:event];
+}
+- (void)resetCursorRects {
+    [self addCursorRect:self.bounds cursor:NSCursor.pointingHandCursor];
+}
+- (BOOL)accessibilityPerformPress {
+    if (self.onClick) self.onClick();
+    return YES;
+}
+- (void)drawRect:(NSRect)dirtyRect {
+    (void)dirtyRect;
+    if (!_hovered) return;
+    NSRect r = NSInsetRect(self.bounds, 1.0, 1.0);
+    NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect:r xRadius:11.0 yRadius:11.0];
+    [[PZAccent(PZAccentBattery) colorWithAlphaComponent:0.55] setStroke];
+    p.lineWidth = 1.5;
+    [p stroke];
+}
+@end
+
+static PZPageView *PZBuildBattery(id target, PZApplyBlock *outApply) {
     PZPageView *page = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, 476)];
     NSMutableArray<NSView *> *batteryContent = [NSMutableArray array];
     PZCardView *top = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 120)];
@@ -3042,6 +3224,13 @@ static PZPageView *PZBuildBattery(PZApplyBlock *outApply) {
     NSTextField *stateSub = PZAddLabel(top, NSMakeRect(204, 44, 152, 16), @"", PZText(11.0, NSFontWeightRegular), PZSecondaryText());
     NSTextField *stateSub2 = PZAddLabel(top, NSMakeRect(204, 64, 152, 16), @"", PZText(10.5, NSFontWeightRegular), PZTertiaryText());
     NSTextField *stateSub3 = PZAddLabel(top, NSMakeRect(204, 84, 152, 16), @"", PZText(10.5, NSFontWeightMedium), PZAccentBatteryState(@"discharging"));
+    __weak id weakTarget = target;
+    PZCardClickOverlay *click = [[PZCardClickOverlay alloc] initWithFrame:top.bounds];
+    click.onClick = ^{
+        id<PZBatteryReportTarget> strongTarget = (id<PZBatteryReportTarget>)weakTarget;
+        if ([strongTarget respondsToSelector:@selector(batteryReportClicked:)]) [strongTarget batteryReportClicked:nil];
+    };
+    [top addSubview:click];
 
     PZCardView *histCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 128, 368, 90)];
     [page addSubview:histCard]; [batteryContent addObject:histCard];
@@ -3112,7 +3301,8 @@ static PZPageView *PZBuildBattery(PZApplyBlock *outApply) {
             ring.captionText = minutes >= 0 ? PZFormatClockMinutes(minutes) : (onAC ? PZLoc(@"battery.ac") : @"—");
             ring.a11yTitle = [NSString stringWithFormat:@"%@ %@", PZLoc(@"battery"), ring.valueText];
 
-            NSString *condition = health > 0.0 ? PZLoc(health >= 80.0 ? @"battery.condition.normal" : @"battery.condition.service") : @"";
+            NSString *condition = PZBatteryConditionLabel(b);
+            if ([condition isEqualToString:@"—"]) condition = @"";
             healthRing.accent = healthColor;
             healthRing.progress = health > 0.0 ? health / 100.0 : 0.0;
             healthRing.valueText = health > 0.0 ? PZFormatPercent(health) : @"—";
@@ -4546,7 +4736,7 @@ static PZPageView *PZBuildDetailedGPU(PZApplyBlock *outApply) {
     return page;
 }
 
-static PZPageView *PZBuildDetailedBattery(PZApplyBlock *outApply) {
+static PZPageView *PZBuildDetailedBattery(id target, PZApplyBlock *outApply) {
     PZPageView *page = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, 632)];
     NSMutableArray<NSView *> *content = [NSMutableArray array];
     PZCardView *top = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 136)];
@@ -4563,6 +4753,13 @@ static PZPageView *PZBuildDetailedBattery(PZApplyBlock *outApply) {
     NSTextField *stateSub = PZAddLabel(top, NSMakeRect(214, 48, 142, 16), @"", PZText(11.0, NSFontWeightRegular), PZSecondaryText());
     NSTextField *stateSub2 = PZAddLabel(top, NSMakeRect(214, 68, 142, 16), @"", PZText(10.5, NSFontWeightRegular), PZTertiaryText());
     NSTextField *stateSub3 = PZAddLabel(top, NSMakeRect(214, 88, 142, 16), @"", PZText(10.5, NSFontWeightMedium), PZAccentBatteryState(@"discharging"));
+    __weak id weakTarget = target;
+    PZCardClickOverlay *click = [[PZCardClickOverlay alloc] initWithFrame:top.bounds];
+    click.onClick = ^{
+        id<PZBatteryReportTarget> strongTarget = (id<PZBatteryReportTarget>)weakTarget;
+        if ([strongTarget respondsToSelector:@selector(batteryReportClicked:)]) [strongTarget batteryReportClicked:nil];
+    };
+    [top addSubview:click];
 
     PZCardView *histCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 144, 368, 108)];
     [page addSubview:histCard]; [content addObject:histCard];
@@ -4619,7 +4816,8 @@ static PZPageView *PZBuildDetailedBattery(PZApplyBlock *outApply) {
             BOOL lowPower = PZBool(b, @"low_power");
             ring.accent = stateColor; ring.progress = pct / 100.0; ring.valueText = PZFormatPercent(pct);
             ring.captionText = minutes >= 0 ? PZFormatClockMinutes(minutes) : (onAC ? PZLoc(@"battery.ac") : @"—");
-            NSString *condition = health > 0.0 ? PZLoc(health >= 80.0 ? @"battery.condition.normal" : @"battery.condition.service") : @"";
+            NSString *condition = PZBatteryConditionLabel(b);
+            if ([condition isEqualToString:@"—"]) condition = @"";
             healthRing.accent = healthColor; healthRing.progress = health > 0.0 ? health / 100.0 : 0.0;
             healthRing.valueText = health > 0.0 ? PZFormatPercent(health) : @"—"; healthRing.captionText = condition;
             stateVal.stringValue = PZLoc(stateKey); stateVal.textColor = stateColor;
@@ -4839,7 +5037,7 @@ static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
                 rowNames[(NSUInteger)i].stringValue = name;
                 rowVals[(NSUInteger)i].stringValue = PZFormatTempShort(c);
                 PZTinyRingView *ring = rowRings[(NSUInteger)i];
-                ring.progress = MAX(0.03, MIN(1.0, c / 100.0));
+                ring.progress = c > -100.0 ? MAX(0.03, MIN(1.0, c / 100.0)) : 0.0;
                 ring.accent = c >= 88.0 ? PZAccent(PZAccentTemperature) : (c >= 78.0 ? [NSColor systemOrangeColor] : PZSensorCoolColor());
                 ring.accessibilityLabel = name;
                 ring.accessibilityValue = PZFormatTemp(c, YES);
@@ -5654,6 +5852,340 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
 }
 @end
 
+@interface PZBatteryReportWindow : NSObject
+- (void)updateWithSnapshot:(NSDictionary *)snap;
+- (void)showCenteredOnScreen:(NSScreen *)screen;
+- (void)close;
+- (BOOL)isVisible;
+- (NSData *)previewPNGDark:(BOOL)dark;
+@end
+
+@implementation PZBatteryReportWindow {
+    PZPanel *_panel;
+    PZRootView *_root;
+    NSImageView *_icon;
+    NSTextField *_kickerLabel, *_titleLabel, *_subtitleLabel;
+    PZRingView *_chargeRing, *_healthRing;
+    NSArray<NSTextField *> *_summaryVals;
+    NSArray<NSTextField *> *_gridLabels, *_gridVals;
+    NSArray<PZKeyValueRow *> *_identityRows, *_chargerRows;
+    NSDictionary *_lastSnapshot;
+}
+
+- (instancetype)init {
+    self = [super init];
+    if (!self) return nil;
+    const CGFloat W = 460.0, H = 660.0;
+    _panel = [[PZPanel alloc] initWithContentRect:NSMakeRect(0, 0, W, H)
+                                         styleMask:(NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel)
+                                           backing:NSBackingStoreBuffered defer:NO];
+    _panel.opaque = NO;
+    _panel.backgroundColor = NSColor.clearColor;
+    _panel.hasShadow = YES;
+    _panel.level = NSFloatingWindowLevel;
+    _panel.releasedWhenClosed = NO;
+    _panel.hidesOnDeactivate = NO;
+    _panel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorTransient;
+    NSView *wall = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, W, H)];
+    wall.wantsLayer = YES;
+    wall.layer.cornerRadius = 20.0;
+    wall.layer.masksToBounds = YES;
+    _root = [[PZRootView alloc] initWithFrame:NSMakeRect(0, 0, W, H)];
+    _root.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    BOOL usedGlass = NO;
+    if (@available(macOS 26.0, *)) {
+        if (getenv("PRISM_LEGACY_UI") == NULL && NSClassFromString(@"NSGlassEffectView") != nil) {
+            NSGlassEffectView *glass = [[NSGlassEffectView alloc] initWithFrame:wall.bounds];
+            glass.style = NSGlassEffectViewStyleRegular;
+            glass.cornerRadius = 20.0;
+            glass.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+            glass.contentView = _root;
+            [wall addSubview:glass];
+            usedGlass = YES;
+        }
+    }
+    if (!usedGlass) {
+        NSVisualEffectView *ve = [[NSVisualEffectView alloc] initWithFrame:wall.bounds];
+        ve.material = NSVisualEffectMaterialPopover;
+        ve.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+        ve.state = NSVisualEffectStateActive;
+        ve.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        ve.wantsLayer = YES;
+        ve.layer.cornerRadius = 20.0;
+        ve.layer.masksToBounds = YES;
+        [wall addSubview:ve];
+        [wall addSubview:_root];
+    }
+    _panel.contentView = wall;
+
+    _icon = [[NSImageView alloc] initWithFrame:NSMakeRect(24, 16, 48, 48)];
+    _icon.imageScaling = NSImageScaleProportionallyUpOrDown;
+    _icon.imageAlignment = NSImageAlignCenter;
+    [_root addSubview:_icon];
+    _kickerLabel = PZAddLabel(_root, NSMakeRect(84, 13, 310, 14), @"", PZText(9.0, NSFontWeightSemibold), PZAccent(PZAccentBattery));
+    _titleLabel = PZAddLabel(_root, NSMakeRect(84, 27, 316, 28), @"", PZText(20.0, NSFontWeightSemibold), NSColor.labelColor);
+    _titleLabel.lineBreakMode = NSLineBreakByTruncatingMiddle;
+    _subtitleLabel = PZAddLabel(_root, NSMakeRect(84, 57, 316, 17), @"", PZText(11.0, NSFontWeightRegular), PZSecondaryText());
+
+    NSButton *close = [NSButton buttonWithImage:PZSymbol(@"xmark.circle.fill", 17.0, NSFontWeightRegular) target:self action:@selector(closeClicked:)];
+    close.frame = NSMakeRect(W - 44.0, 14.0, 28.0, 28.0);
+    close.bordered = NO;
+    close.imagePosition = NSImageOnly;
+    close.contentTintColor = NSColor.tertiaryLabelColor;
+    close.toolTip = PZLoc(@"update.close");
+    close.accessibilityLabel = PZLoc(@"update.close");
+    [_root addSubview:close];
+
+    const CGFloat cardX = 24.0, cardW = 412.0;
+
+    // Charge & health summary
+    PZCardView *summary = [[PZCardView alloc] initWithFrame:NSMakeRect(cardX, 88, cardW, 146)];
+    [_root addSubview:summary];
+    NSTextField *summaryCap = PZCaptionLabel(PZLoc(@"battery.report.summary"), nil);
+    summaryCap.frame = NSMakeRect(12, 8, 300, 14);
+    [summary addSubview:summaryCap];
+    _chargeRing = [[PZRingView alloc] initWithFrame:NSMakeRect(14, 32, 82, 82)];
+    _chargeRing.ringWidth = 8.0; _chargeRing.titleFontSize = 7.8; _chargeRing.valueFontSize = 19.0; _chargeRing.captionFontSize = 7.8;
+    _chargeRing.titleText = [PZLoc(@"battery.charge.ring") uppercaseString]; _chargeRing.captionText = @"—";
+    _chargeRing.accent = PZAccentBatteryState(@"discharging");
+    [summary addSubview:_chargeRing];
+    _healthRing = [[PZRingView alloc] initWithFrame:NSMakeRect(102, 32, 82, 82)];
+    _healthRing.ringWidth = 8.0; _healthRing.titleFontSize = 7.8; _healthRing.valueFontSize = 19.0; _healthRing.captionFontSize = 7.8;
+    _healthRing.titleText = [PZLoc(@"health") uppercaseString]; _healthRing.captionText = @"";
+    _healthRing.accent = PZAccentBatteryHealth(100.0);
+    [summary addSubview:_healthRing];
+    NSArray<NSString *> *summaryKeys = @[@"battery.charge.current", @"battery.full_charge", @"battery.design_capacity",
+                                         @"cycles", @"battery.condition", @"battery.health_rating"];
+    NSMutableArray<NSTextField *> *summaryVals = [NSMutableArray arrayWithCapacity:summaryKeys.count];
+    for (NSUInteger i = 0; i < summaryKeys.count; i++) {
+        CGFloat y = 13.0 + (CGFloat)i * 20.0;
+        NSTextField *title = PZAddLabel(summary, NSMakeRect(196, y, 104, 17), PZLoc(summaryKeys[i]), PZText(9.5, NSFontWeightRegular), PZSecondaryText());
+        title.lineBreakMode = NSLineBreakByTruncatingTail;
+        NSTextField *val = PZAddRightLabel(summary, NSMakeRect(302, y, 96, 17), @"—", PZDigits(11.0, NSFontWeightSemibold), NSColor.labelColor);
+        val.lineBreakMode = NSLineBreakByTruncatingTail;
+        [summaryVals addObject:val];
+    }
+    _summaryVals = [summaryVals copy];
+
+    // Electrical metrics
+    PZCardView *electrical = [[PZCardView alloc] initWithFrame:NSMakeRect(cardX, 244, cardW, 106)];
+    [_root addSubview:electrical];
+    NSTextField *electricalCap = PZCaptionLabel(PZLoc(@"battery.report.electrical"), nil);
+    electricalCap.frame = NSMakeRect(12, 8, 300, 14);
+    [electrical addSubview:electricalCap];
+    NSArray<NSString *> *gridKeys = @[@"battery.voltage", @"battery.current", @"battery.power.metric", @"battery.temperature.metric",
+                                      @"battery.time", @"battery.state.metric", @"battery.source.metric", @"battery.energy"];
+    NSMutableArray<NSTextField *> *gridLabels = [NSMutableArray arrayWithCapacity:8];
+    NSMutableArray<NSTextField *> *gridVals = [NSMutableArray arrayWithCapacity:8];
+    const CGFloat cellW = 92.0, cellGap = 6.0;
+    for (NSInteger i = 0; i < 8; i++) {
+        NSInteger col = i % 4, row = i / 4;
+        CGFloat x = 12.0 + (CGFloat)col * (cellW + cellGap);
+        CGFloat y = 24.0 + (CGFloat)row * 37.0;
+        NSTextField *lab = PZMicroLabel(PZLoc(gridKeys[(NSUInteger)i]), nil);
+        lab.frame = NSMakeRect(x, y, cellW, 11);
+        [electrical addSubview:lab];
+        [gridLabels addObject:lab];
+        NSTextField *val = PZAddLabel(electrical, NSMakeRect(x, y + 11, cellW, 18), @"—", PZDigits(11.5, NSFontWeightSemibold), NSColor.labelColor);
+        val.lineBreakMode = NSLineBreakByTruncatingTail;
+        [gridVals addObject:val];
+    }
+    _gridLabels = [gridLabels copy];
+    _gridVals = [gridVals copy];
+
+    // Battery identity
+    PZCardView *identity = [[PZCardView alloc] initWithFrame:NSMakeRect(cardX, 360, cardW, 132)];
+    [_root addSubview:identity];
+    NSTextField *identityCap = PZCaptionLabel(PZLoc(@"battery.report.identity"), nil);
+    identityCap.frame = NSMakeRect(12, 8, 300, 14);
+    [identity addSubview:identityCap];
+    NSArray<NSString *> *identityKeys = @[@"battery.serial", @"battery.manufacture", @"battery.age",
+                                          @"battery.controller", @"battery.design_cycles"];
+    NSMutableArray<PZKeyValueRow *> *identityRows = [NSMutableArray arrayWithCapacity:identityKeys.count];
+    for (NSUInteger i = 0; i < identityKeys.count; i++) {
+        PZKeyValueRow *row = [[PZKeyValueRow alloc] initWithTitle:PZLoc(identityKeys[i]) value:@"—" valueWidth:220];
+        row.frame = NSMakeRect(12, 24.0 + (CGFloat)i * 20.0, 388, 18);
+        [identity addSubview:row];
+        [identityRows addObject:row];
+    }
+    _identityRows = [identityRows copy];
+
+    // Charger
+    PZCardView *charger = [[PZCardView alloc] initWithFrame:NSMakeRect(cardX, 502, cardW, 116)];
+    [_root addSubview:charger];
+    NSTextField *chargerCap = PZCaptionLabel(PZLoc(@"battery.report.charger"), nil);
+    chargerCap.frame = NSMakeRect(12, 8, 300, 14);
+    [charger addSubview:chargerCap];
+    NSArray<NSString *> *chargerKeys = @[@"battery.adapter", @"battery.adapter_power", @"battery.adapter_output",
+                                         @"battery.charger.status"];
+    NSMutableArray<PZKeyValueRow *> *chargerRows = [NSMutableArray arrayWithCapacity:chargerKeys.count];
+    for (NSUInteger i = 0; i < chargerKeys.count; i++) {
+        PZKeyValueRow *row = [[PZKeyValueRow alloc] initWithTitle:PZLoc(chargerKeys[i]) value:@"—" valueWidth:220];
+        row.frame = NSMakeRect(12, 23.0 + (CGFloat)i * 21.0, 388, 18);
+        [charger addSubview:row];
+        [chargerRows addObject:row];
+    }
+    _chargerRows = [chargerRows copy];
+
+    NSTextField *footer = PZAddLabel(_root, NSMakeRect(cardX, 632, cardW, 14), PZLoc(@"battery.report.footer"), PZText(9.0, NSFontWeightRegular), PZTertiaryText());
+    footer.alignment = NSTextAlignmentCenter;
+    return self;
+}
+
+- (void)updateWithSnapshot:(NSDictionary *)snap {
+    _lastSnapshot = [snap copy];
+    NSDictionary *b = PZDict(snap, @"battery");
+    NSDictionary *app = PZDict(snap, @"app");
+    if (!PZBool(b, @"present")) return;
+
+    double pct = PZNum(b, @"percent"), health = PZNum(b, @"health");
+    double healthPct = health;
+    BOOL onAC = PZBool(b, @"on_ac"), charging = PZBool(b, @"charging");
+    NSString *state = PZStr(b, @"state");
+    NSString *stateKey = [@"battery." stringByAppendingString:(state.length > 0 ? state : @"unknown")];
+    NSColor *stateColor = PZAccentBatteryState(state);
+    NSColor *healthColor = PZAccentBatteryHealth(health);
+    NSInteger minutes = (NSInteger)PZNum(b, @"minutes");
+    double powerMw = PZNum(b, @"power_mw"), tempC = PZNum(b, @"temperature_c");
+    BOOL lowPower = PZBool(b, @"low_power");
+    NSString *condition = PZBatteryConditionLabel(b);
+    NSString *healthLabel = PZBatteryHealthLabel(b);
+    NSString *host = PZStr(app, @"hostname");
+    if ([host hasSuffix:@".local"]) host = [host substringToIndex:host.length - 6];
+    if (host.length == 0) host = PZLoc(@"battery");
+    NSString *os = PZStr(app, @"os");
+    NSString *stateLabel = PZLoc(stateKey);
+
+    _kickerLabel.stringValue = [PZLoc(@"battery.report") uppercaseString];
+    _titleLabel.stringValue = host;
+    NSMutableArray<NSString *> *subParts = [NSMutableArray array];
+    if (os.length > 0) [subParts addObject:os];
+    [subParts addObject:stateLabel];
+    [subParts addObject:PZFormatPercent(pct)];
+    _subtitleLabel.stringValue = [subParts componentsJoinedByString:@" · "];
+
+    NSString *symbol = pct >= 87.5 ? @"battery.100" : (pct >= 62.5 ? @"battery.75" : (pct >= 37.5 ? @"battery.50" : (pct >= 12.5 ? @"battery.25" : @"battery.0")));
+    _icon.image = PZSymbol(symbol, 36.0, NSFontWeightMedium);
+    _icon.contentTintColor = stateColor;
+
+    _chargeRing.accent = stateColor;
+    _chargeRing.progress = pct / 100.0;
+    _chargeRing.valueText = PZFormatPercent(pct);
+    _chargeRing.captionText = minutes >= 0 ? PZFormatClockMinutes(minutes) : (onAC ? PZLoc(@"battery.ac") : @"—");
+    _chargeRing.a11yTitle = PZLoc(@"battery");
+
+    _healthRing.accent = healthColor;
+    _healthRing.progress = health > 0.0 ? health / 100.0 : 0.0;
+    _healthRing.valueText = health > 0.0 ? PZFormatPercent(health) : @"—";
+    _healthRing.captionText = [condition isEqualToString:@"—"] ? @"" : condition;
+    _healthRing.a11yTitle = PZLoc(@"health");
+
+    double fullMah = PZNum(b, @"full_mah"), designMah = PZNum(b, @"design_mah");
+    double chargeMah = PZNum(b, @"charge_mah");
+    double cycles = PZNum(b, @"cycles"), designCycles = PZNum(b, @"design_cycles");
+    _summaryVals[0].stringValue = chargeMah > 0.0 ? [NSString stringWithFormat:@"%.0f mAh", chargeMah] : @"—";
+    _summaryVals[1].stringValue = fullMah > 0.0 ? [NSString stringWithFormat:@"%.0f mAh", fullMah] : @"—";
+    _summaryVals[2].stringValue = designMah > 0.0 ? [NSString stringWithFormat:@"%.0f mAh", designMah] : @"—";
+    if (cycles > 0.0 && designCycles > 0.0) _summaryVals[3].stringValue = [NSString stringWithFormat:@"%.0f / %.0f", cycles, designCycles];
+    else if (cycles > 0.0) _summaryVals[3].stringValue = [NSString stringWithFormat:@"%.0f", cycles];
+    else _summaryVals[3].stringValue = @"—";
+    _summaryVals[4].stringValue = condition;
+    BOOL serviceCondition = [condition isEqualToString:PZLoc(@"battery.condition.service")];
+    _summaryVals[4].textColor = serviceCondition ? PZAccent(PZAccentTemperature) : (health > 0.0 ? healthColor : NSColor.labelColor);
+    _summaryVals[5].stringValue = healthLabel;
+    _summaryVals[5].textColor = health > 0.0 ? healthColor : NSColor.labelColor;
+
+    double voltageMv = PZNum(b, @"voltage_mv"), amperageMa = PZNum(b, @"amperage_ma");
+    for (NSTextField *v in _gridVals) v.textColor = NSColor.labelColor;
+    _gridVals[0].stringValue = voltageMv > 0.0 ? PZFormatVoltage(voltageMv / 1000.0) : @"—";
+    _gridVals[1].stringValue = amperageMa != 0.0 ? PZFormatBatteryCurrentSigned(amperageMa) : @"—";
+    _gridVals[2].stringValue = powerMw != 0.0 ? PZFormatBatteryPower(powerMw) : @"—";
+    _gridVals[2].textColor = powerMw != 0.0 ? stateColor : NSColor.labelColor;
+    _gridVals[3].stringValue = tempC > -100.0 ? PZFormatTemp(tempC, YES) : @"—";
+    _gridVals[4].stringValue = minutes >= 0 ? PZFormatMinutes(minutes) : @"—";
+    _gridVals[5].stringValue = stateLabel;
+    _gridVals[5].textColor = stateColor;
+    _gridVals[6].stringValue = onAC ? PZLoc(@"battery.acpower") : PZLoc(@"battery.battpower");
+    _gridVals[7].stringValue = lowPower ? PZLoc(@"battery.energy.low") : PZLoc(@"battery.energy.auto");
+    _gridVals[7].textColor = lowPower ? PZAccent(PZAccentBattery) : NSColor.labelColor;
+
+    NSString *serial = PZStr(b, @"serial"), *manufacture = PZStr(b, @"manufacture_date");
+    NSString *controller = PZStr(b, @"controller");
+    _identityRows[0].valueLabel.stringValue = serial.length > 0 ? serial : @"—";
+    _identityRows[0].valueLabel.toolTip = serial;
+    _identityRows[1].valueLabel.stringValue = manufacture.length > 0 ? manufacture : @"—";
+    _identityRows[2].valueLabel.stringValue = PZFormatBatteryAge(manufacture);
+    _identityRows[3].valueLabel.stringValue = controller.length > 0 ? controller : @"—";
+    _identityRows[4].valueLabel.stringValue = designCycles > 0.0 ? [NSString stringWithFormat:@"%.0f", designCycles] : @"—";
+
+    NSString *adapterName = PZStr(b, @"adapter_name");
+    double adapterWatts = PZNum(b, @"adapter_watts");
+    double adapterV = PZNum(b, @"adapter_voltage_mv"), adapterA = PZNum(b, @"adapter_current_ma");
+    BOOL adapterConnected = onAC;
+    _chargerRows[0].valueLabel.stringValue = adapterConnected ? (adapterName.length > 0 ? adapterName : @"—") : PZLoc(@"battery.charger.none");
+    _chargerRows[0].valueLabel.toolTip = adapterName;
+    _chargerRows[1].valueLabel.stringValue = adapterConnected && adapterWatts > 0.0 ? [NSString stringWithFormat:@"%.0f W", adapterWatts] : @"—";
+    NSMutableArray<NSString *> *output = [NSMutableArray array];
+    if (adapterConnected) {
+        if (adapterV > 0.0) [output addObject:PZFormatVoltage(adapterV / 1000.0)];
+        if (adapterA > 0.0) [output addObject:PZFormatAmps(adapterA / 1000.0)];
+    }
+    _chargerRows[2].valueLabel.stringValue = output.count > 0 ? [output componentsJoinedByString:@" · "] : @"—";
+    _chargerRows[3].valueLabel.stringValue = adapterConnected ? PZLoc(@"battery.connected") : PZLoc(@"battery.charger.none");
+    _chargerRows[3].valueLabel.textColor = adapterConnected ? PZAccent(PZAccentCharge) : PZSecondaryText();
+    (void)charging; (void)healthPct;
+}
+
+- (void)showCenteredOnScreen:(NSScreen *)screen {
+    NSScreen *scr = screen ?: NSScreen.mainScreen;
+    NSRect vf = scr ? scr.visibleFrame : NSMakeRect(0, 0, 1440, 900);
+    CGFloat w = 460.0, h = 660.0;
+    CGFloat x = round(NSMidX(vf) - w / 2.0);
+    CGFloat y = round(NSMidY(vf) - h / 2.0);
+    x = MAX(NSMinX(vf) + 8.0, MIN(x, NSMaxX(vf) - w - 8.0));
+    y = MAX(NSMinY(vf) + 8.0, MIN(y, NSMaxY(vf) - h - 8.0));
+    [_panel setFrameOrigin:NSMakePoint(x, y)];
+    [NSApp activateIgnoringOtherApps:YES];
+    [_panel makeKeyAndOrderFront:nil];
+}
+
+- (void)closeClicked:(id)sender { (void)sender; [self close]; }
+- (void)close {
+    [_panel orderOut:nil];
+    _lastSnapshot = nil;
+}
+- (BOOL)isVisible { return _panel.isVisible; }
+
+- (NSData *)previewPNGDark:(BOOL)dark {
+    _panel.appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
+    _root.appearance = _panel.appearance;
+    if (_lastSnapshot) [self updateWithSnapshot:_lastSnapshot];
+    [_root setNeedsDisplay:YES];
+    [_root layoutSubtreeIfNeeded];
+    [_root displayIfNeeded];
+    NSRect bounds = _root.bounds;
+    NSBitmapImageRep *rootRep = [_root bitmapImageRepForCachingDisplayInRect:bounds];
+    [_root cacheDisplayInRect:bounds toBitmapImageRep:rootRep];
+    NSInteger w = (NSInteger)lround(NSWidth(bounds)), h = (NSInteger)lround(NSHeight(bounds));
+    NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:w pixelsHigh:h
+        bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO colorSpaceName:NSCalibratedRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+    rep.size = NSMakeSize(w, h);
+    [NSGraphicsContext saveGraphicsState];
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep];
+    NSRect r = NSMakeRect(1, 1, w - 2, h - 2);
+    NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect:r xRadius:20.0 yRadius:20.0];
+    NSColor *bg = dark ? PZRGB(0.10, 0.10, 0.12, 1.0) : PZRGB(0.955, 0.955, 0.97, 1.0);
+    [bg setFill];
+    [p fill];
+    [NSGraphicsContext saveGraphicsState];
+    [p addClip];
+    [rootRep drawInRect:NSMakeRect(0, 0, w, h) fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1.0 respectFlipped:NO hints:nil];
+    [NSGraphicsContext restoreGraphicsState];
+    [NSGraphicsContext restoreGraphicsState];
+    return [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+}
+@end
+
 @interface PrismUiController : NSObject
 - (void)applySnapshot:(NSDictionary *)snapshot;
 - (int)pumpWithTimeout:(NSTimeInterval)timeout;
@@ -5702,6 +6234,8 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
 - (void)layoutContentForPanelHeight:(CGFloat)panelH;
 - (BOOL)autoUpdatesEnabled;
 - (PZUpdateWindow *)updateWindow;
+- (PZBatteryReportWindow *)batteryReportWindow;
+- (void)batteryReportClicked:(id)sender;
 - (void)checkForUpdates:(id)sender;
 - (void)toggleAutoUpdates:(NSMenuItem *)sender;
 - (void)showChangelog:(id)sender;
@@ -5787,6 +6321,7 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
     BOOL _hoverSuppress;
     NSUInteger _hiddenMask;
     PZUpdateWindow *_updateWindow;
+    PZBatteryReportWindow *_batteryReportWindow;
     BOOL _manualUpdateCheck;
     unsigned long long _lastUpdateCheckedAt;
     NSString *_autoShownUpdateVersion;
@@ -6477,7 +7012,7 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
         PZ_ADD_PAGE(PZBuildDetailedDisk(&apply))
         PZ_ADD_PAGE(PZBuildDetailedNetwork(&apply))
         PZ_ADD_PAGE(PZBuildDetailedGPU(&apply))
-        PZ_ADD_PAGE(PZBuildDetailedBattery(&apply))
+        PZ_ADD_PAGE(PZBuildDetailedBattery(self, &apply))
         PZ_ADD_PAGE(PZBuildDetailedSensors(self, &apply))
         PZ_ADD_PAGE(PZBuildDetailedPower(&apply))
         PZ_ADD_PAGE(PZBuildDetailedWeather(&apply))
@@ -6491,7 +7026,7 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
         PZ_ADD_PAGE(PZBuildDisk(&apply))
         PZ_ADD_PAGE(PZBuildNetwork(&apply))
         PZ_ADD_PAGE(PZBuildGPU(&apply))
-        PZ_ADD_PAGE(PZBuildBattery(&apply))
+        PZ_ADD_PAGE(PZBuildBattery(self, &apply))
         PZ_ADD_PAGE(PZBuildSensors(self, &apply))
         PZ_ADD_PAGE(PZBuildPower(&apply))
         PZ_ADD_PAGE(PZBuildWeather(&apply))
@@ -7367,6 +7902,21 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     return _updateWindow;
 }
 
+- (PZBatteryReportWindow *)batteryReportWindow {
+    if (!_batteryReportWindow) _batteryReportWindow = [[PZBatteryReportWindow alloc] init];
+    return _batteryReportWindow;
+}
+
+- (void)batteryReportClicked:(id)sender {
+    (void)sender;
+    if (!_snapshot || !PZBool(PZDict(_snapshot, @"battery"), @"present")) return;
+    NSScreen *screen = _panel.screen ?: NSScreen.mainScreen;
+    [self closePopover];
+    PZBatteryReportWindow *w = [self batteryReportWindow];
+    [w updateWithSnapshot:_snapshot];
+    [w showCenteredOnScreen:screen];
+}
+
 - (void)checkForUpdates:(id)sender {
     (void)sender;
     _manualUpdateCheck = YES;
@@ -7858,6 +8408,17 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
             @"minutes": charging ? @72 : @167, @"health": @94, @"cycles": @150,
             @"power_mw": charging ? @45300 : @(-7420), @"temperature_c": charging ? @32.5 : @30.8,
             @"full_mah": @7048, @"design_mah": @8694, @"low_power": @NO,
+            @"charge_mah": charging ? @5189 : @3120,
+            @"voltage_mv": charging ? @12460 : @11680,
+            @"amperage_ma": charging ? @3640 : @(-635),
+            @"design_cycles": @1000,
+            @"serial": @"C0123456789ABCDEF",
+            @"manufacture_date": @"2024-10-20",
+            @"condition": @"Normal", @"health_text": @"Good", @"controller": @"bq40z651",
+            @"adapter_watts": charging ? @140 : @0,
+            @"adapter_voltage_mv": charging ? @20000 : @0,
+            @"adapter_current_ma": charging ? @4600 : @0,
+            @"adapter_name": charging ? @"140W USB-C Power Adapter" : @"",
             @"history": vals, @"history_state": states, @"bt": @[]
         };
         NSMutableDictionary *m = [snap mutableCopy];
@@ -7922,6 +8483,7 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
         if (_renderDir.length == 0) [self applyVisiblePage];
     }
     if (_hoverCardShown && _hoverApplier) _hoverApplier(snap);
+    if (_batteryReportWindow.isVisible) [_batteryReportWindow updateWithSnapshot:snap];
 }
 
 #pragma mark Rendering test
@@ -8015,6 +8577,15 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
             NSString *file = [_renderDir stringByAppendingPathComponent:[NSString stringWithFormat:@"statusbar-%@.png", d ? @"dark" : @"light"]];
             [png writeToFile:file atomically:YES];
         }
+    }
+    if (getenv("PRISM_RENDER_BATTERY_REPORT") != NULL) {
+        PZBatteryReportWindow *preview = [[PZBatteryReportWindow alloc] init];
+        [preview updateWithSnapshot:_snapshot];
+        NSData *darkPng = [preview previewPNGDark:YES];
+        [darkPng writeToFile:[_renderDir stringByAppendingPathComponent:@"battery-report-dark.png"] atomically:YES];
+        NSData *lightPng = [preview previewPNGDark:NO];
+        [lightPng writeToFile:[_renderDir stringByAppendingPathComponent:@"battery-report-light.png"] atomically:YES];
+        [preview close];
     }
     if (getenv("PRISM_RENDER_UPDATE") != NULL) {
         PZUpdateWindow *preview = [[PZUpdateWindow alloc] init];
@@ -8434,6 +9005,42 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
         [self rebuildPagesForDensity];
         [self showPage:0];
         check(@"network interfaces are listed and grow the Network page", realOK && detailOK && minOK);
+    }
+
+    // Battery report: clicking the battery card opens the detail window with
+    // the extended controller values; it renders a PNG preview without crashing.
+    {
+        NSDictionary *savedSnap = _snapshot ?: @{};
+        NSMutableDictionary *m = [savedSnap mutableCopy];
+        m[@"battery"] = @{
+            @"present": @YES, @"percent": @81, @"charging": @NO, @"on_ac": @NO,
+            @"state": @"discharging", @"minutes": @167, @"health": @91, @"cycles": @869,
+            @"power_mw": @(-7420), @"temperature_c": @30.8,
+            @"full_mah": @7048, @"design_mah": @8694, @"charge_mah": @5189,
+            @"voltage_mv": @11509, @"amperage_ma": @(-1415), @"design_cycles": @1000,
+            @"serial": @"C0123456789ABCDEF", @"manufacture_date": @"2024-10-20",
+            @"condition": @"Normal", @"health_text": @"Good", @"controller": @"bq40z651",
+            @"adapter_watts": @0, @"adapter_voltage_mv": @0, @"adapter_current_ma": @0,
+            @"adapter_name": @"", @"low_power": @NO,
+            @"history": @[], @"history_state": @[], @"bt": @[]
+        };
+        _snapshot = [m copy];
+        [self showPage:7];
+        PZCardClickOverlay *click = nil;
+        for (NSView *v in ((NSView *)_pages[7]).subviews) {
+            if (![v isKindOfClass:PZCardView.class] || NSMinY(v.frame) > 0.5 || NSHeight(v.frame) < 100.0) continue;
+            for (NSView *sub in v.subviews) {
+                if ([sub isKindOfClass:PZCardClickOverlay.class]) { click = (PZCardClickOverlay *)sub; break; }
+            }
+            if (click) break;
+        }
+        if (click) [click accessibilityPerformPress];
+        BOOL visible = click != nil && _batteryReportWindow.isVisible;
+        NSData *preview = visible ? [_batteryReportWindow previewPNGDark:YES] : [NSData data];
+        [_batteryReportWindow close];
+        _snapshot = savedSnap;
+        [self showPage:0];
+        check(@"battery report window opens with extended battery details", visible && preview.length > 1000);
     }
 
     // Customizable menu bar: module mask, labels and graph toggles.
