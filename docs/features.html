@@ -1,0 +1,695 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Features — Prism, the macOS menu-bar system monitor</title>
+  <meta name="description" content="Every Prism feature in one place: 13 instrument panels, grouped temperature sensors, battery report, UPS power, volumes, network interfaces, alerts, weather, clock and the Blood + AppKit architecture.">
+  <meta name="theme-color" content="#eef3f0">
+  <link rel="canonical" href="https://rbalage.github.io/prism/features.html">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Prism features — everything Prism knows about your Mac">
+  <meta property="og:description" content="13 instrument panels, grouped temperature sensors, battery report, UPS power, volumes, network interfaces, alerts, weather and clock.">
+  <meta property="og:url" content="https://rbalage.github.io/prism/features.html">
+  <meta property="og:image" content="https://rbalage.github.io/prism/assets/og.png?v=8">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-64.png">
+  <link rel="apple-touch-icon" href="assets/prism-icon.png">
+  <link rel="preload" href="fonts/instrument-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="site.css?v=8">
+  <script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0 4.2-4.2M12 15l-4.2-4.2M4 17v2.5A1.5 1.5 0 0 0 5 21h13a1.5 1.5 0 0 0 1.5-1.5V17"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m0 0-5.5-5.5M19 12l-5.5 5.5"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/><rect x="10" y="10" width="4" height="4" rx=".6"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/></symbol>
+    <symbol id="i-gpu" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+    <symbol id="i-storage" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 14h18"/><circle cx="7" cy="17" r=".8" fill="currentColor" stroke="none"/><path d="M16 17h2"/></symbol>
+    <symbol id="i-memory" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9.5 9.5h5v5h-5zM9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></symbol>
+    <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M3 9.5a14 14 0 0 1 18 0M6.5 13a9 9 0 0 1 11 0M10 16.5a4 4 0 0 1 4 0"/><circle cx="12" cy="20" r="1" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-wind" viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a2.5 2.5 0 1 1-2.5 2.5M3 16h8a2.5 2.5 0 1 1-2.5 2.5"/></symbol>
+    <symbol id="i-battery" viewBox="0 0 24 24"><rect x="2.5" y="7" width="17" height="10" rx="2.5"/><path d="M22 10.5v3"/><path d="M6 10h6v4H6z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2.5 4.5 13.5H11l-1 8 8.5-11H12l1-8Z"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 12 0c0 4 1.5 5.5 2 6H4c.5-.5 2-2 2-6ZM10 19a2.2 2.2 0 0 0 4 0"/></symbol>
+    <symbol id="i-network" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 4 5.6 4 9s-1.4 6.5-4 9c-2.6-2.5-4-5.6-4-9s1.4-6.5 4-9Z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 1.8"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"/></symbol>
+    <symbol id="i-glass" viewBox="0 0 24 24"><path d="M12 3 20 8v8l-8 5-8-5V8l8-5Z"/><path d="m4 8 8 5 8-5M12 13v8"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4.5 3 7.6 7 9 4-1.4 7-4.5 7-9V6l-7-3Z"/><path d="m9 12 2.2 2.2L15.5 10"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5ZM3 13l9 5 9-5M3 17.5l9 5 9-5"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="m7 9 3.5 3L7 15M12.5 15H17"/></symbol>
+    <symbol id="i-thermo" viewBox="0 0 24 24"><path d="M10 13.8V5a2 2 0 1 1 4 0v8.8a4 4 0 1 1-4 0Z"/><path d="M12 9v7"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7-4.3-7-9.5A4 4 0 0 1 12 8a4 4 0 0 1 7 2.5C19 15.7 12 20 12 20Z"/></symbol>
+    <symbol id="i-github" viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.62-.18 1.28-.27 2-.27.72 0 1.38.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M4 4l7.5 9.2L4.4 20h2.3l5.8-6.6L17 20h3l-7.9-9.8L19.5 4h-2.3l-5.3 6L7 4H4Z"/></symbol>
+  </svg>
+
+  <header class="site-header">
+    <nav class="nav" aria-label="Main">
+      <a class="brand" href="index.html">
+        <img src="assets/prism-icon.png" width="30" height="30" alt="">
+        <span>Prism</span><em>1.5.0</em>
+      </a>
+      <div class="nav-links">
+        <a href="index.html">Product</a>
+        <a href="features.html" aria-current="page">Features</a>
+        <a href="#panels">Panels</a>
+        <a href="#sensors">Sensors</a>
+        <a href="#power">Power</a>
+        <a href="#craft">Craft</a>
+      </div>
+      <div class="nav-actions">
+        <a class="btn btn-kofi btn-sm nav-kofi" href="https://ko-fi.com/balazsrosta" target="_blank" rel="noopener noreferrer" aria-label="Support Prism on Ko-fi">
+          <svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg><span>Ko-fi</span>
+        </a>
+        <a class="btn btn-glass btn-sm nav-github" href="https://github.com/rbalage/prism" target="_blank" rel="noopener noreferrer" aria-label="Prism on GitHub">
+          <svg class="icon-fill" width="16" height="16" aria-hidden="true"><use href="#i-github"/></svg>
+        </a>
+        <a class="btn btn-primary btn-sm" href="https://github.com/rbalage/prism/releases/download/v1.5.0/Prism-1.5.0.zip">
+          <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download</span>
+        </a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="page-hero" aria-labelledby="tour-title">
+      <div class="wrap">
+        <p class="kicker">Feature tour</p>
+        <h1 id="tour-title">Everything Prism knows about your Mac.</h1>
+        <p class="lead">Thirteen panels, one quiet menu bar capsule and a core that stays out of the way. Here is the whole instrument, grouped the way you use it.</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="https://github.com/rbalage/prism/releases/download/v1.5.0/Prism-1.5.0.zip">
+            <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download for macOS</span>
+          </a>
+          <a class="btn btn-glass" href="#panels">Jump to the panels <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+        </div>
+        <nav class="feature-chip-nav" aria-label="Feature sections">
+          <a href="#menubar"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Menu bar</a>
+          <a href="#panels"><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg>13 panels</a>
+          <a href="#sensors"><svg class="icon" aria-hidden="true"><use href="#i-thermo"/></svg>Sensors</a>
+          <a href="#power"><svg class="icon" aria-hidden="true"><use href="#i-battery"/></svg>Power &amp; battery</a>
+          <a href="#storage"><svg class="icon" aria-hidden="true"><use href="#i-storage"/></svg>Storage</a>
+          <a href="#network"><svg class="icon" aria-hidden="true"><use href="#i-network"/></svg>Network</a>
+          <a href="#alerts"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg>Alerts, sky &amp; time</a>
+          <a href="#craft"><svg class="icon" aria-hidden="true"><use href="#i-glass"/></svg>Craft</a>
+        </nav>
+      </div>
+    </section>
+
+    <div class="wrap features-layout">
+      <aside class="toc" aria-label="On this page">
+        <span class="toc-title">On this page</span>
+        <a href="#menubar"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Menu bar</a>
+        <a href="#panels"><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg>13 panels</a>
+        <a href="#sensors"><svg class="icon" aria-hidden="true"><use href="#i-thermo"/></svg>Sensors</a>
+        <a href="#power"><svg class="icon" aria-hidden="true"><use href="#i-battery"/></svg>Power &amp; battery</a>
+        <a href="#storage"><svg class="icon" aria-hidden="true"><use href="#i-storage"/></svg>Storage</a>
+        <a href="#network"><svg class="icon" aria-hidden="true"><use href="#i-network"/></svg>Network</a>
+        <a href="#alerts"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg>Alerts, sky &amp; time</a>
+        <a href="#craft"><svg class="icon" aria-hidden="true"><use href="#i-glass"/></svg>Craft &amp; platform</a>
+      </aside>
+
+      <div class="features-main">
+        <section class="feature-section" id="menubar" aria-labelledby="f-menubar-title">
+          <div class="feature-section-head" data-reveal>
+            <p class="kicker">Menu bar &amp; hover card</p>
+            <h2 id="f-menubar-title">One capsule. Every vital.</h2>
+            <p>Prism draws a single status item composed from up to eight toggleable modules. Each module pairs a compact label and live value with an optional sparkline; hovering opens a detailed statistics card, clicking opens the full panel.</p>
+          </div>
+          <div class="night-shell" data-reveal>
+            <div class="menubar-demo-wrap">
+              <div class="js-menubar-demo" data-preset="0">
+                <div class="menubar-mock" data-theme="glass" role="img" aria-label="Interactive preview of the Prism menu bar capsule">
+                  <div class="mock-menus" aria-hidden="true">
+                    <span class="mock-strong">Finder</span><span>File</span><span>Edit</span><span>View</span><span>Go</span><span>Window</span><span>Help</span>
+                  </div>
+                  <div class="mock-right" aria-hidden="true">
+                    <span class="mock-capsule"></span>
+                    <svg class="icon mock-icon" aria-hidden="true"><use href="#i-wifi"/></svg>
+                    <svg class="icon mock-icon" aria-hidden="true"><use href="#i-battery"/></svg>
+                    <span class="mock-clock">Wed 14:32</span>
+                  </div>
+                </div>
+                <div class="demo-controls" style="margin-top:14px">
+                  <div class="chip-row" role="group" aria-label="Menu bar module presets">
+                    <span class="chip-label">Modules</span>
+                    <button type="button" class="chip is-active" data-preset="0" aria-pressed="true">CPU + Memory</button>
+                    <button type="button" class="chip" data-preset="1" aria-pressed="false">CPU only</button>
+                    <button type="button" class="chip" data-preset="2" aria-pressed="false">Memory only</button>
+                    <button type="button" class="chip" data-preset="3" aria-pressed="false">+ Network</button>
+                    <button type="button" class="chip" data-preset="4" aria-pressed="false">All 8</button>
+                  </div>
+                </div>
+                <div class="demo-controls" style="margin-top:10px">
+                  <div class="chip-row" role="group" aria-label="Menu bar theme">
+                    <span class="chip-label">Theme</span>
+                    <button type="button" class="chip is-active" data-theme="glass" aria-pressed="true">Glass</button>
+                    <button type="button" class="chip" data-theme="oled" aria-pressed="false">OLED</button>
+                    <button type="button" class="chip" data-theme="graphite" aria-pressed="false">Graphite</button>
+                    <button type="button" class="chip" data-theme="bare" aria-pressed="false">Bare</button>
+                  </div>
+                </div>
+                <p class="demo-note">Live mock with sample data. Settings → Menu Bar toggles each module, labels, graphs, Show All Modules and Reset to Default. Settings → Appearance picks the capsule theme.</p>
+              </div>
+              <div class="menu-showcase-body">
+                <div class="menu-copy">
+                  <h3 style="color:#f2f9f8;font-size:1.16rem;font-weight:640;letter-spacing:-0.02em;margin-bottom:8px">Hover statistics card</h3>
+                  <p style="color:var(--night-ink-2);font-size:0.9rem;line-height:1.62">Hovering for 150 ms shows a Liquid Glass card that stays live while open: CPU user/system history, load and uptime, memory pressure and composition rings, disk and network rates with sparklines, CPU/GPU temperatures and clocks, fans, chip power and the top CPU and memory processes. It never steals focus; moving away closes it after a short grace period.</p>
+                  <ul class="night-ticks">
+                    <li><span class="tick" aria-hidden="true"><svg class="icon"><use href="#i-check"/></svg></span><span>Right-click for Refresh, Pause Monitoring, Settings, About and Quit.</span></li>
+                    <li><span class="tick" aria-hidden="true"><svg class="icon"><use href="#i-check"/></svg></span><span>Network stacks download and upload on two lines; CPU, memory and GPU draw 10-bar sparklines.</span></li>
+                    <li><span class="tick" aria-hidden="true"><svg class="icon"><use href="#i-check"/></svg></span><span>Accessibility label carries the live summary; no native tooltip can linger under the pointer.</span></li>
+                  </ul>
+                </div>
+                <div class="hovercard-wrap">
+                  <div class="hovercard-label"><span>Live card preview</span><span>150 ms delay</span></div>
+                  <div class="hover-card-demo js-hovercard-demo" role="img" aria-label="Live preview of the Prism hover statistics card">
+                    <div class="hc-panel">
+                      <div class="hc-top">
+                        <div><span class="hc-cap">CPU</span><span class="hc-big"><b data-hc="freq">4.51</b> GHz · <b data-hc="cpu-temp">72</b>°</span></div>
+                        <div class="hc-spark" aria-hidden="true">
+                          <i style="--v:.3"></i><i style="--v:.44"></i><i style="--v:.38"></i><i style="--v:.56"></i><i style="--v:.49"></i><i style="--v:.62"></i><i style="--v:.54"></i><i style="--v:.71"></i><i style="--v:.6"></i><i style="--v:.66"></i>
+                        </div>
+                      </div>
+                      <div class="hc-split">
+                        <span><i class="dot coral"></i>User <b data-hc="user">9%</b></span>
+                        <span><i class="dot violet"></i>System <b data-hc="sys">3%</b></span>
+                      </div>
+                      <div class="hc-meter"><span>Load <b data-hc="load">4.57 · 4.48 · 4.39</b></span><span>Up 1d 4h</span></div>
+                    </div>
+                    <div class="hc-panel hc-mid">
+                      <div class="hc-rings">
+                        <div class="hc-ring">
+                          <svg viewBox="0 0 62 62" aria-hidden="true"><circle class="ring-bg" cx="31" cy="31" r="26"/><circle class="ring-fg" data-ring="pressure" cx="31" cy="31" r="26" pathLength="100" style="stroke:#6ee7a8;stroke-dasharray:27 100"/></svg>
+                          <span class="hc-ring-text"><b data-hc="pressure">27%</b><small>Pressure</small></span>
+                        </div>
+                        <div class="hc-ring">
+                          <svg viewBox="0 0 62 62" aria-hidden="true"><circle class="ring-bg" cx="31" cy="31" r="26"/><circle class="ring-fg" data-ring="mem" cx="31" cy="31" r="26" pathLength="100" style="stroke:#5bb3ff;stroke-dasharray:27 100"/></svg>
+                          <span class="hc-ring-text"><b data-hc="mem">27%</b><small>Memory</small></span>
+                        </div>
+                      </div>
+                      <div class="hc-legend">
+                        <div><i class="dot sky"></i>App <b>24.1 GB</b></div>
+                        <div><i class="dot violet"></i>Wired <b>4.4 GB</b></div>
+                        <div><i class="dot pink"></i>Compressed <b>2.1 GB</b></div>
+                        <div><i class="dot mint"></i>Cached <b>14.3 GB</b></div>
+                      </div>
+                    </div>
+                    <div class="hc-panel">
+                      <div class="hc-tiles">
+                        <div><span>Net ↓</span><b data-hc="down">2.4 MB/s</b></div>
+                        <div><span>Net ↑</span><b data-hc="up">318 KB/s</b></div>
+                        <div><span>GPU</span><b data-hc="gpu">18%</b></div>
+                        <div><span>Power</span><b data-hc="power">24.6 W</b></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="note-row" data-reveal>
+            <div class="note-card"><strong>Eight modules</strong><span>CPU, memory, disk, network, temperature, GPU, battery and power — displayed in a fixed order, at least one always visible.</span></div>
+            <div class="note-card"><strong>Four capsule themes</strong><span>Glass adapts to any menu bar; OLED blends into black; Graphite is opaque; Bare drops the capsule for text and sparklines only.</span></div>
+            <div class="note-card"><strong>Native tooltip removed</strong><span>The hover card is the readout, so nothing can stick under the pointer. The status item keeps a live accessibility summary.</span></div>
+          </div>
+        </section>
+
+        <section class="feature-section" id="panels" aria-labelledby="f-panels-title">
+          <div class="feature-section-head" data-reveal>
+            <p class="kicker">Thirteen panels</p>
+            <h2 id="f-panels-title">One window. Every corner of the Mac.</h2>
+            <p>Every page shares the same glass grammar and real 60-sample ring buffers. Detailed mode is the default; Settings → Detail level switches all 13 pages to a compact Minimal layout. Hover or focus any preview below to scroll through the page.</p>
+          </div>
+          <div class="panel-tour">
+            <article class="panel-card" id="panel-overview" data-reveal>
+              <div class="shot-scroll" tabindex="0" role="img" aria-label="Prism Overview panel — hover or focus to scroll the preview">
+                <img src="thumbs/overview-dark.png" alt="" width="480" height="907" loading="lazy">
+              </div>
+              <div class="panel-info">
+                <div class="panel-info-head"><span class="p-ico"><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg></span><h3>Overview</h3></div>
+                <p>Six live tiles plus a system strip: CPU and memory rings, mirrored network and disk history, GPU, battery and power at a glance.</p>
+                <div class="panel-tags"><span>6 tiles</span><span>system strip</span></div>
+              </div>
+            </article>
+            <article class="panel-card" id="panel-dashboard" data-reveal>
+              <div class="shot-scroll" tabindex="0" role="img" aria-label="Prism Dashboard panel — hover or focus to scroll the preview">
+                <img src="thumbs/dashboard-dark.png" alt="" width="480" height="907" loading="lazy">
+              </div>
+              <div class="panel-info">
+                <div class="panel-info-head"><span class="p-ico"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg></span><h3>Dashboard</h3></div>
+                <p>A tight combined view: stacked CPU histogram, pressure and memory composition rings, disk, network sparkline, mini rings and battery bar.</p>
+                <div class="panel-tags"><span>combined</span><span>60 s history</span></div>
+              </div>
+            </article>
+            <article class="panel-card" id="panel-cpu" data-reveal>
+              <div class="shot-scroll" tabindex="0" role="img" aria-label="Prism CPU panel — hover or focus to scroll the preview">
+                <img src="thumbs/cpu-dark.png" alt="" width="480" height="907" loading="lazy">
+              </div>
+              <div class="panel-info">
+                <div class="panel-info-head"><span class="p-ico"><svg class="icon" aria-hidden="true"><use href="#i-cpu"/></svg></span><h3>CPU</h3></div>
+                <p>Usage ring, 1/5/15-minute load averages, P+E core counts, 60-second history, per-core bars and the top five CPU processes.</p>
+                <div class="panel-tags"><span>per-core</span><span>top processes</span></div>
+              </div>
+            </article>
+            <article class="panel-card" id="panel-memory" data-reveal>
+              <div class="shot-scroll" tabindex="0" role="img" aria-label="Prism Memory panel — hover or focus to scroll the preview">
+                <img src="thumbs/memory-dark.png" alt="" width="480" height="907" loading="lazy">
+              </div>
+              <div class="panel-info">
+                <div class="panel-info-head"><span class="p-ico"><svg class="icon" aria-hidden="true"><use href="#i-memory"/></svg></span><h3>Memory</h3></div>
+                <p>Memory and swap rings, pressure, App / Wired / Compressed / Cached / Free breakdown, history and top memory processes.</p>
+                <div class="panel-tags"><span>pressure</span><span>swap</span></div>
+              </div>
+            </article>
+            <article class="panel-card" id="panel-disk" data-reveal>
+              <div class="shot-scroll" tabindex="0" role="img" aria-label="Prism Disk panel — hover or focus to scroll the preview">
+                <img src="thumbs/disk-dark.png" alt="" width="480" height="907" loading="lazy">
+              </div>
+              <div class="panel-info">
+                <div class="panel-info-head"><span class="p-ico"><svg class="icon" aria-hidden="true"><use href="#i-storage"/></svg></span><h3>Disk</h3></div>
+                <p>Every mounted volume with icon, filesystem, type, usage bar and free space, plus read/write graph, SMART and storage totals.</p>
+                <div class="panel-tags"><span>all volumes</span><span>SMART</span></div>
+              </div>
+            </article>
+            <article class="panel-card" id="panel-network" data-reveal>
+              <div class="shot-scroll" tabindex="0" role="img" aria-label="Prism Network panel — hover or focus to scroll the preview">
+                <img src="thumbs/network-dark.png" alt="" width="480" height="1106" loading="lazy">
+              </div>
+              <div class="panel-info">
+                <div class="panel-info-head"><span class="p-ico"><svg class="icon" aria-hidden="true"><use href="#i-network"/></svg></span><h3>Network</h3></div>
+                <p>Download and upload rates, mirrored 60-second bandwidth, active interface list, public IP, latency and totals since boot.</p>
+                <div class="panel-tags"><span>interfaces</span><span>latency</span></div>
+              </div>
+            </article>
+            <article class="panel-card" id="panel-gpu" data-reveal>
+              <div class="shot-scroll" tabindex="0" role="img" aria-label="Prism GPU panel — hover or focus to scroll the preview">
+                <img src="thumbs/gpu-dark.png" alt="" width="480" height="907" loading="lazy">
+              </div>
+              <div class="panel-info">
+                <div class="panel-info-head"><span class="p-ico"><svg class="icon" aria-hidden="true"><use href="#i-gpu"/></svg></span><h3>GPU</h3></div>
+                <p>Usage ring, renderer and tiler load, temperature from SMC, core frequency, 60-second history and in-use / allocated memory.</p>
+                <div class="panel-tags"><span>renderer + tiler</span><span>VRAM</span></div>
+              </div>
+            </article>
+            <article class="panel-card" id="panel-battery" data-reveal>
+              <div class="shot-scroll" tabindex="0" role="img" aria-label="Prism Battery panel — hover or focus to scroll the preview">
+                <img src="thumbs/battery-dark.png" alt="" width="480" height="907" loading="lazy">
+              </div>
+              <div class="panel-info">
+                <div class="panel-info-head"><span class="p-ico"><svg class="icon" aria-hidden="true"><use href="#i-battery"/></svg></span><h3>Battery</h3></div>
+                <p>Charge and health rings, state-coloured history, power, temperature, energy mode, cycles, capacity and Bluetooth accessory batteries.</p>
+                <div class="panel-tags"><span>report window</span><span>health</span></div>
+              </div>
+            </article>
+            <article class="panel-card" id="panel-sensors" data-reveal>
+              <div class="shot-scroll" tabindex="0" role="img" aria-label="Prism Sensors panel — hover or focus to scroll the preview">
+                <img src="thumbs/sensors-dark.png" alt="" width="480" height="576" loading="lazy">
+              </div>
+              <div class="panel-info">
+                <div class="panel-info-head"><span class="p-ico"><svg class="icon" aria-hidden="true"><use href="#i-thermo"/></svg></span><h3>Sensors</h3></div>
+                <p>Grouped temperatures with icons and average rows, expandable per-core CPU and external SSD SMART temps, plus fan cards with presets.</p>
+                <div class="panel-tags"><span>grouped</span><span>fan control</span></div>
+              </div>
+            </article>
+            <article class="panel-card" id="panel-power" data-reveal>
+              <div class="shot-scroll" tabindex="0" role="img" aria-label="Prism Power panel — hover or focus to scroll the preview">
+                <img src="thumbs/power-dark.png" alt="" width="480" height="907" loading="lazy">
+              </div>
+              <div class="panel-info">
+                <div class="panel-info-head"><span class="p-ico"><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg></span><h3>Power</h3></div>
+                <p>Chip, CPU, GPU, ANE, System, All and RAM power, P/E/GPU clocks and activity, 60-second history and a UPS card when attached.</p>
+                <div class="panel-tags"><span>macmon bundled</span><span>UPS</span></div>
+              </div>
+            </article>
+            <article class="panel-card" id="panel-weather" data-reveal>
+              <div class="shot-scroll" tabindex="0" role="img" aria-label="Prism Weather panel — hover or focus to scroll the preview">
+                <img src="thumbs/weather-dark.png" alt="" width="480" height="907" loading="lazy">
+              </div>
+              <div class="panel-info">
+                <div class="panel-info-head"><span class="p-ico"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></span><h3>Weather</h3></div>
+                <p>Six preset cities or a custom location: current conditions, next 5 hours, next 4 days, sunrise, sunset and a locally computed moon phase.</p>
+                <div class="panel-tags"><span>Open-Meteo</span><span>no API key</span></div>
+              </div>
+            </article>
+            <article class="panel-card" id="panel-clock" data-reveal>
+              <div class="shot-scroll" tabindex="0" role="img" aria-label="Prism Clock panel — hover or focus to scroll the preview">
+                <img src="thumbs/clock-dark.png" alt="" width="480" height="907" loading="lazy">
+              </div>
+              <div class="panel-info">
+                <div class="panel-info-head"><span class="p-ico"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg></span><h3>Clock</h3></div>
+                <p>Large local time, date and time zone, five world clocks and a month calendar with today marked.</p>
+                <div class="panel-tags"><span>world clocks</span><span>calendar</span></div>
+              </div>
+            </article>
+            <article class="panel-card" id="panel-rules" data-reveal>
+              <div class="shot-scroll" tabindex="0" role="img" aria-label="Prism Rules panel — hover or focus to scroll the preview">
+                <img src="thumbs/rules-dark.png" alt="" width="480" height="907" loading="lazy">
+              </div>
+              <div class="panel-info">
+                <div class="panel-info-head"><span class="p-ico"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg></span><h3>Rules</h3></div>
+                <p>Five threshold rules with hold time, cooldown and live state. Every rule can be switched off individually; thresholds are editable.</p>
+                <div class="panel-tags"><span>5 rules</span><span>toggles</span></div>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <section class="feature-section" id="sensors" aria-labelledby="f-sensors-title">
+          <div class="feature-section-head" data-reveal>
+            <p class="kicker">Sensors &amp; thermal</p>
+            <h2 id="f-sensors-title">Every sensor, sorted — and never in your way.</h2>
+            <p>Detailed Sensors turns a wall of SMC readings into icon-labelled categories. Groups collapse into one average row; click a header to open the cores and drives underneath.</p>
+          </div>
+          <div class="showcase">
+            <div class="showcase-copy" data-reveal>
+              <ul class="feature-list">
+                <li><b>Grouped categories with icons:</b> CPU, GPU, Storage, Memory, Wi-Fi, Airflow, Battery and Other, each with a coloured SF Symbol.</li>
+                <li><b>Averaged summary rows:</b> multi-sensor groups show sensor count, average temperature and a ring gauge; clicking expands indented rows and remembers the choice.</li>
+                <li><b>Per-core CPU rows:</b> follows the Mac’s logical P/E core counts, spreads shared sensors across cores, and keeps rows with their last good value when M4 sensors park briefly.</li>
+                <li><b>External SMART SSDs:</b> vendor-named rows for USB/Thunderbolt ATA SMART bridges and external NVMe, read in-process through public IOKit SMART interfaces — no smartctl.</li>
+                <li><b>Fan control:</b> RPM, target, min–max range and Auto / Quiet / Balanced / Max. One administrator authorization installs a small validated helper; automatic mode is restored on quit or disconnect.</li>
+              </ul>
+              <div class="pill-row">
+                <span class="pill"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Up to 64 rows</span>
+                <span class="pill"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>10 s SSD sample</span>
+                <span class="pill"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>SMC direct</span>
+                <span class="pill"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Persisted groups</span>
+              </div>
+            </div>
+            <div class="showcase-visual" data-reveal>
+              <div class="visual temp-demo temp-demo-lg js-temp-demo">
+                <div class="visual-cap">Temperatures <span>click a group to expand</span></div>
+                <div class="temp-list" aria-label="Grouped temperature sensors demo"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="screen-pair" style="margin-top:26px" data-reveal>
+            <figure>
+              <div class="frame-screen shot-scroll" style="--shot-h:360px" tabindex="0" role="img" aria-label="Sensors panel with collapsed averaged groups — hover or focus to scroll">
+                <img src="screenshots-hi/sensors-dark.png" alt="" width="800" height="960" loading="lazy">
+              </div>
+              <figcaption><b>Collapsed</b><span>CPU 16 cores → avg 40° · Storage 2 drives → avg 33°</span></figcaption>
+            </figure>
+            <figure>
+              <div class="frame-screen shot-scroll" style="--shot-h:360px" tabindex="0" role="img" aria-label="Sensors panel with CPU and Storage groups expanded — hover or focus to scroll">
+                <img src="screenshots-hi/sensors-expanded-dark.png" alt="" width="800" height="1644" loading="lazy">
+              </div>
+              <figcaption><b>Expanded</b><span>Indented per-core and per-drive rows with ring gauges</span></figcaption>
+            </figure>
+          </div>
+
+          <div class="note-row" data-reveal>
+            <div class="note-card"><strong>Average, not hidden</strong><span>Collapsed groups keep a real reading on screen: count, average temperature and a colour ring, so nothing disappears silently.</span></div>
+            <div class="note-card"><strong>Real drive temperatures</strong><span>SMART temperature of external SSDs appears next to the Apple SSD row, sampled every 10 s and skipped cleanly when a drive exposes no temperature.</span></div>
+            <div class="note-card"><strong>Safe fan helper</strong><span>Only validated fan index + RPM writes cross the user-only socket. Restores automatic mode on exit, SIGTERM, SIGINT, SIGHUP or disconnect.</span></div>
+          </div>
+        </section>
+
+        <section class="feature-section" id="power" aria-labelledby="f-power-title">
+          <div class="feature-section-head" data-reveal>
+            <p class="kicker">Power &amp; battery</p>
+            <h2 id="f-power-title">From cell voltage to wall voltage.</h2>
+            <p>The Battery page opens into a full live report, the Power page breaks chip power down by block, and a USB/HID UPS gets its own card with line voltage, charge and runtime.</p>
+          </div>
+          <div class="showcase">
+            <div class="showcase-copy" data-reveal>
+              <h3>Battery report window</h3>
+              <p>Click the battery card or its info glyph for a window rendered live from the system battery controller and IOPowerSources.</p>
+              <ul class="feature-list">
+                <li><b>Charge &amp; health:</b> charge now in mAh, full-charge and design capacity, cycle count, design cycle count, condition and health rating.</li>
+                <li><b>Electrical:</b> voltage, current, signed power, temperature, time remaining / to full, state, power source and energy mode.</li>
+                <li><b>Identity &amp; charger:</b> serial, manufacture date and age, battery controller, plus adapter name, wattage, output and connection state.</li>
+                <li><b>Power page:</b> chip, CPU, GPU, ANE, System, All and RAM power from bundled macmon 0.13.0 with P/E/GPU clocks and activity; SMC rails as fallback, no Homebrew needed.</li>
+                <li><b>UPS card:</b> name, line voltage, charge bar, On AC / Charging / On battery state, runtime, current and the Mac’s DC-in and adapter readings.</li>
+              </ul>
+              <div class="pill-row">
+                <span class="pill"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Live report</span>
+                <span class="pill"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>macmon 0.13.0</span>
+                <span class="pill"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>IOPowerSources UPS</span>
+                <span class="pill"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Missing fields show —</span>
+              </div>
+            </div>
+            <div class="showcase-visual media-stack" data-reveal>
+              <div class="media-frame dark float battery-report-shot">
+                <img src="screenshots-hi/battery-report-dark.png" width="460" height="660" alt="Prism battery report window showing charge and health rings, electrical readings, battery identity and charger details" loading="lazy">
+              </div>
+              <div class="media-cap"><span>Battery report · live while open</span><span class="mono">460 × 660 pt</span></div>
+            </div>
+          </div>
+          <div class="note-row" data-reveal>
+            <div class="note-card"><strong>Health that handles macOS 27</strong><span>Reads nested BatteryData capacities with older-key fallbacks and falls back to “—” for anything the controller does not expose.</span></div>
+            <div class="note-card"><strong>UPS, no vendor driver</strong><span>macOS-compatible Eaton, APC, CyberPower and other USB/HID UPS units arrive through IOPowerSources every 10 s; the minimal Power page grows to fit.</span></div>
+            <div class="note-card"><strong>Bluetooth accessories</strong><span>Connected accessories exposing battery properties appear in their own card at the bottom of the Battery page.</span></div>
+          </div>
+        </section>
+
+        <section class="feature-section" id="storage" aria-labelledby="f-storage-title">
+          <div class="feature-section-head" data-reveal>
+            <p class="kicker">Storage</p>
+            <h2 id="f-storage-title">Every volume, live SMART.</h2>
+            <p>Internal boot, external SSD/HDD/NVMe and mounted network shares share one list, with read/write activity, SMART status and storage totals below.</p>
+          </div>
+          <div class="showcase">
+            <div class="showcase-copy" data-reveal>
+              <ul class="feature-list">
+                <li><b>All mounted volumes at once:</b> up to 32 browsable volumes with drive icon, filesystem, Boot / External / Network type, used percentage, free-of-total space and a usage bar.</li>
+                <li><b>Read/write activity:</b> mirrored 60-sample graph summing all block storage, plus totals and peaks since launch.</li>
+                <li><b>S.M.A.R.T.:</b> boot-volume status checked every five minutes in the background; detailed rows cover capacity, used, available and read/write totals.</li>
+                <li><b>External SSD temperatures:</b> SMART values for ATA-bridged and NVMe external drives are read in-process and shown in the Sensors list without duplicating the internal Apple SSD.</li>
+                <li><b>Grows to fit:</b> the Disk page expands the panel so the whole volume list and cards sit together, scrolling only if the screen is too short.</li>
+              </ul>
+            </div>
+            <div class="showcase-visual" data-reveal>
+              <div class="media-frame dark">
+                <div class="shot-scroll" style="--shot-h:430px" tabindex="0" role="img" aria-label="Prism Disk panel showing four mounted volumes — hover or focus to scroll">
+                  <img src="screenshots-hi/disk-dark.png" alt="" width="800" height="1512" loading="lazy">
+                </div>
+                <div class="media-cap"><span>Disk · every mounted volume</span><span class="mono">hover to scroll</span></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="feature-section" id="network" aria-labelledby="f-network-title">
+          <div class="feature-section-head" data-reveal>
+            <p class="kicker">Network</p>
+            <h2 id="f-network-title">Rates, routes and every interface.</h2>
+            <p>Totals come from the routing sysctl with 64-bit counters and tunnels filtered so VPN traffic is never double-counted. A five-minute probe checks public IP, latency and connectivity.</p>
+          </div>
+          <div class="showcase reverse">
+            <div class="showcase-visual" data-reveal>
+              <div class="media-frame dark">
+                <div class="shot-scroll" style="--shot-h:430px" tabindex="0" role="img" aria-label="Prism Network panel with interface list — hover or focus to scroll">
+                  <img src="screenshots-hi/network-dark.png" alt="" width="800" height="1844" loading="lazy">
+                </div>
+                <div class="media-cap"><span>Network · interfaces &amp; connection details</span><span class="mono">hover to scroll</span></div>
+              </div>
+            </div>
+            <div class="showcase-copy" data-reveal>
+              <ul class="feature-list">
+                <li><b>Interface list:</b> Ethernet, Wi-Fi, USB LAN dongles, Thunderbolt Bridge and active VPN tunnels such as Tailscale, with friendly SystemConfiguration names, BSD name, type icon and primary IPv4/IPv6.</li>
+                <li><b>In-process discovery:</b> SystemConfiguration + getifaddrs + SIOCGIFMEDIA link state, refreshed every 10 s with no subprocess; loopback and Apple wireless helper interfaces stay hidden.</li>
+                <li><b>Bandwidth history:</b> mirrored 60-sample download/upload graph, peak rates and totals since boot.</li>
+                <li><b>Connection details:</b> local IP, public IP, latency, online state and active interface count, sampled every 5 minutes without blocking the UI.</li>
+                <li><b>Adaptive page:</b> the Network page grows to fit the interface list in both Detailed and Minimal detail levels.</li>
+              </ul>
+              <div class="pill-row">
+                <span class="pill"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>10 s interfaces</span>
+                <span class="pill"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>5 min quality probe</span>
+                <span class="pill"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Tooltips with IPv6</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="feature-section" id="alerts" aria-labelledby="f-alerts-title">
+          <div class="feature-section-head" data-reveal>
+            <p class="kicker">Alerts, sky &amp; time</p>
+            <h2 id="f-alerts-title">Patient alerts. Useful sky. Local time.</h2>
+            <p>Rules wait for a pattern instead of a spike, weather covers the next hours and days without an API key, and the clock keeps the world beside you.</p>
+          </div>
+          <div class="card-grid-3">
+            <article class="info-card" data-reveal>
+              <div class="visual" style="margin-bottom:16px">
+                <div class="visual-cap">Rules <span>5 active · hold 10 s</span></div>
+                <div class="rule-row">
+                  <div class="rule-head"><b>CPU usage</b><span>18% / 80% · <span class="state">OK</span></span></div>
+                  <div class="rule-bar"><i style="--w:18%"></i><em style="--t:80%"></em></div>
+                </div>
+                <div class="rule-row">
+                  <div class="rule-head"><b>Temperature</b><span>63 °C / 90 °C · <span class="state">OK</span></span></div>
+                  <div class="rule-bar"><i style="--w:63%"></i><em style="--t:90%"></em></div>
+                </div>
+                <div class="rule-row">
+                  <div class="rule-head"><b>Battery</b><span>84% / 20% · <span class="state">OK</span></span></div>
+                  <div class="rule-bar"><i style="--w:84%"></i><em style="--t:20%"></em></div>
+                </div>
+              </div>
+              <div class="ico-badge"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg></div>
+              <h3>Rules &amp; alerts</h3>
+              <p>Five rules watch CPU, memory pressure, free disk, battery and temperature. CPU, memory and temperature hold for 10 s, disk and battery for 30 s, then stay quiet for the cooldown (1, 5 or 15 minutes). Every rule has a live value, threshold marker and individual toggle. Notifications go through UNUserNotificationCenter.</p>
+            </article>
+            <article class="info-card" data-reveal>
+              <div class="visual vis-weather" style="margin-bottom:16px">
+                <div class="visual-cap">Weather <span>Open-Meteo · no API key</span></div>
+                <div class="vw-top">
+                  <div>
+                    <div class="vw-city"><span>Budapest</span></div>
+                    <div class="vw-temp"><b>4°</b><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></div>
+                    <p class="vw-sub">Partly cloudy · H 6° L −1°</p>
+                  </div>
+                </div>
+                <div class="vw-days">
+                  <div>Tue<b>4° / −1°</b></div>
+                  <div>Wed<b>6° / 0°</b></div>
+                  <div>Thu<b>3° / −2°</b></div>
+                  <div>Fri<b>5° / 1°</b></div>
+                </div>
+              </div>
+              <div class="ico-badge"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></div>
+              <h3>Weather &amp; astronomy</h3>
+              <p>Six preset cities plus Custom Location — a city name geocoded through Open-Meteo or direct <span class="mono">lat, lon</span> coordinates. Current temperature, feels-like, WMO description and symbol, high/low, wind, humidity, pressure, cloud cover, precipitation chance, next 5 hours, next 4 days, sunrise/sunset and a moon phase and illumination computed locally.</p>
+            </article>
+            <article class="info-card" data-reveal>
+              <div class="visual vis-clock" style="margin-bottom:16px">
+                <div class="visual-cap">Clock &amp; calendar <span>Europe/Budapest</span></div>
+                <div class="vc-time">14:32</div>
+                <div class="vc-date">Wednesday, 30 December 2026</div>
+                <div class="vc-world">
+                  <span>London <b>13:32</b></span>
+                  <span>New York <b>08:32</b></span>
+                  <span>Tokyo <b>22:32</b></span>
+                </div>
+                <div class="vc-week">
+                  <span>M<b>28</b></span><span>T<b>29</b></span><span class="today">W<b>30</b></span><span>T<b>31</b></span><span>F<b>1</b></span><span>S<b>2</b></span><span>S<b>3</b></span>
+                </div>
+              </div>
+              <div class="ico-badge"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg></div>
+              <h3>Clock &amp; calendar</h3>
+              <p>Large local time, localized date and time zone, five world clocks and a month calendar with today marked. Hiding Weather, Network, Disk or Battery from Settings → Pages also stops their background probes.</p>
+            </article>
+          </div>
+        </section>
+
+        <section class="feature-section" id="craft" aria-labelledby="f-craft-title">
+          <div class="feature-section-head" data-reveal>
+            <p class="kicker">Craft &amp; platform</p>
+            <h2 id="f-craft-title">Small app. Careful engineering.</h2>
+            <p>Native where it matters, local by default, and fast enough to leave running all day. Everything you see is built from one JSON snapshot per second and a callback-free integer bridge.</p>
+          </div>
+          <div class="craft-grid">
+            <article class="craft-card" data-reveal>
+              <div class="ico-badge"><svg class="icon" aria-hidden="true"><use href="#i-glass"/></svg></div>
+              <h3>Real Liquid Glass</h3>
+              <p>NSGlassEffectView on macOS 26+, NSVisualEffectView fallback on macOS 15–25, for the panel, hover card and update window.</p>
+            </article>
+            <article class="craft-card" data-reveal>
+              <div class="ico-badge"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg></div>
+              <h3>Adaptive under the menu bar</h3>
+              <p>The window grows to fit the page’s content up to the visible screen frame, top edge anchored, and scrolls only beyond that.</p>
+            </article>
+            <article class="craft-card" data-reveal>
+              <div class="ico-badge"><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg></div>
+              <h3>Fast, quiet motion</h3>
+              <p>180 ms panel settle, 140 ms hover card and page crossfade with a strong ease-out curve. Reduce Motion keeps fades, drops movement.</p>
+            </article>
+            <article class="craft-card" data-reveal>
+              <div class="ico-badge"><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg></div>
+              <h3>Blood core, AppKit shell</h3>
+              <p>Collection, history, scheduling, rules, fan limits and snapshot encoding live in Blood 0.0.25; Objective-C (ARC) and C23 only draw and read.</p>
+            </article>
+            <article class="craft-card" data-reveal>
+              <div class="ico-badge"><svg class="icon" aria-hidden="true"><use href="#i-terminal"/></svg></div>
+              <h3>Local-first &amp; private</h3>
+              <p>No account, no telemetry, no helper on the hot path. Only opt-in probes: Open-Meteo weather, GitHub update check and a public-IP/latency curl.</p>
+            </article>
+            <article class="craft-card" data-reveal>
+              <div class="ico-badge"><svg class="icon" aria-hidden="true"><use href="#i-network"/></svg></div>
+              <h3>English &amp; Hungarian</h3>
+              <p>The whole interface follows the system language, including sensor categories, tooltips, alerts, the battery report and the update window.</p>
+            </article>
+            <article class="craft-card" data-reveal>
+              <div class="ico-badge"><svg class="icon" aria-hidden="true"><use href="#i-cpu"/></svg></div>
+              <h3>Universal &amp; light</h3>
+              <p>One arm64 + x86_64 binary for macOS 15+, about 2% idle CPU and ~103 MB memory on an M4 Max, with macmon bundled for Apple Silicon.</p>
+            </article>
+            <article class="craft-card" data-reveal>
+              <div class="ico-badge"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg></div>
+              <h3>Verified every change</h3>
+              <p>45 Blood unit tests and 35 native self-check items run on both arm64 and x86_64, covering UI, collectors, pages, themes and update flow.</p>
+            </article>
+          </div>
+          <div class="verify-strip" data-reveal aria-label="Project facts">
+            <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>45 Blood tests</span>
+            <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>35 native self-checks × 2 slices</span>
+            <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>2.0% idle CPU</span>
+            <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>1 Hz snapshot</span>
+            <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>EN / HU</span>
+            <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>MIT licensed</span>
+          </div>
+        </section>
+
+        <section class="closing feature-cta" aria-labelledby="f-cta-title" data-reveal>
+          <div>
+            <h2 id="f-cta-title">Ready to look closer?</h2>
+            <p>Download Prism 1.5.0 for macOS 15 or later — universal, free and open source.</p>
+          </div>
+          <div class="closing-actions">
+            <a class="btn btn-mint" href="https://github.com/rbalage/prism/releases/download/v1.5.0/Prism-1.5.0.zip">
+              <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download for macOS</span>
+            </a>
+            <a class="btn btn-night-glass" href="index.html">Back to product page <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a href="index.html"><img src="assets/prism-icon.png" width="38" height="38" alt=""><span>Prism</span></a>
+          <p>A calm instrument panel for the macOS menu bar. Built in Blood and AppKit, free and open source.</p>
+          <p class="made">Created by Balázs Rosta · <a href="https://x.com/rbalazs_" target="_blank" rel="noopener noreferrer">@rbalazs_ on X</a></p>
+        </div>
+        <div class="footer-cols">
+          <div class="footer-col">
+            <h4>Product</h4>
+            <a href="index.html">Overview</a>
+            <a href="features.html">Feature tour</a>
+            <a href="#panels">13 panels</a>
+            <a href="index.html#performance">Performance</a>
+            <a href="index.html#changelog">Changelog</a>
+          </div>
+          <div class="footer-col">
+            <h4>Project</h4>
+            <a href="https://github.com/rbalage/prism" target="_blank" rel="noopener noreferrer">GitHub source</a>
+            <a href="https://github.com/rbalage/prism/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+            <a href="https://github.com/rbalage/prism/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+            <a href="https://ko-fi.com/balazsrosta" target="_blank" rel="noopener noreferrer">Ko-fi</a>
+            <a href="https://github.com/rbalage/prism/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT license</a>
+          </div>
+        </div>
+      </div>
+      <div class="footer-base">
+        <p>Independent project. Inspired by the density of classic macOS system monitors; not affiliated with or endorsed by Bjango. Instrument Sans and JetBrains Mono are used under the SIL Open Font License. macmon is bundled under the MIT license.</p>
+        <span class="mono">Prism 1.5.0 · 2026</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="site.js?v=8" defer></script>
+</body>
+</html>

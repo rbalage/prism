@@ -136,6 +136,7 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"fahrenheit": @"Fahrenheit (°F)", @"login": @"Launch at Login", @"refresh.menu": @"Refresh Now",
             @"pause.menu": @"Pause Monitoring", @"resume.menu": @"Resume Monitoring",
             @"about.body": @"Prism %@ — a fast menu-bar system monitor.\nCPU, memory, disk, network, GPU, power, battery and sensors.",
+            @"about.created": @"Created by", @"about.built": @"Built with Blood · AppKit · Liquid Glass · MIT License",
             @"no.processes": @"No process data", @"ane": @"ANE", @"of.one": @"of %@", @"unit.cores": @"cores",
             @"no.data": @"No data", @"macmon.missing.short": @"No macmon", @"macmon.failed.short": @"macmon error",
             @"macmon.waiting.short": @"Waiting…", @"power.idle.short": @"Waiting…", @"macmon.ok.short": @"macmon",
@@ -345,6 +346,7 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"fahrenheit": @"Fahrenheit (°F)", @"login": @"Indítás bejelentkezéskor", @"refresh.menu": @"Frissítés most",
             @"pause.menu": @"Megfigyelés szüneteltetése", @"resume.menu": @"Megfigyelés folytatása",
             @"about.body": @"Prism %@ — gyors menüsávos rendszerfigyelő.\nCPU, memória, lemez, hálózat, GPU, energia, akkumulátor és érzékelők.",
+            @"about.created": @"Készítette", @"about.built": @"Blood · AppKit · Liquid Glass · MIT licenc",
             @"no.processes": @"Nincs folyamatadat", @"ane": @"ANE", @"of.one": @"%@", @"unit.cores": @"mag",
             @"no.data": @"Nincs adat", @"macmon.missing.short": @"Nincs macmon", @"macmon.failed.short": @"macmon hiba",
             @"macmon.waiting.short": @"Várakozás…", @"power.idle.short": @"Várakozás…", @"macmon.ok.short": @"macmon",
@@ -5826,7 +5828,17 @@ static CAMediaTimingFunction *PZEaseOutTiming(void) {
 
 static NSString *PZEmbeddedChangelog(void) {
     if (PZIsHungarian()) {
-        return @"## Prism 1.4.1\n"
+        return @"## Prism 1.5.0\n"
+               "- Csoportos, összecsukható hőmérséklet-lista: a Részletes Érzékelők oldalon a sorok CPU, GPU, Tároló, Memória, Wi-Fi, Légáram, Akkumulátor és Egyéb kategóriákba rendeződnek színes SF Symbol ikonokkal. A többérzékelős csoportok (pl. 16 CPU-mag vagy Apple SSD + külső SSD-k) alapból egyetlen összegző sorrá csukódnak össze darabszámmal, átlaghőmérséklettel és ring-mérővel; a fejlécre kattintva nyithatók/csukhatók a behúzott sorok, a választás megjegyződik, a panel pedig élőben átméreteződik.\n"
+               "- Külső SMART SSD-k hőmérséklete: a lista külön sort ad minden külső, SMART-képes SSD-hez (USB/Thunderbolt ATA SMART-híd, pl. Samsung T5 és külső NVMe) közvetlen IOKit ATA/NVMe olvasással, `smartctl` és segédfolyamat nélkül.\n"
+               "- Dinamikus, ellenállóbb mag-hőmérsékletek: a sorok a Mac által jelentett logikai P/E magok számát követik (legfeljebb 64 sor), a megosztott érzékelőket szétosztva a magok között; az M4 P-magok átmeneti SMC-„parkolt” értékei mellett a sor megtartja az utolsó jó értéket és 1 másodperc múlva újrapróbál.\n"
+               "- Akkumulátor-jelentés ablak: az Akkumulátor oldal kártyájára (vagy info ikonjára) kattintva élő jelentés nyílik töltöttségről, teljes és tervezési kapacitásról, ciklusokról, állapotról, egészségről, feszültségről, áramról, teljesítményről, hőmérsékletről, időről, sorozatszámról, gyártási dátumról, vezérlőről és az adapter adatairól.\n"
+               "- Hálózati interfészek listája: a Hálózat oldal új INTERFÉSZEK kártyán sorolja fel az aktív adaptereket (Ethernet, Wi-Fi, USB LAN, Thunderbolt Bridge, aktív VPN-ek, pl. Tailscale) barátságos SystemConfiguration névvel, BSD-névvel és elsődleges IPv4/IPv6 címmel, folyamaton belül, 10 másodpercenként.\n"
+               "- UPS támogatás az Energia oldalon: az IOPowerSources által jelentett USB/HID UPS eszközök külön UPS-kártyán jelennek meg eszköznévvel, hálózati feszültséggel, töltöttségi sávval, állapottal, hátralévő idővel, árammal és a Mac DC-in/adapter értékeivel.\n"
+               "- Rugalmas panelablak: a panel a menüsáv alatt horgonyozva az aktuális oldal tartalmához igazodva növekszik, amíg ki tud férni a képernyőre, és csak azon túl görgethető; a Lemez oldal minden felcsatolt kötete (legfeljebb 32) egy listában látszik, az aktívitás és a részletek alatta kapnak helyet.\n"
+               "- Gyors felületi animációk: a fő panel 180 ms alatt úszik be 6 px-t a menüsáv alól (zárás 120 ms), a hover kártya 140 ms alatt jelenik meg (zárás 100 ms), az oldalváltás 140 ms-os áttűnés erős ease-out görbével; a Csökkentett mozgás megtartja az áttűnéseket, de elhagyja az elmozdulást.\n"
+               "- Beragadó tooltip javítva: eltávolítottuk a dinamikusan átírt natív állapotsáv-tooltipet, amely a mutatót követve beragadhatott; a részletes kiolvasás továbbra is a hover kártya, az akadálymentes címke pedig az élő összefoglalót adja.\n\n"
+               "## Prism 1.4.1\n"
                "- Panel-pozíció javítva: a fő panel és a hover kártya mostantól a kattintás helyéhez és a mutatót tartalmazó képernyő menüsávjához igazodik, így széles kapszula vagy több kijelző esetén sem csúszik a képernyő szélére.\n\n"
                "## Prism 1.4.0\n"
                "- Tároló: a Lemez oldal minden felcsatolt kötetet felsorol (rendszer, külső SSD/HDD/NVMe, hálózati/NAS) használati sávval, szabad hellyel és típussal; alatta az olvasási/írási aktivitás és a S.M.A.R.T. részletek.\n\n"
@@ -5855,7 +5867,17 @@ static NSString *PZEmbeddedChangelog(void) {
                "## Prism 1.0.0\n"
                "- Első nyilvános kiadás: 13 oldal, valós előzménygrafikonok, iStat-stílusú hover kártya, Liquid Glass panel és univerzális arm64 + x86_64 build.\n";
     }
-    return @"## Prism 1.4.1\n"
+    return @"## Prism 1.5.0\n"
+           "- Grouped, collapsible temperature list: Detailed Sensors groups rows into CPU, GPU, Storage, Memory, Wi-Fi, Airflow, Battery and Other categories with coloured SF Symbol icons. Multi-sensor groups (e.g. 16 CPU cores or Apple SSD + external SSDs) collapse by default into one summary row with sensor count, average temperature and ring gauge; clicking a header expands or collapses the indented rows, the choice is persisted, and the panel resizes live.\n"
+           "- External SMART SSD temperatures: each external SMART-capable SSD (USB/Thunderbolt ATA SMART bridges such as the Samsung T5 and external NVMe) gets a row, read in-process through the public IOKit ATA/NVMe SMART interfaces with no smartctl or subprocess.\n"
+           "- Resilient, dynamic per-core temperatures: rows follow the Mac's reported logical P/E core counts (up to 64 rows), spreading shared sensors across cores; M4 P-core SMC keys that briefly park at sentinel values keep their row with the last good value and retry after 1 s.\n"
+           "- Battery report window: clicking the battery card (or its info glyph) opens a live report with charge now, full/design capacity, cycle and design-cycle counts, condition and health rating, voltage, current, power, temperature, time, state, power source, energy mode, serial, manufacture date and age, controller, and adapter details.\n"
+           "- Network interfaces list: the Network page adds an Interfaces card with active adapters (Ethernet, Wi-Fi, USB LAN, Thunderbolt Bridge, active VPNs such as Tailscale), friendly SystemConfiguration names, BSD name and primary IPv4/IPv6 address, collected in-process every 10 s.\n"
+           "- UPS support on the Power page: USB/HID UPS devices reported by IOPowerSources get a dedicated card with name, line voltage, charge bar, state, runtime, current and DC-in/adapter readings.\n"
+           "- Flexible panel window: the panel grows with the current page's content under the menu bar while it fits on screen and scrolls only beyond that; the Disk page lists every mounted volume (up to 32) with activity and details below.\n"
+           "- Fast interface motion: panel fade + 6 px settle in 180 ms (120 ms close), hover card in 140 ms (100 ms close), page crossfade in 140 ms with a strong ease-out curve; Reduce Motion keeps fades and drops movement.\n"
+           "- Stuck tooltip fixed: removed the dynamically reassigned native status-item tooltip that could stay attached to the pointer; the hover card remains the detailed readout and the accessibility label carries the live summary.\n\n"
+           "## Prism 1.4.1\n"
            "- Fixed panel placement: the main panel and the hover card now anchor to the menu bar click/hover position and the screen containing the pointer, so a wide status item or a secondary display can no longer push the panel to the screen edge.\n\n"
            "## Prism 1.4.0\n"
            "- Storage: the Disk page lists every mounted volume (boot, external SSD/HDD/NVMe, network/NAS) with usage bar, free space and type, above the read/write activity and SMART details.\n\n"
@@ -8303,12 +8325,54 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     }
 }
 
+- (void)openCreatorX:(id)sender {
+    (void)sender;
+    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"https://x.com/rbalazs_"]];
+}
+
 - (void)aboutClicked:(id)sender {
     (void)sender;
     NSAlert *alert = [[NSAlert alloc] init];
     alert.messageText = @"Prism";
-    NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"0.2.0";
-    alert.informativeText = [NSString stringWithFormat:@"%@\n\n%@", PZLocFormat(@"about.body", version), @"Built with Blood · AppKit · Liquid Glass"];
+    NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.5.0";
+    alert.informativeText = PZLocFormat(@"about.body", version);
+    // Creator credit with a real clickable X profile link and build/licence line.
+    NSView *accessory = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 400, 48)];
+    NSString *creditText = [NSString stringWithFormat:@"%@ Balázs Rosta ·", PZLoc(@"about.created")];
+    NSMutableAttributedString *credit = [[NSMutableAttributedString alloc] initWithString:creditText attributes:@{
+        NSFontAttributeName: PZText(12.0, NSFontWeightRegular),
+        NSForegroundColorAttributeName: PZSecondaryText(),
+    }];
+    [credit addAttribute:NSFontAttributeName value:PZText(12.0, NSFontWeightSemibold)
+                  range:[creditText rangeOfString:@"Balázs Rosta"]];
+    [credit addAttribute:NSForegroundColorAttributeName value:NSColor.labelColor
+                  range:[creditText rangeOfString:@"Balázs Rosta"]];
+    NSTextField *creatorField = [NSTextField labelWithString:@""];
+    creatorField.attributedStringValue = credit;
+    creatorField.selectable = NO;
+    creatorField.bordered = NO;
+    creatorField.drawsBackground = NO;
+    creatorField.frame = NSMakeRect(0, 27, 160, 18);
+    [accessory addSubview:creatorField];
+    NSButton *xLink = [NSButton buttonWithTitle:@"X · @rbalazs_" target:self action:@selector(openCreatorX:)];
+    xLink.bordered = NO;
+    xLink.frame = NSMakeRect(160, 22, 200, 26);
+    xLink.alignment = NSTextAlignmentLeft;
+    NSMutableParagraphStyle *linkStyle = [[NSMutableParagraphStyle alloc] init];
+    linkStyle.alignment = NSTextAlignmentLeft;
+    xLink.attributedTitle = [[NSAttributedString alloc] initWithString:@"X · @rbalazs_" attributes:@{
+        NSFontAttributeName: PZText(12.0, NSFontWeightSemibold),
+        NSForegroundColorAttributeName: PZAccent(PZAccentNetwork),
+        NSUnderlineStyleAttributeName: @(NSUnderlineStyleSingle),
+        NSParagraphStyleAttributeName: linkStyle,
+    }];
+    xLink.toolTip = @"https://x.com/rbalazs_";
+    xLink.accessibilityLabel = @"@rbalazs_ on X";
+    if (@available(macOS 12.0, *)) xLink.bezelColor = PZAccent(PZAccentNetwork);
+    [accessory addSubview:xLink];
+    NSTextField *builtField = PZAddLabel(accessory, NSMakeRect(0, 4, 400, 16), PZLoc(@"about.built"), PZText(11.0, NSFontWeightRegular), PZTertiaryText());
+    builtField.selectable = NO;
+    alert.accessoryView = accessory;
     [alert addButtonWithTitle:@"OK"];
     [alert runModal];
 }
@@ -8813,6 +8877,20 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
         [self applyHeader:_snapshot];
         for (NSUInteger i = 0; i < names.count; i++) {
             [self showPage:(NSInteger)i];
+            if (getenv("PRISM_RENDER_FIXED_HEIGHT") == NULL) {
+                // Match the live adaptive panel: render each page at the height it
+                // actually needs so tall pages don't get a clipped scroller and
+                // compact pages don't carry empty space.
+                CGFloat contentH = [self neededContentHeightForPage:(NSInteger)i snapshot:_snapshot];
+                CGFloat panelH = contentH + 124.0;
+                NSRect wf = _renderWindow.frame;
+                if (fabs(NSHeight(wf) - panelH) > 0.5 || fabs(NSWidth(wf) - 400.0) > 0.5) {
+                    wf.size = NSMakeSize(400.0, panelH);
+                    [_renderWindow setFrame:wf display:NO];
+                }
+                [self layoutContentForPanelHeight:panelH preserveScroll:NO];
+                [self applyVisiblePage];
+            }
             [_rootView setNeedsDisplay:YES];
             [_rootView layoutSubtreeIfNeeded];
             [_rootView displayIfNeeded];

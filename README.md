@@ -4,7 +4,7 @@
 
 **Product page:** [rbalage.github.io/prism](https://rbalage.github.io/prism/) · **Download:** [Releases](https://github.com/rbalage/prism/releases/latest) · **License:** MIT
 
-**Prism 1.4.1** is a lightweight, native macOS menu-bar system monitor. All collection, history, scheduling, fan-control decisions, the rule engine and the snapshot encoding are written in **Blood**; the native AppKit layer only draws and reports events back. The panel language follows the classic macOS system-monitor tradition — dense instrument panels, ring gauges and real history graphs — with real Liquid Glass on macOS 26/27 and a clean fallback on older systems.
+**Prism 1.5.0** is a lightweight, native macOS menu-bar system monitor. All collection, history, scheduling, fan-control decisions, the rule engine and the snapshot encoding are written in **Blood**; the native AppKit layer only draws and reports events back. The panel language follows the classic macOS system-monitor tradition — dense instrument panels, ring gauges and real history graphs — with real Liquid Glass on macOS 26/27 and a clean fallback on older systems.
 
 Universal binary: **arm64 + x86_64**, minimum **macOS 15.0**. The interface is available in English and Hungarian.
 
@@ -14,6 +14,10 @@ Universal binary: **arm64 + x86_64**, minimum **macOS 15.0**. The interface is a
 
 ![Prism hover statistics card](docs/screenshots/hovercard-dark.png)
 
+| Battery report | Grouped temperatures | Sensors expanded |
+|---|---|---|
+| ![Battery report](docs/screenshots/battery-report-dark.png) | ![Sensors, grouped](docs/screenshots/sensors-dark.png) | ![Sensors, expanded](docs/screenshots/sensors-expanded-dark.png) |
+
 | CPU | Memory | Sensors |
 |---|---|---|
 | ![CPU](docs/screenshots/cpu-dark.png) | ![Memory](docs/screenshots/memory-dark.png) | ![Sensors](docs/screenshots/sensors-dark.png) |
@@ -22,7 +26,7 @@ Universal binary: **arm64 + x86_64**, minimum **macOS 15.0**. The interface is a
 |---|---|---|
 | ![Weather](docs/screenshots/weather-dark.png) | ![Clock](docs/screenshots/clock-dark.png) | ![Rules](docs/screenshots/rules-dark.png) |
 
-More screenshots live in [`docs/screenshots/`](docs/screenshots/): all 13 pages in light and dark mode, the hover statistics card, plus Hungarian and no-macmon states. Retina (2x) renders used by the product page are in [`docs/screenshots-hi/`](docs/screenshots-hi/).
+More screenshots live in [`docs/screenshots/`](docs/screenshots/): all 13 pages in light and dark mode, the hover statistics card, the battery report window and collapsed/expanded Sensors. Retina (2x) renders used by the product pages are in [`docs/screenshots-hi/`](docs/screenshots-hi/), with panel thumbnails in [`docs/thumbs/`](docs/thumbs/).
 
 ## Features
 
@@ -109,7 +113,7 @@ The hot path spawns no helper processes; there is no `ioreg`/`df`/`netstat`/`pms
 
 ## Compatibility
 
-- **Universal release:** `build/Prism.app` is an `x86_64 arm64` universal binary; both slices target `minos 15.0` (verified with `otool -l`). The x86_64 slice also passed the 27-check native self-test under Rosetta 2 and rendered all 26 screenshots. Intel Macs (up to macOS 26 Tahoe) run the x86_64 slice natively; Apple Silicon runs the arm64 slice natively.
+- **Universal release:** `build/Prism.app` is an `x86_64 arm64` universal binary; both slices target `minos 15.0` (verified with `otool -l`). The x86_64 slice also passed the 35-check native self-test under Rosetta 2 and rendered all 26 page screenshots. Intel Macs (up to macOS 26 Tahoe) run the x86_64 slice natively; Apple Silicon runs the arm64 slice natively.
 - **Local install is arm64-only by default:** `./scripts/build.sh --install` strips the Intel slice from `~/Applications/Prism.app`. macOS 27 warns after an x86_64 slice is launched under Rosetta (“App Update Required … will not open in macOS 28”); an arm64-only local install avoids that. Use `--install-universal` for a universal local install.
 - **Liquid Glass:** `NSGlassEffectView` on macOS 26+, `NSVisualEffectView` + toolbar buttons as fallback, for both the main panel and the hover statistics card. Both paths pass `PRISM_LEGACY_UI=1` self-test.
 - **Desktop Mac:** no battery → empty state; the power tile appears on Overview and the Bluetooth card stays visible.
@@ -122,7 +126,7 @@ The hot path spawns no helper processes; there is no `ioreg`/`df`/`netstat`/`pms
 ## Build, test, run
 
 ```sh
-./scripts/build.sh                      # check + 38 tests + universal build -> build/Prism.app
+./scripts/build.sh                      # check + 45 tests + universal build -> build/Prism.app
 ./scripts/build.sh --install            # + arm64-only ~/Applications/Prism.app (recommended on Apple Silicon)
 ./scripts/build.sh --install-universal  # + universal ~/Applications/Prism.app (also for Intel Macs)
 BLOOD=/path/to/blood ./scripts/build.sh
@@ -134,25 +138,27 @@ Manual run / verification:
 ```sh
 BLOOD=~/.blood/toolchains/v0.0.25/blood
 $BLOOD check
-$BLOOD test                     # 38 tests (formatting, rules, weather + geocoding, update parser, moon, CPU breakdown, fan clamp, battery state history, …)
+$BLOOD test                     # 45 tests (formatting, rules, weather + geocoding, update parser, moon, CPU breakdown, fan clamp, battery state history, …)
 PRISM_SELFTEST=1 ~/Applications/Prism.app/Contents/MacOS/prism
-# -> SELFTEST RESULT pass=28 fail=0 (panel toggle, hover card open/close, 13 pages, menus, custom location, hidden pages, rule toggles, menu bar themes, detail level, update window, settings)
+# -> SELFTEST RESULT pass=35 fail=0 (panel toggle, hover card open/close, 13 pages, menus, custom location, hidden pages, rule toggles, menu bar themes, detail level, update window, settings)
 ```
 
 **Off-screen render harness:**
 
 ```sh
-PRISM_RENDER_DIR=/tmp/prism-render PRISM_RENDER_DELAY=20 ~/Applications/Prism.app/Contents/MacOS/prism
-# -> 13 pages × {dark, light} = 26 PNG (docs/screenshots holds the final images)
-PRISM_RENDER_DIR=docs/screenshots-hi PRISM_RENDER_DELAY=22 PRISM_RENDER_SCALE=2 build/Prism.app/Contents/MacOS/prism
-# -> 800×1200 retina renders used by the product page
+PRISM_RENDER_DIR=/tmp/prism-render PRISM_RENDER_DELAY=4 PRISM_RENDER_HOVER=1 PRISM_RENDER_BATTERY_REPORT=1 \
+  PRISM_MOCK_BATTERY=charging PRISM_MOCK_UPS=charging PRISM_RENDER_MASK_IP=1 ~/Applications/Prism.app/Contents/MacOS/prism
+# -> 13 pages × {dark, light} + hovercard + battery report, each page at its adaptive height
+PRISM_RENDER_DIR=docs/screenshots-hi PRISM_RENDER_DELAY=4 PRISM_RENDER_SCALE=2 ... build/Prism.app/Contents/MacOS/prism
+# -> 2x retina renders used by the product pages (PRISM_RENDER_FIXED_HEIGHT=1 restores legacy fixed height)
+# Sensor expansion screenshots: set PZTemperatureExpandedGroups=5 in the render bundle's defaults before a run
 ```
 
 Developer switches: `PRISM_LANG=hu|en`, `PRISM_NO_MACMON=1`, `PRISM_LEGACY_UI=1`, `PRISM_AUTO_OPEN=1`, `PRISM_AUTO_TAB=<0..12>`, `PRISM_RENDER_HOVER=1` (adds `hovercard-{dark,light}.png` to the render dir), `PRISM_RENDER_STATUSBAR=1` (adds `statusbar-{dark,light}.png`), `PRISM_MENUBAR_MODULES=<bitmask>`, `PRISM_MENUBAR_LABELS=0|1`, `PRISM_MENUBAR_GRAPHS=0|1`, `PRISM_MENUBAR_THEME=glass|oled|graphite|bare`, `PRISM_STATUSBAR_APPEARANCE=light|dark`, `PRISM_SELFTEST=1`.
 
 ## Product page
 
-The GitHub Pages site lives in [`docs/`](docs/) and is served from the `main` branch `/docs` folder. It is a static bilingual (English-first, Hungarian toggle) page with locally hosted Instrument Sans and JetBrains Mono, real 2x screenshots, an interactive 13-panel gallery, a working menu bar module demo, performance bars and the architecture overview.
+The GitHub Pages site lives in [`docs/`](docs/) and is served from the `main` branch `/docs` folder. It is a static English-first site with a landing page (`index.html`) and a feature tour (`features.html`), locally hosted Instrument Sans and JetBrains Mono, fresh 2x screenshots, an interactive 13-panel gallery with dark/light toggle, a live menu bar demo, animated feature bento, performance data and the architecture overview. Download buttons link straight to the release zip.
 
 ## Known limitations
 
