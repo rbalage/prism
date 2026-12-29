@@ -23,6 +23,8 @@ pub struct HostInfo {
 @derive(Copy, std.Json)
 pub struct CpuInfo {
     pub global: f32 = 0.0,
+    pub user: f32 = 0.0,
+    pub system: f32 = 0.0,
     pub frequency_mhz: u64 = 0u64,
 }
 
@@ -195,7 +197,7 @@ pub fn SystemCollector.collect(mut c: SystemCollector) -> SystemData needs { Mac
 
     // CPU: swap the tick buffers and diff them.
     let _ = read_cpu_ticks(mut c.cpu_cur, c.ncpu)
-    let (global, cores): (f32, Vec<f32>) = cpu_usage(c.cpu_prev, c.cpu_cur, c.ncpu)
+    let (global, cpu_user, cpu_system, cores): (f32, f32, f32, Vec<f32>) = cpu_breakdown(c.cpu_prev, c.cpu_cur, c.ncpu)
     std.mem.swap(mut c.cpu_prev, mut c.cpu_cur)
 
     // Memory.
@@ -252,7 +254,7 @@ pub fn SystemCollector.collect(mut c: SystemCollector) -> SystemData needs { Mac
     let processes: Vec<ProcRow> = c.cached_processes.clone()
 
     SystemData {
-        host, cpu: CpuInfo { global, frequency_mhz: 0u64 }, cores, mem,
+        host, cpu: CpuInfo { global, user: cpu_user, system: cpu_system, frequency_mhz: 0u64 }, cores, mem,
         disk_read_bps: c.disk_read_bps, disk_write_bps: c.disk_write_bps,
         disk_read_total: c.io_read, disk_write_total: c.io_write,
         disk_total: c.disk_total, disk_available: c.disk_available,
@@ -331,8 +333,17 @@ pub fn status_of(state: procs.State) -> str {
 
 /// Per-core and overall CPU usage from two tick snapshots.
 pub fn cpu_usage(prev: Vec<u64>, cur: Vec<u64>, n: u64) -> (f32, Vec<f32>) {
+    let (global, _user, _system, cores): (f32, f32, f32, Vec<f32>) = cpu_breakdown(prev, cur, n)
+    (global, cores)
+}
+
+/// Overall busy share plus its user / system split (system includes nice) and
+/// the per-core busy shares. Tick order: user, system, idle, nice.
+pub fn cpu_breakdown(prev: Vec<u64>, cur: Vec<u64>, n: u64) -> (f32, f32, f32, Vec<f32>) {
     let cores: Vec<f32> = Vec.with_capacity(n)
     let busy_total: u64 = 0u64
+    let user_total: u64 = 0u64
+    let system_total: u64 = 0u64
     let all_total: u64 = 0u64
     for i in 0..n {
         let base: u64 = i * 4u64
@@ -349,14 +360,19 @@ pub fn cpu_usage(prev: Vec<u64>, cur: Vec<u64>, n: u64) -> (f32, Vec<f32>) {
         let di: u64 = ci.saturating_sub(pi)
         let dn: u64 = cn.saturating_sub(pn)
         let d_total: u64 = du + ds + di + dn
-        let d_busy: u64 = du + ds + dn
+        let d_sys: u64 = ds + dn
+        let d_busy: u64 = du + d_sys
         let usage: f32 = if d_total == 0u64 { 0.0 } else { (d_busy.to_f64() / d_total.to_f64() * 100.0).to_f32() }
         cores.push(usage)
         busy_total += d_busy
+        user_total += du
+        system_total += d_sys
         all_total += d_total
     }
     let global: f32 = if all_total == 0u64 { 0.0 } else { (busy_total.to_f64() / all_total.to_f64() * 100.0).to_f32() }
-    (global, cores)
+    let user: f32 = if all_total == 0u64 { 0.0 } else { (user_total.to_f64() / all_total.to_f64() * 100.0).to_f32() }
+    let system: f32 = if all_total == 0u64 { 0.0 } else { (system_total.to_f64() / all_total.to_f64() * 100.0).to_f32() }
+    (global, user, system, cores)
 }
 
 /// `vm.swapusage` -> (total, used) in bytes.
@@ -384,6 +400,15 @@ pub fn SystemData.mem_used_ratio(s: SystemData) -> f64 {
 /// Percent label input is 0–100, while the ratio helper is 0–1.
 pub fn SystemData.mem_used_percent(s: SystemData) -> f32 {
     (s.mem_used_ratio() * 100.0).to_f32()
+}
+
+/// Memory-pressure load shown by the compact dashboard: wired, compressed and
+/// swapped memory as a share of physical RAM, clamped to 0–100%.
+pub fn SystemData.mem_pressure_percent(s: SystemData) -> f32 {
+    if s.mem.total == 0u64 { return 0.0 }
+    let load: u64 = s.mem.wired.saturating_add(s.mem.compressed).saturating_add(s.mem.swap_used)
+    let pct: f32 = (load.to_f64() / s.mem.total.to_f64() * 100.0).to_f32()
+    if pct < 0.0 { 0.0 } else if pct > 100.0 { 100.0 } else { pct }
 }
 
 /// Non-overlapping memory view: `used` is app + wired + compressed, so
@@ -458,6 +483,11 @@ test "cpu usage diffs ticks" {
     assert (cores[0] - 50.0).abs() < 0.01
     assert (cores[1] - 0.0).abs() < 0.01
     assert (global - 25.0).abs() < 0.01
+    let (g2, user, system, cores2): (f32, f32, f32, Vec<f32>) = cpu_breakdown(prev, cur, 2u64)
+    assert (g2 - 25.0).abs() < 0.01
+    assert (user - 12.5).abs() < 0.01
+    assert (system - 12.5).abs() < 0.01
+    assert cores2.len() == 2u64
 }
 
 test "memory helpers clamp" {
@@ -477,6 +507,15 @@ test "memory pressure labels" {
     assert s.mem_pressure_label().0 == "Warning"
     let c: SystemData = SystemData { mem: MemInfo { pressure: 4u8 } }
     assert c.mem_pressure_label().0 == "Critical"
+}
+
+test "memory pressure percent uses wired, compressed and swap" {
+    let s: SystemData = SystemData { mem: MemInfo { total: 1000u64, wired: 200u64, compressed: 150u64, swap_used: 250u64 } }
+    assert (s.mem_pressure_percent() - 60.0).abs() < 0.01
+    let over: SystemData = SystemData { mem: MemInfo { total: 100u64, wired: 60u64, compressed: 50u64, swap_used: 70u64 } }
+    assert (over.mem_pressure_percent() - 100.0).abs() < 0.01
+    let empty: SystemData = SystemData { mem: MemInfo { total: 0u64, wired: 10u64 } }
+    assert empty.mem_pressure_percent() == 0.0
 }
 
 test "top process sorting" {

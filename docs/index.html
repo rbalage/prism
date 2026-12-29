@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Prism — a calm instrument panel for the macOS menu bar</title>
-  <meta name="description" content="Prism is a native macOS menu-bar system monitor written in Blood and AppKit. Twelve panels, real history graphs, Liquid Glass on macOS 26+, 1.28% idle CPU.">
+  <meta name="description" content="Prism is a native macOS menu-bar system monitor written in Blood and AppKit. Thirteen panels, real history graphs, hover-to-open panel, Liquid Glass on macOS 26+, 1.28% idle CPU.">
   <meta name="theme-color" content="#eef4f5">
   <link rel="canonical" href="https://rbalage.github.io/prism/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Prism — a calm instrument panel for the macOS menu bar">
-  <meta property="og:description" content="Twelve panels of Mac vitals in one Liquid Glass window. Written in Blood and AppKit. 1.28% idle CPU on an M4 Max.">
+  <meta property="og:description" content="Thirteen panels of Mac vitals in one Liquid Glass window. Written in Blood and AppKit. 1.28% idle CPU on an M4 Max.">
   <meta property="og:url" content="https://rbalage.github.io/prism/">
   <meta property="og:image" content="https://rbalage.github.io/prism/assets/og.png">
   <meta name="twitter:card" content="summary_large_image">
@@ -50,7 +50,7 @@
       <div class="hero-copy">
         <p class="status-line"><span class="status-dot" aria-hidden="true"></span><span data-i18n="hero.status">macOS 15+ · Universal · v1.0.0</span></p>
         <h1 id="hero-title" data-i18n="hero.title">A calm instrument panel for the macOS menu bar.</h1>
-        <p class="lead" data-i18n="hero.lead">Prism reads the Mac’s sensors, memory, network, power and weather in one native panel. Twelve pages, real 60-sample history, Liquid Glass on macOS 26 and later — and 1.28% idle CPU on an M4 Max.</p>
+        <p class="lead" data-i18n="hero.lead">Prism reads the Mac’s sensors, memory, network, power and weather in one native panel. Thirteen pages, real 60-sample history, hover-to-open panel, Liquid Glass on macOS 26 and later — and 1.28% idle CPU on an M4 Max.</p>
         <div class="actions">
           <a class="btn btn-primary" href="https://github.com/rbalage/prism/releases/latest">
             <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M7.25 1.75a.75.75 0 0 1 1.5 0v7.19l2.22-2.22a.75.75 0 1 1 1.06 1.06l-3.5 3.5a.75.75 0 0 1-1.06 0l-3.5-3.5a.75.75 0 0 1 1.06-1.06l2.22 2.22V1.75Zm-4.5 9.5a.75.75 0 0 1 .75.75v1.25h9V12a.75.75 0 0 1 1.5 0v1.5a1.25 1.25 0 0 1-1.25 1.25h-9.5A1.25 1.25 0 0 1 2 13.5V12a.75.75 0 0 1 .75-.75Z"/></svg>
@@ -61,7 +61,7 @@
         </div>
         <dl class="hero-stats">
           <div><dt data-i18n="hero.stat.cpu.l">idle CPU on M4 Max</dt><dd>1.28%</dd></div>
-          <div><dt data-i18n="hero.stat.panels.l">panels in one window</dt><dd>12</dd></div>
+          <div><dt data-i18n="hero.stat.panels.l">panels in one window</dt><dd>13</dd></div>
           <div><dt data-i18n="hero.stat.arch.l">universal binary</dt><dd>arm64 + x86_64</dd></div>
         </dl>
       </div>
@@ -74,6 +74,7 @@
         </div>
         <div class="panel-tabs" role="tablist" aria-label="Prism panels" data-i18n-aria="gallery.aria">
           <button class="panel-tab is-active" type="button" role="tab" aria-selected="true" data-panel="overview" data-i18n="panel.overview">Overview</button>
+          <button class="panel-tab" type="button" role="tab" aria-selected="false" data-panel="dashboard" data-i18n="panel.dashboard">Dashboard</button>
           <button class="panel-tab" type="button" role="tab" aria-selected="false" data-panel="cpu" data-i18n="panel.cpu">CPU</button>
           <button class="panel-tab" type="button" role="tab" aria-selected="false" data-panel="memory" data-i18n="panel.memory">Memory</button>
           <button class="panel-tab" type="button" role="tab" aria-selected="false" data-panel="disk" data-i18n="panel.disk">Disk</button>
@@ -120,7 +121,7 @@
             <button class="mode-btn" type="button" data-mode="2" aria-pressed="false" data-i18n="mb.mode2">Memory only</button>
             <button class="mode-btn" type="button" data-mode="3" aria-pressed="false" data-i18n="mb.mode3">CPU + Memory + Network</button>
           </div>
-          <p class="demo-note" data-i18n="mb.illustration">This is how the real item looks on macOS: Prism draws its status item as one frosted capsule, a live sparkline plus the reading, with light and dark menu bar variants. Click it to open the panel; right-click for the menu. The preview uses fixed sample values.</p>
+          <p class="demo-note" data-i18n="mb.illustration">This is how the real item looks on macOS: Prism draws its status item as one frosted capsule, a live sparkline plus the reading, with light and dark menu bar variants. Hovering opens the panel; clicking pins it; right-click opens the menu. The preview uses fixed sample values.</p>
         </div>
 
         <div class="mb-notes">
@@ -130,7 +131,7 @@
           </div>
           <div>
             <h3 data-i18n="mb.note2.t">Out of the way</h3>
-            <p data-i18n="mb.note2.b">The panel is a borderless, non-activating window. Click the item again, press Esc, or click elsewhere to dismiss it.</p>
+            <p data-i18n="mb.note2.b">Hovering opens the panel after 150 ms and leaving it closes it after a short grace period. Click to pin, or press Esc or click elsewhere to dismiss.</p>
           </div>
           <div>
             <h3 data-i18n="mb.note3.t">Right-click</h3>
@@ -238,7 +239,7 @@
           <div><dt data-i18n="pf.stat4.l">Helper processes on the hot path</dt><dd>0</dd></div>
         </dl>
       </div>
-      <p class="perf-foot mono" data-i18n="pf.foot">33 unit tests · 19 native self-check items on arm64 and x86_64 · 1 Hz snapshot</p>
+      <p class="perf-foot mono" data-i18n="pf.foot">34 unit tests · 21 native self-check items on arm64 and x86_64 · 1 Hz snapshot</p>
     </section>
 
     <section class="band band-inside" id="inside" aria-labelledby="in-title">
@@ -268,7 +269,7 @@
           </div>
           <div class="flow-node">
             <strong data-i18n="in.node3.t">AppKit panel</strong>
-            <span data-i18n="in.node3.b">NSPanel · NSGlassEffectView · 12 pages · EN / HU</span>
+            <span data-i18n="in.node3.b">NSPanel · NSGlassEffectView · 13 pages · EN / HU</span>
           </div>
         </div>
 
@@ -294,7 +295,7 @@
             <div><dt data-i18n="in.spec3.t">Bridge</dt><dd data-i18n="in.spec3.b">Callback-free: UiSys.pump returns one integer action</dd></div>
             <div><dt data-i18n="in.spec4.t">Probes</dt><dd data-i18n="in.spec4.b">macmon 15 s · weather 10 min · public IP 5 min · SMART 5 min — all non-blocking</dd></div>
             <div><dt data-i18n="in.spec5.t">Build</dt><dd data-i18n="in.spec5.b">Universal arm64 + x86_64, minimum macOS 15.0, Liquid Glass on macOS 26+</dd></div>
-            <div><dt data-i18n="in.spec6.t">Verification</dt><dd data-i18n="in.spec6.b">33 unit tests, 19 native self-check items on arm64 and x86_64</dd></div>
+            <div><dt data-i18n="in.spec6.t">Verification</dt><dd data-i18n="in.spec6.b">34 unit tests, 21 native self-check items on arm64 and x86_64</dd></div>
           </dl>
         </div>
 

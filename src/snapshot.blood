@@ -26,7 +26,11 @@ pub struct AppInfo {
 @derive(std.Json)
 pub struct CpuSnapshot {
     pub usage: f64 = 0.0,
+    pub user: f64 = 0.0,
+    pub system: f64 = 0.0,
     pub history: Vec<f64> = [],
+    pub user_history: Vec<f64> = [],
+    pub system_history: Vec<f64> = [],
     pub cores: Vec<f64> = [],
     pub load1: f64 = 0.0,
     pub load5: f64 = 0.0,
@@ -42,6 +46,7 @@ pub struct MemSnapshot {
     pub total: u64 = 0u64,
     pub percent: f64 = 0.0,
     pub pressure: u8 = 1u8,
+    pub pressure_pct: f64 = 0.0,
     pub history: Vec<f64> = [],
     pub app: u64 = 0u64,
     pub wired: u64 = 0u64,
@@ -188,6 +193,8 @@ pub struct UiSnapshot {
 /// Ring buffers for the live graphs. One sample per collection tick (1 s).
 pub struct Histories {
     pub cpu: History,
+    pub cpu_user: History,
+    pub cpu_system: History,
     pub mem: History,
     pub net_rx: History,
     pub net_tx: History,
@@ -200,8 +207,8 @@ pub struct Histories {
 
 pub fn Histories.new() -> Histories {
     Histories {
-        cpu: History.new(60u64), mem: History.new(60u64),
-        net_rx: History.new(60u64), net_tx: History.new(60u64),
+        cpu: History.new(60u64), cpu_user: History.new(60u64), cpu_system: History.new(60u64),
+        mem: History.new(60u64), net_rx: History.new(60u64), net_tx: History.new(60u64),
         disk_read: History.new(60u64), disk_write: History.new(60u64),
         gpu: History.new(60u64), power: History.new(60u64), battery: History.new(60u64),
     }
@@ -209,6 +216,8 @@ pub fn Histories.new() -> Histories {
 
 pub fn Histories.push_system(mut h: Histories, sys: SystemData) {
     h.cpu.push(sys.cpu.global)
+    h.cpu_user.push(sys.cpu.user)
+    h.cpu_system.push(sys.cpu.system)
     h.mem.push(sys.mem_used_percent())
     h.net_rx.push(sys.net_rx_bps.to_f32())
     h.net_tx.push(sys.net_tx_bps.to_f32())
@@ -306,6 +315,10 @@ pub fn build_snapshot(
         fired_rows.push(FiredAlert { kind: f.kind, value: f.value })
     }
     let mem_pct: f64 = (sys.mem_used_percent().to_f64() * 10.0 + 0.5).to_u64().to_f64() / 10.0
+    let pressure_pct: f64 = (sys.mem_pressure_percent().to_f64() * 10.0 + 0.5).to_u64().to_f64() / 10.0
+    let cpu_usage_pct: f64 = (sys.cpu.global.to_f64() * 10.0 + 0.5).to_u64().to_f64() / 10.0
+    let cpu_user_pct: f64 = (sys.cpu.user.to_f64() * 10.0 + 0.5).to_u64().to_f64() / 10.0
+    let cpu_system_pct: f64 = (sys.cpu.system.to_f64() * 10.0 + 0.5).to_u64().to_f64() / 10.0
     let cpu_top: Vec<ProcSnapshot> = proc_list(sys.top_by_cpu(5u64), 5u64)
     let mem_top: Vec<ProcSnapshot> = proc_list(sys.top_by_memory(5u64), 5u64)
     UiSnapshot {
@@ -315,14 +328,15 @@ pub fn build_snapshot(
             e_cores: sys.host.e_cores, cpu_brand: sys.host.cpu_brand.clone(), paused,
         },
         cpu: CpuSnapshot {
-            usage: (sys.cpu.global.to_f64() * 10.0 + 0.5).to_u64().to_f64() / 10.0,
-            history: h.cpu.to_f64(), cores: f64_list(sys.cores.clone()),
+            usage: cpu_usage_pct, user: cpu_user_pct, system: cpu_system_pct,
+            history: h.cpu.to_f64(), user_history: h.cpu_user.to_f64(), system_history: h.cpu_system.to_f64(),
+            cores: f64_list(sys.cores.clone()),
             load1: sys.host.load1, load5: sys.host.load5, load15: sys.host.load15,
             p_cores: sys.host.p_cores, e_cores: sys.host.e_cores, top: cpu_top,
         },
         memory: MemSnapshot {
             used: sys.mem.used, total: sys.mem.total, percent: mem_pct, pressure: sys.mem.pressure,
-            history: h.mem.to_f64(), app: sys.mem_app(), wired: sys.mem.wired,
+            pressure_pct, history: h.mem.to_f64(), app: sys.mem_app(), wired: sys.mem.wired,
             compressed: sys.mem.compressed, cached: sys.mem_cached(), free: sys.mem.free,
             swap_used: sys.mem.swap_used, swap_total: sys.mem.swap_total, top: mem_top,
         },
@@ -371,9 +385,9 @@ pub fn build_snapshot(
 test "snapshot encodes to json with every section" {
     let sys: SystemData = SystemData {
         host: HostInfo { hostname: "mac".clone(), os: "macOS 27.4".clone(), logical_cores: 16u64, p_cores: 12u64, e_cores: 4u64 },
-        cpu: CpuInfo { global: 15.0, frequency_mhz: 0u64 },
+        cpu: CpuInfo { global: 15.0, user: 9.0, system: 4.0, frequency_mhz: 0u64 },
         cores: [10.0f32, 20.0f32],
-        mem: MemInfo { total: 1000u64, used: 600u64, available: 400u64, free: 100u64, file_backed: 250u64, anonymous: 500u64 },
+        mem: MemInfo { total: 1000u64, used: 600u64, available: 400u64, free: 100u64, file_backed: 250u64, anonymous: 500u64, wired: 200u64, compressed: 100u64, swap_used: 100u64 },
         net_rx_bps: 2048.0, net_tx_bps: 1024.0,
     }
     let h: Histories = Histories.new()
@@ -386,7 +400,11 @@ test "snapshot encodes to json with every section" {
     let text: str = std.json.encode(snap)
     assert text.contains("\"hostname\":\"mac\"")
     assert text.contains("\"cpu\":")
+    assert text.contains("\"user\":9.0")
+    assert text.contains("\"system\":4.0")
+    assert text.contains("\"user_history\":[9.0]")
     assert text.contains("\"memory\":")
+    assert text.contains("\"pressure_pct\":40.0")
     assert text.contains("\"network\":")
     assert text.contains("\"disk\":")
     assert text.contains("\"gpu\":")

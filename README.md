@@ -10,6 +10,8 @@ Universal binary: **arm64 + x86_64**, minimum **macOS 15.0**. The interface is a
 
 ![Prism overview](docs/screenshots/overview-dark.png)
 
+![Prism Dashboard](docs/screenshots/dashboard-dark.png)
+
 | CPU | Memory | Sensors |
 |---|---|---|
 | ![CPU](docs/screenshots/cpu-dark.png) | ![Memory](docs/screenshots/memory-dark.png) | ![Sensors](docs/screenshots/sensors-dark.png) |
@@ -18,17 +20,18 @@ Universal binary: **arm64 + x86_64**, minimum **macOS 15.0**. The interface is a
 |---|---|---|
 | ![Weather](docs/screenshots/weather-dark.png) | ![Clock](docs/screenshots/clock-dark.png) | ![Rules](docs/screenshots/rules-dark.png) |
 
-More screenshots live in [`docs/screenshots/`](docs/screenshots/): all 12 pages in light and dark mode, plus Hungarian and no-macmon states. Retina (2x) renders used by the product page are in [`docs/screenshots-hi/`](docs/screenshots-hi/).
+More screenshots live in [`docs/screenshots/`](docs/screenshots/): all 13 pages in light and dark mode, plus Hungarian and no-macmon states. Retina (2x) renders used by the product page are in [`docs/screenshots-hi/`](docs/screenshots-hi/).
 
 ## Features
 
 **Menu bar**
 - One combined status item drawn as a single frosted capsule: a 15-bar history sparkline (the last 15 seconds of CPU, or memory in memory-only mode) and the live reading, with light and dark menu bar variants. It is redrawn when the text changes and every fourth tick for the sparkline, and carries a detailed tooltip (host, CPU, memory, battery, network).
-- Left click opens the panel; right click (or Control-click) opens a menu with Refresh, Pause/Resume, Settings, About and Quit.
+- Hovering over the item opens the panel after 150 ms; moving the pointer out of both the item and the panel closes it after a 350 ms grace period. Clicking pins a hover-opened panel, and a normal click toggles it open or closed. Right click (or Control-click) opens a menu with Refresh, Pause/Resume, Settings, About and Quit.
 - Four menu bar layouts under Settings → Menu Bar: CPU + memory, CPU only, memory only, or CPU + memory + network.
 
-**Panel — 12 pages**
+**Panel — 13 pages**
 - **Overview:** 2×3 tiles for CPU, memory, network, disk, GPU and battery/power, with live micro-graphs and ring gauges.
+- **Dashboard:** compact combined view: a CPU card with current frequency and temperature, a stacked User / System 60-second histogram and legend; memory-pressure and segmented memory-composition rings; a disk row with usage ring, volume name, available space and read/write activity dots; upload / download rates with a dual sparkline; CPU, GPU and battery mini rings; and a battery bar with remaining time.
 - **CPU:** usage ring, 1/5/15-minute load averages, core counts (P+E), a 60-second history, per-core bars and the top five CPU processes.
 - **Memory:** memory and swap rings, pressure, a breakdown (App, Wired, Compressed, Cached, Free), history and the top memory processes.
 - **Disk:** capacity bar, S.M.A.R.T. status (async `diskutil`, every 5 minutes), read/write rate with a mirrored history graph and totals since launch.
@@ -45,7 +48,7 @@ More screenshots live in [`docs/screenshots/`](docs/screenshots/): all 12 pages 
 - Header: Pause/Resume, Refresh, Settings menu (appearance, °C/°F, weather city, rule thresholds, menu bar mode, Launch at Login via `SMAppService`, notification toggle). All preferences persist in `NSUserDefaults`.
 - On quit, SIGTERM, SIGINT or SIGHUP, Blood stops cleanly; if manual fan control was used, every fan is restored to automatic mode.
 - Bilingual interface (English/Hungarian) following the system language; `PRISM_LANG=hu|en` for development.
-- The panel is a borderless, non-activating `NSPanel` (`NSGlassEffectView` on macOS 26+, `NSVisualEffectView` fallback) that closes on an outside click, Esc, or app deactivation.
+- The panel is a borderless, non-activating `NSPanel` (`NSGlassEffectView` on macOS 26+, `NSVisualEffectView` fallback) that closes on an outside click, Esc, app deactivation, or after a hover-opened panel loses the pointer for the grace period.
 
 ## Architecture
 
@@ -70,14 +73,14 @@ src/
     ├── collect.blood/.c  # sysctl(NET_RT_IFLIST2), IOKit disk/GPU, IOPowerSources, statfs, BT
     ├── smc.blood/.c      # SMC fan actual/target/min/max, md flag, target writes, auto restore
     ├── sys.blood/.c      # Mach CPU ticks, VM statistics, loadavg, uptime, swap
-    └── ui.blood/.m       # AppKit status item, NSPanel + Liquid Glass, 12 pages, localization
+    └── ui.blood/.m       # AppKit status item, NSPanel + Liquid Glass, 13 pages, hover/click, localization
 ```
 
 - **Blood → native:** one `UiSys.set_snapshot(handle, json)` call per snapshot (1 Hz). The native side parses it with `NSJSONSerialization`; there is no “Title: value” text protocol.
 - **Native → Blood:** `UiSys.pump` returns a single integer action code (`(index+1)<<8 | action`), keeping the bridge callback-free.
 - **Real history:** every graph reads the last 60 samples from Blood ring buffers.
 - **Non-blocking external work:** `macmon` (15 s), `curl` for Open-Meteo (10 min), `curl` for public IP (5 min) and `diskutil` for SMART (5 min) are short-lived child processes read without blocking the main loop, with timeouts and cancellation. Disk, network, GPU, battery and Bluetooth collection are in-process.
-- **Efficiency:** pages only update while the panel is visible; the menu bar sparkline redraws every fourth tick; the pump waits at 1 Hz; processes refresh every 10 s, fans every 3 s, battery every 10 s, Bluetooth every 30 s.
+- **Efficiency:** pages only update while the panel is visible; the menu bar sparkline redraws every fourth tick; the pump waits at 1 Hz; hover detection is a lightweight 60 ms pointer check; processes refresh every 10 s, fans every 3 s, battery every 10 s, Bluetooth every 30 s.
 - **Memory management:** the Objective-C bridge is built with ARC (`c_flags: ["-fobjc-arc"]`); native collectors use static IOKit-handle and sysctl-buffer caches.
 
 ## Performance
@@ -106,7 +109,7 @@ The hot path spawns no helper processes; there is no `ioreg`/`df`/`netstat`/`pms
 ## Build, test, run
 
 ```sh
-./scripts/build.sh                      # check + 33 tests + universal build -> build/Prism.app
+./scripts/build.sh                      # check + 34 tests + universal build -> build/Prism.app
 ./scripts/build.sh --install            # + arm64-only ~/Applications/Prism.app (recommended on Apple Silicon)
 ./scripts/build.sh --install-universal  # + universal ~/Applications/Prism.app (also for Intel Macs)
 BLOOD=/path/to/blood ./scripts/build.sh
@@ -118,31 +121,32 @@ Manual run / verification:
 ```sh
 BLOOD=~/.blood/toolchains/v0.0.25/blood
 $BLOOD check
-$BLOOD test                     # 33 tests (formatting, rules, weather, moon, fan clamp, …)
+$BLOOD test                     # 34 tests (formatting, rules, weather, moon, CPU breakdown, fan clamp, …)
 PRISM_SELFTEST=1 ~/Applications/Prism.app/Contents/MacOS/prism
-# -> SELFTEST RESULT pass=19 fail=0 (panel toggle, 12 pages, menus, action codes, settings)
+# -> SELFTEST RESULT pass=21 fail=0 (panel toggle, hover open/close, 13 pages, menus, action codes, settings)
 ```
 
 **Off-screen render harness:**
 
 ```sh
 PRISM_RENDER_DIR=/tmp/prism-render PRISM_RENDER_DELAY=20 ~/Applications/Prism.app/Contents/MacOS/prism
-# -> 12 pages × {dark, light} = 24 PNG (docs/screenshots holds the final images)
+# -> 13 pages × {dark, light} = 26 PNG (docs/screenshots holds the final images)
 PRISM_RENDER_DIR=docs/screenshots-hi PRISM_RENDER_DELAY=22 PRISM_RENDER_SCALE=2 build/Prism.app/Contents/MacOS/prism
 # -> 800×1200 retina renders used by the product page
 ```
 
-Developer switches: `PRISM_LANG=hu|en`, `PRISM_NO_MACMON=1`, `PRISM_LEGACY_UI=1`, `PRISM_AUTO_OPEN=1`, `PRISM_AUTO_TAB=<0..11>`, `PRISM_STATUSBAR_APPEARANCE=light|dark`, `PRISM_SELFTEST=1`.
+Developer switches: `PRISM_LANG=hu|en`, `PRISM_NO_MACMON=1`, `PRISM_LEGACY_UI=1`, `PRISM_AUTO_OPEN=1`, `PRISM_AUTO_TAB=<0..12>`, `PRISM_STATUSBAR_APPEARANCE=light|dark`, `PRISM_SELFTEST=1`.
 
 ## Product page
 
-The GitHub Pages site lives in [`docs/`](docs/) and is served from the `main` branch `/docs` folder. It is a static bilingual (English-first, Hungarian toggle) page with locally hosted Instrument Sans and JetBrains Mono, real 2x screenshots, an interactive 12-panel gallery, a working menu bar mode demo, performance bars and the architecture overview.
+The GitHub Pages site lives in [`docs/`](docs/) and is served from the `main` branch `/docs` folder. It is a static bilingual (English-first, Hungarian toggle) page with locally hosted Instrument Sans and JetBrains Mono, real 2x screenshots, an interactive 13-panel gallery, a working menu bar mode demo, performance bars and the architecture overview.
 
 ## Known limitations
 
 - Weather uses six preset cities (no free-form coordinates or automatic geolocation); the forecast covers the next 5 hours and 4 days.
 - World clocks are a fixed list of five cities; the calendar shows the current month only.
-- Temperature sensors are the CPU/GPU averages provided by `macmon`; additional sensors (per-core temperatures, SSD/battery temperature, voltages/currents) are not available from the sources used. Power, clock and activity sensors appear on the Power and Sensors pages.
+- Temperature sensors are the CPU/GPU averages provided by `macmon`; additional sensors (per-core temperatures, SSD/battery temperature, voltages/currents) are not available from the sources used. Power, clock and activity sensors appear on the Power and Sensors pages. Because battery temperature is not exposed, the compact Dashboard's BAT mini ring shows battery charge and time remaining instead.
+- Dashboard's pressure percentage is a Prism metric — wired, compressed and swapped memory as a share of physical RAM — while its colour follows the kernel memory-pressure level. The CPU User/System split is computed from the same Mach tick counters as total CPU usage.
 - S.M.A.R.T. reads the boot volume (`/`) only.
 - Bluetooth batteries only appear for connected accessories that expose IOKit battery properties; none was connected on the test machine, so only the empty state was verified live (collector and UI path are covered by compilation and unit-level checks).
 - The rule editor offers preset thresholds and cooldowns in Settings → Rules; hold times and the memory-pressure threshold are fixed. Delivery through `UNUserNotificationCenter` could not be verified end-to-end automatically because it depends on a system permission prompt; the rule engine and alert states are unit- and UI-tested.
