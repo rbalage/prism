@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 int prism_weather_site(char *out, size_t cap);
 int prism_hidden_pages_mask(void);
@@ -160,6 +161,8 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"menubar.mod.battery": @"Battery", @"menubar.mod.power": @"Power",
             @"menubar.labels": @"Show Labels", @"menubar.graphs": @"Show Graphs",
             @"menubar.showall": @"Show All Modules", @"menubar.reset": @"Reset to Default",
+            @"menubar.theme": @"Menu Bar Theme", @"menubar.theme.glass": @"Glass", @"menubar.theme.oled": @"OLED",
+            @"menubar.theme.graphite": @"Graphite", @"menubar.theme.bare": @"Bare",
             @"sensors.extra": @"POWER & CLOCKS", @"sensors.pcores": @"P-cores", @"sensors.ecores": @"E-cores",
             @"sensors.gpuclock": @"GPU clock", @"sensors.cpuactive": @"CPU active", @"sensors.gpuactive": @"GPU active",
             @"sensors.allpower": @"All power", @"all": @"All", @"ram": @"RAM",
@@ -334,6 +337,8 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"menubar.mod.battery": @"Akkumulátor", @"menubar.mod.power": @"Energia",
             @"menubar.labels": @"Címkék megjelenítése", @"menubar.graphs": @"Grafikonok megjelenítése",
             @"menubar.showall": @"Minden modul megjelenítése", @"menubar.reset": @"Alapértelmezés visszaállítása",
+            @"menubar.theme": @"Menüsáv témája", @"menubar.theme.glass": @"Glass", @"menubar.theme.oled": @"OLED",
+            @"menubar.theme.graphite": @"Grafit", @"menubar.theme.bare": @"Keret nélküli",
             @"sensors.extra": @"ENERGIA ÉS ÓRAJELEK", @"sensors.pcores": @"P-magok", @"sensors.ecores": @"E-magok",
             @"sensors.gpuclock": @"GPU órajel", @"sensors.cpuactive": @"CPU aktív", @"sensors.gpuactive": @"GPU aktív",
             @"sensors.allpower": @"Összes energia", @"all": @"Összes", @"ram": @"RAM",
@@ -4816,7 +4821,10 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 
 static NSString *PZEmbeddedChangelog(void) {
     if (PZIsHungarian()) {
-        return @"## Prism 1.1.2\n"
+        return @"## Prism 1.2.0\n"
+               "- Menüsáv-témák a Beállítások → Megjelenés alatt: Glass, OLED (feketébe olvadó, majdnem fekete kapszula), Grafit és Keret nélküli.\n"
+               "- A témák azonnal újrarajzolják a kapszulát, és minden modul-, címke- és grafikonkombinációval működnek.\n\n"
+               "## Prism 1.1.2\n"
                "- Ventilátorvezérlés javítva M4 Macen: a helper mindkét módkulcsot (F0Md/F0md) felismeri, perzisztens root daemonként fut nyitott SMC-kapcsolattal és felhasználói socketon, elvégzi az Ftst nyitást/lekérdezést, kilépéskor vagy megszakadáskor pedig automatikus módba állít vissza. A sikeres állapot zöld.\n"
                "- Az energiaadatok alapból működnek: a beépített macmon 0.13.0 (MIT, Apple Silicon) adja a CPU/GPU/ANE/RAM energiát, a P/E/GPU órajeleket és aktivitást Homebrew nélkül; az SMC fallback a PZD1..PZD9 DRAM síneket és a PD0R DC-in értéket olvassa.\n\n"
                "## Prism 1.1.1\n"
@@ -4836,7 +4844,10 @@ static NSString *PZEmbeddedChangelog(void) {
                "## Prism 1.0.0\n"
                "- Első nyilvános kiadás: 13 oldal, valós előzménygrafikonok, iStat-stílusú hover kártya, Liquid Glass panel és univerzális arm64 + x86_64 build.\n";
     }
-    return @"## Prism 1.1.2\n"
+    return @"## Prism 1.2.0\n"
+           "- Menu bar themes under Settings → Appearance: Glass, OLED (a near-black capsule that blends into a black menu bar), Graphite and Bare.\n"
+           "- Each theme redraws the capsule immediately and works with every module, label and graph combination.\n\n"
+           "## Prism 1.1.2\n"
            "- Fan control fixed on M4 Macs: the helper now probes both F0Md/F0md mode keys, runs as a persistent root daemon with an open SMC connection over a user-only socket, performs the Ftst unlock/poll sequence, and restores automatic mode on quit or disconnect. Successful status is shown in green.\n"
            "- Power data works out of the box: bundled macmon 0.13.0 (MIT, Apple Silicon) supplies CPU/GPU/ANE/RAM power, P/E/GPU clocks and activity without Homebrew; SMC fallback reads PZD1..PZD9 DRAM rails and PD0R DC-in.\n\n"
            "## Prism 1.1.1\n"
@@ -5156,6 +5167,9 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
 - (BOOL)menuBarModuleEnabled:(NSInteger)index;
 - (BOOL)menuBarLabelsEnabled;
 - (BOOL)menuBarGraphsEnabled;
+- (NSInteger)menuBarTheme;
+- (NSDictionary *)menuBarPaletteForDark:(BOOL)dark;
+- (void)menuBarThemeMenu:(NSMenuItem *)sender;
 - (void)toggleMenuBarModule:(NSMenuItem *)sender;
 - (void)toggleMenuBarLabels:(NSMenuItem *)sender;
 - (void)toggleMenuBarGraphs:(NSMenuItem *)sender;
@@ -5236,6 +5250,7 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
     NSString *_lastStatusTitle;
     BOOL _statusPausedShown;
     BOOL _statusDark;
+    NSInteger _statusTheme;
     NSInteger _statusTick;
     BOOL _autoOpened;
     BOOL _selfTested;
@@ -5343,6 +5358,18 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
         NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:appTitles[i] action:@selector(appearanceMenu:) keyEquivalent:@""];
         item.target = self; item.tag = i;
         item.state = (i == appSel) ? NSControlStateValueOn : NSControlStateValueOff;
+        [appMenu addItem:item];
+    }
+    [appMenu addItem:NSMenuItem.separatorItem];
+    NSMenuItem *themeHeader = [[NSMenuItem alloc] initWithTitle:PZLoc(@"menubar.theme") action:nil keyEquivalent:@""];
+    themeHeader.enabled = NO;
+    [appMenu addItem:themeHeader];
+    NSArray<NSString *> *themeTitles = @[PZLoc(@"menubar.theme.glass"), PZLoc(@"menubar.theme.oled"), PZLoc(@"menubar.theme.graphite"), PZLoc(@"menubar.theme.bare")];
+    NSInteger themeSel = [self menuBarTheme];
+    for (NSInteger i = 0; i < 4; i++) {
+        NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:themeTitles[(NSUInteger)i] action:@selector(menuBarThemeMenu:) keyEquivalent:@""];
+        item.target = self; item.tag = i;
+        item.state = (i == themeSel) ? NSControlStateValueOn : NSControlStateValueOff;
         [appMenu addItem:item];
     }
     appItem.submenu = appMenu;
@@ -5713,6 +5740,89 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
     [self updateStatusItem];
 }
 
+- (NSInteger)menuBarTheme {
+    const char *env = getenv("PRISM_MENUBAR_THEME");
+    if (env != NULL) {
+        if (strcasecmp(env, "oled") == 0) return 1;
+        if (strcasecmp(env, "graphite") == 0) return 2;
+        if (strcasecmp(env, "bare") == 0) return 3;
+        if (strcasecmp(env, "glass") == 0) return 0;
+    }
+    NSInteger theme = [[NSUserDefaults standardUserDefaults] integerForKey:@"PZMenuBarTheme"];
+    if (theme < 0 || theme > 3) theme = 0;
+    return theme;
+}
+
+// Colours and geometry for the menu bar capsule themes. Glass adapts to the
+// menu bar's appearance; OLED and Graphite are fixed dark capsules; Bare draws
+// no capsule at all and follows the menu bar's own text colour.
+- (NSDictionary *)menuBarPaletteForDark:(BOOL)dark {
+    NSInteger theme = [self menuBarTheme];
+    BOOL effectiveDark = dark;
+    BOOL capsule = YES;
+    CGFloat padX = 9.0;
+    NSColor *top = nil, *bottom = nil, *rim = nil, *primary = nil, *secondary = nil, *separator = nil, *bar = nil;
+    if (theme == 1) {
+        // OLED: a near-black capsule with a hairline rim, made to melt into a
+        // black OLED menu bar instead of sitting on it as a grey glass box.
+        effectiveDark = YES;
+        top = PZRGB(0.055, 0.055, 0.062, 0.96);
+        bottom = PZRGB(0.018, 0.018, 0.022, 0.96);
+        rim = PZRGB(1, 1, 1, 0.11);
+        primary = PZRGB(0.97, 0.97, 0.97, 0.96);
+        secondary = PZRGB(0.97, 0.97, 0.97, 0.54);
+        separator = PZRGB(1, 1, 1, 0.14);
+        bar = PZRGB(0.95, 0.95, 0.95, 0.88);
+    } else if (theme == 2) {
+        // Graphite: an opaque dark capsule that keeps contrast on any wallpaper.
+        effectiveDark = YES;
+        top = PZRGB(0.20, 0.20, 0.22, 0.97);
+        bottom = PZRGB(0.115, 0.115, 0.13, 0.97);
+        rim = PZRGB(1, 1, 1, 0.17);
+        primary = PZRGB(0.97, 0.98, 0.98, 0.97);
+        secondary = PZRGB(0.97, 0.98, 0.98, 0.64);
+        separator = PZRGB(1, 1, 1, 0.16);
+        bar = PZRGB(0.96, 0.97, 0.97, 0.86);
+    } else if (theme == 3) {
+        // Bare: no background; the image uses the menu bar's adaptive colour.
+        effectiveDark = dark;
+        capsule = NO;
+        padX = 6.5;
+        if (dark) {
+            primary = PZRGB(0.96, 0.99, 0.98, 0.97);
+            secondary = PZRGB(0.96, 0.99, 0.98, 0.66);
+            separator = PZRGB(1, 1, 1, 0.22);
+            bar = PZRGB(0.96, 0.99, 0.98, 0.88);
+        } else {
+            primary = PZRGB(0.05, 0.11, 0.10, 0.94);
+            secondary = PZRGB(0.05, 0.11, 0.10, 0.62);
+            separator = PZRGB(0, 0, 0, 0.16);
+            bar = PZRGB(0.05, 0.11, 0.10, 0.82);
+        }
+    } else {
+        // Glass (default): the adaptive frosted capsule.
+        top = dark ? PZRGB(1, 1, 1, 0.16) : PZRGB(0, 0, 0, 0.075);
+        bottom = dark ? PZRGB(1, 1, 1, 0.085) : PZRGB(0, 0, 0, 0.035);
+        rim = dark ? PZRGB(1, 1, 1, 0.18) : PZRGB(0, 0, 0, 0.12);
+        primary = dark ? PZRGB(0.96, 0.99, 0.98, 0.97) : PZRGB(0.05, 0.11, 0.10, 0.94);
+        secondary = dark ? PZRGB(0.96, 0.99, 0.98, 0.68) : PZRGB(0.05, 0.11, 0.10, 0.58);
+        separator = dark ? PZRGB(1, 1, 1, 0.18) : PZRGB(0, 0, 0, 0.14);
+        bar = dark ? PZRGB(1, 1, 1, 0.88) : PZRGB(0.05, 0.11, 0.10, 0.80);
+    }
+    return @{
+        @"theme": @(theme), @"dark": @(effectiveDark), @"capsule": @(capsule), @"padX": @(padX),
+        @"top": top ?: NSNull.null, @"bottom": bottom ?: NSNull.null, @"rim": rim ?: NSNull.null,
+        @"primary": primary, @"secondary": secondary, @"separator": separator, @"bar": bar,
+    };
+}
+
+- (void)menuBarThemeMenu:(NSMenuItem *)sender {
+    NSInteger theme = sender.tag;
+    if (theme < 0 || theme > 3) return;
+    [[NSUserDefaults standardUserDefaults] setInteger:theme forKey:@"PZMenuBarTheme"];
+    [self updateStatusItem];
+}
+
 - (BOOL)detailedMode {
     if (getenv("PRISM_MINIMAL_UI") != NULL) return NO;
     return [[NSUserDefaults standardUserDefaults] integerForKey:@"PZUIMode"] != 1;
@@ -5924,6 +6034,7 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
     button.toolTip = @"Prism";
     button.accessibilityLabel = @"Prism";
     _statusDark = [self statusIsDark];
+    _statusTheme = [self menuBarTheme];
     button.image = [self statusItemImageWithText:@"Prism" history:@[] dark:_statusDark reserveTextWidth:0];
 }
 
@@ -6573,14 +6684,16 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     return [match isEqualToString:NSAppearanceNameDarkAqua];
 }
 
-// The status item is one frosted capsule: a sparkline plus the live reading,
-// drawn as a single non-template image so it matches the product page mock.
+// Placeholder capsule shown before the first snapshot arrives; it uses the
+// same theme palette as the live module capsule.
 - (NSImage *)statusItemImageWithText:(NSString *)text history:(NSArray *)history dark:(BOOL)dark reserveTextWidth:(CGFloat)reserveTextWidth {
+    NSDictionary *palette = [self menuBarPaletteForDark:dark];
+    BOOL drawCapsule = [palette[@"capsule"] boolValue];
     NSFont *font = PZDigits(12.0, NSFontWeightMedium);
-    NSColor *textColor = dark ? PZRGB(0.96, 0.99, 0.98, 0.97) : PZRGB(0.05, 0.11, 0.10, 0.94);
-    NSDictionary *attrs = @{ NSFontAttributeName: font, NSForegroundColorAttributeName: textColor };
+    NSDictionary *attrs = @{ NSFontAttributeName: font, NSForegroundColorAttributeName: palette[@"primary"] };
     CGFloat textW = MAX(ceil([text sizeWithAttributes:attrs].width), reserveTextWidth);
-    const CGFloat imgH = 22.0, capH = 20.0, padX = 9.5, sparkW = 41.0, sparkGap = 7.5;
+    const CGFloat imgH = 22.0, capH = 20.0, sparkW = 41.0, sparkGap = 7.5;
+    CGFloat padX = [palette[@"padX"] doubleValue];
     const NSUInteger maxBars = 15;
     CGFloat W = ceil(1.0 + 2.0 * padX + sparkW + sparkGap + textW);
 
@@ -6605,21 +6718,21 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
 
     NSImage *img = [NSImage imageWithSize:NSMakeSize(W, imgH) flipped:NO drawingHandler:^BOOL(NSRect rect) {
         (void)rect;
-        NSRect cap = NSMakeRect(0.5, 1.0, W - 1.0, capH);
-        NSBezierPath *capsule = [NSBezierPath bezierPathWithRoundedRect:cap xRadius:7.0 yRadius:7.0];
-        NSColor *top = dark ? PZRGB(1, 1, 1, 0.16) : PZRGB(0, 0, 0, 0.075);
-        NSColor *bottom = dark ? PZRGB(1, 1, 1, 0.085) : PZRGB(0, 0, 0, 0.035);
-        [[[NSGradient alloc] initWithStartingColor:top endingColor:bottom] drawInBezierPath:capsule angle:-90.0];
-        NSColor *rim = dark ? PZRGB(1, 1, 1, 0.18) : PZRGB(0, 0, 0, 0.12);
-        [rim setStroke];
-        capsule.lineWidth = 1.0;
-        [capsule stroke];
+        if (drawCapsule) {
+            NSRect cap = NSMakeRect(0.5, 1.0, W - 1.0, capH);
+            NSBezierPath *capsule = [NSBezierPath bezierPathWithRoundedRect:cap xRadius:7.0 yRadius:7.0];
+            NSColor *top = palette[@"top"], *bottom = palette[@"bottom"], *rim = palette[@"rim"];
+            [[[NSGradient alloc] initWithStartingColor:top endingColor:bottom] drawInBezierPath:capsule angle:-90.0];
+            [rim setStroke];
+            capsule.lineWidth = 1.0;
+            [capsule stroke];
+        }
 
-        CGFloat sparkX = 0.5 + padX;
+        CGFloat sparkX = 1.0 + padX;
         CGFloat step = sparkW / (CGFloat)maxBars;
         const CGFloat barW = 1.55, barHMax = 13.0, barMin = 2.0;
         CGFloat baseY = (imgH - barHMax) / 2.0;
-        NSColor *barColor = dark ? PZRGB(1, 1, 1, 0.90) : PZRGB(0.05, 0.11, 0.10, 0.82);
+        NSColor *barColor = palette[@"bar"];
         [barColor setFill];
         NSUInteger bars = MAX(n, (NSUInteger)1);
         for (NSUInteger i = 0; i < bars; i++) {
@@ -6727,9 +6840,12 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     NSFont *labelFont = PZText(8.5, NSFontWeightSemibold);
     NSFont *valueFont = PZDigits(11.5, NSFontWeightSemibold);
     NSFont *stackFont = PZDigits(8.6, NSFontWeightMedium);
-    NSColor *primary = dark ? PZRGB(0.96, 0.99, 0.98, 0.97) : PZRGB(0.05, 0.11, 0.10, 0.94);
-    NSColor *secondary = dark ? PZRGB(0.96, 0.99, 0.98, 0.68) : PZRGB(0.05, 0.11, 0.10, 0.58);
-    NSColor *separator = dark ? PZRGB(1, 1, 1, 0.18) : PZRGB(0, 0, 0, 0.14);
+    NSDictionary *palette = [self menuBarPaletteForDark:dark];
+    BOOL drawCapsule = [palette[@"capsule"] boolValue];
+    NSColor *primary = palette[@"primary"];
+    NSColor *secondary = palette[@"secondary"];
+    NSColor *separator = palette[@"separator"];
+    NSColor *barColor = palette[@"bar"];
     NSDictionary *labelAttrs = @{ NSFontAttributeName: labelFont, NSForegroundColorAttributeName: secondary, NSKernAttributeName: @0.4 };
     NSDictionary *valueAttrs = @{ NSFontAttributeName: valueFont, NSForegroundColorAttributeName: primary };
     NSDictionary *stackAttrs = @{ NSFontAttributeName: stackFont, NSForegroundColorAttributeName: primary };
@@ -6756,25 +6872,25 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
         [laid addObject:@{ @"entry": e, @"label": label, @"labelW": @(labelW), @"valueW": @(valueW), @"graphW": @(graphW), @"innerW": @(innerW) }];
         contentW += moduleW;
     }
-    const CGFloat imgH = 22.0, capH = 20.0, padX = 9.0, sepGap = 13.0;
+    const CGFloat imgH = 22.0, capH = 20.0, sepGap = 13.0;
+    CGFloat padX = [palette[@"padX"] doubleValue];
     if (laid.count > 1u) contentW += (CGFloat)(laid.count - 1u) * sepGap;
     CGFloat W = ceil(1.0 + 2.0 * padX + contentW);
 
     NSImage *img = [NSImage imageWithSize:NSMakeSize(W, imgH) flipped:NO drawingHandler:^BOOL(NSRect rect) {
         (void)rect;
-        NSRect cap = NSMakeRect(0.5, 1.0, W - 1.0, capH);
-        NSBezierPath *capsule = [NSBezierPath bezierPathWithRoundedRect:cap xRadius:7.0 yRadius:7.0];
-        NSColor *top = dark ? PZRGB(1, 1, 1, 0.16) : PZRGB(0, 0, 0, 0.075);
-        NSColor *bottom = dark ? PZRGB(1, 1, 1, 0.085) : PZRGB(0, 0, 0, 0.035);
-        [[[NSGradient alloc] initWithStartingColor:top endingColor:bottom] drawInBezierPath:capsule angle:-90.0];
-        NSColor *rim = dark ? PZRGB(1, 1, 1, 0.18) : PZRGB(0, 0, 0, 0.12);
-        [rim setStroke];
-        capsule.lineWidth = 1.0;
-        [capsule stroke];
+        if (drawCapsule) {
+            NSRect cap = NSMakeRect(0.5, 1.0, W - 1.0, capH);
+            NSBezierPath *capsule = [NSBezierPath bezierPathWithRoundedRect:cap xRadius:7.0 yRadius:7.0];
+            NSColor *top = palette[@"top"], *bottom = palette[@"bottom"], *rim = palette[@"rim"];
+            [[[NSGradient alloc] initWithStartingColor:top endingColor:bottom] drawInBezierPath:capsule angle:-90.0];
+            [rim setStroke];
+            capsule.lineWidth = 1.0;
+            [capsule stroke];
+        }
 
         CGFloat x = 1.0 + padX;
         CGFloat midY = imgH / 2.0;
-        NSColor *barColor = dark ? PZRGB(1, 1, 1, 0.88) : PZRGB(0.05, 0.11, 0.10, 0.80);
         for (NSUInteger i = 0; i < laid.count; i++) {
             NSDictionary *l = laid[i];
             NSDictionary *e = l[@"entry"];
@@ -6892,16 +7008,18 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     double usage = PZNum(cpu, @"usage"), memPct = PZNum(mem, @"percent");
     NSStatusBarButton *button = _statusItem.button;
     BOOL dark = [self statusIsDark];
+    NSInteger theme = [self menuBarTheme];
     NSString *newTitle = [self menuBarSummaryForSnapshot:_snapshot];
     _statusTick += 1;
     BOOL titleChanged = ![newTitle isEqualToString:_lastStatusTitle];
     BOOL pausedChanged = _statusPausedShown != _paused;
     BOOL graphs = [self menuBarGraphsEnabled];
-    if (button.image == nil || titleChanged || pausedChanged || dark != _statusDark || (graphs && (_statusTick % 4) == 0)) {
+    if (button.image == nil || titleChanged || pausedChanged || dark != _statusDark || theme != _statusTheme || (graphs && (_statusTick % 4) == 0)) {
         NSString *imageSummary = nil;
         button.image = [self statusItemImageForSnapshot:_snapshot dark:dark summary:&imageSummary];
         button.title = @"";
         _statusDark = dark;
+        _statusTheme = theme;
     }
     _lastStatusTitle = [newTitle copy];
     _statusPausedShown = _paused;
@@ -7376,6 +7494,33 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
         [self menuBarReset:nil];
         BOOL resetOK = [self menuBarModuleMask] == 3u && [self menuBarLabelsEnabled] && [self menuBarGraphsEnabled];
         check(@"menu bar label and graph toggles persist", toggledOff && toggledOn && resetOK);
+
+        // Themes live in Appearance and redraw the capsule immediately.
+        id oldTheme = [ud objectForKey:@"PZMenuBarTheme"];
+        [ud removeObjectForKey:@"PZMenuBarTheme"];
+        [self updateStatusItem];
+        NSMenu *themeSettings = [self buildSettingsMenu];
+        NSMenu *themeSub = themeSettings.itemArray[0].submenu;
+        BOOL themeMenuOK = themeSub.numberOfItems == 9 && themeSub.itemArray[3].isSeparatorItem &&
+            [themeSub.itemArray[4].title isEqualToString:PZLoc(@"menubar.theme")] && !themeSub.itemArray[4].isEnabled &&
+            [themeSub.itemArray[5].title isEqualToString:PZLoc(@"menubar.theme.glass")] &&
+            themeSub.itemArray[5].state == NSControlStateValueOn && themeSub.itemArray[8].target == self &&
+            themeSub.itemArray[8].action == @selector(menuBarThemeMenu:);
+        NSImage *themeStart = _statusItem.button.image;
+        BOOL themeSwitchOK = themeMenuOK && themeStart != nil;
+        for (NSInteger t = 1; t < 4 && themeSwitchOK; t++) {
+            NSMenuItem *themeItem = themeSub.itemArray[(NSUInteger)(5 + t)];
+            [self menuBarThemeMenu:themeItem];
+            NSImage *img = _statusItem.button.image;
+            themeSwitchOK = [self menuBarTheme] == t && [ud integerForKey:@"PZMenuBarTheme"] == t &&
+                img != nil && img != themeStart && img.size.width > 40.0 && img.size.height == 22.0;
+        }
+        [self menuBarThemeMenu:themeSub.itemArray[5]];
+        NSImage *themeBack = _statusItem.button.image;
+        themeSwitchOK = themeSwitchOK && [self menuBarTheme] == 0 && themeBack != nil && themeBack != themeStart;
+        if (oldTheme) [ud setObject:oldTheme forKey:@"PZMenuBarTheme"]; else [ud removeObjectForKey:@"PZMenuBarTheme"];
+        [self updateStatusItem];
+        check(@"menu bar themes in Appearance switch, redraw and persist", themeSwitchOK);
 
         if (oldModules) [ud setObject:oldModules forKey:@"PZMenuBarModules"]; else [ud removeObjectForKey:@"PZMenuBarModules"];
         if (oldLabels) [ud setObject:oldLabels forKey:@"PZMenuBarLabels"]; else [ud removeObjectForKey:@"PZMenuBarLabels"];

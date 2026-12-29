@@ -306,6 +306,32 @@ section[id] { scroll-margin-top: 92px; }
   transition: opacity 140ms ease;
 }
 .mock-capsule.is-swapping { opacity: 0; }
+.theme-switch { margin-top: 12px; align-items: center; }
+.switch-label { font-size: 0.8rem; color: #9db9b7; margin-right: 4px; }
+.menubar-mock[data-theme="oled"] {
+  background: rgba(3, 7, 9, 0.82);
+  border-color: rgba(255, 255, 255, 0.07);
+}
+.menubar-mock[data-theme="oled"] .mock-capsule {
+  background: linear-gradient(180deg, rgba(20, 20, 24, 0.96), rgba(5, 5, 7, 0.96));
+  border-color: rgba(255, 255, 255, 0.11);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.menubar-mock[data-theme="oled"] .mock-label { color: rgba(247, 247, 247, 0.54); }
+.menubar-mock[data-theme="oled"] .mock-module + .mock-module::before { background: rgba(255, 255, 255, 0.14); }
+.menubar-mock[data-theme="graphite"] .mock-capsule {
+  background: linear-gradient(180deg, #3a3a3f, #232327);
+  border-color: rgba(255, 255, 255, 0.17);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 6px 14px -9px rgba(0, 0, 0, 0.72);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.menubar-mock[data-theme="graphite"] .mock-label { color: rgba(247, 249, 249, 0.64); }
+.menubar-mock[data-theme="bare"] .mock-capsule {
+  background: transparent; border-color: transparent; box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  padding: 0 4px;
+}
 .mock-module { display: inline-flex; align-items: center; gap: 5px; height: 100%; }
 .mock-module + .mock-module { position: relative; margin-left: 11px; padding-left: 12px; }
 .mock-module + .mock-module::before {
@@ -568,6 +594,7 @@ section[id] { scroll-margin-top: 92px; }
   .mock-right { gap: 10px; }
   .mock-icon { display: none; }
   .mock-menus { gap: 12px; }
+  .theme-switch .switch-label { flex-basis: 100%; text-align: center; margin-right: 0; }
   .gallery-card { padding: 12px; border-radius: 26px; }
   .panel-tabs { gap: 5px; }
   .panel-tab { font-size: 0.75rem; padding: 6px 10px; }

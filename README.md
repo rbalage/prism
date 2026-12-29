@@ -4,7 +4,7 @@
 
 **Product page:** [rbalage.github.io/prism](https://rbalage.github.io/prism/) · **Download:** [Releases](https://github.com/rbalage/prism/releases/latest) · **License:** MIT
 
-**Prism 1.1.2** is a lightweight, native macOS menu-bar system monitor. All collection, history, scheduling, fan-control decisions, the rule engine and the snapshot encoding are written in **Blood**; the native AppKit layer only draws and reports events back. The panel language follows the classic macOS system-monitor tradition — dense instrument panels, ring gauges and real history graphs — with real Liquid Glass on macOS 26/27 and a clean fallback on older systems.
+**Prism 1.2.0** is a lightweight, native macOS menu-bar system monitor. All collection, history, scheduling, fan-control decisions, the rule engine and the snapshot encoding are written in **Blood**; the native AppKit layer only draws and reports events back. The panel language follows the classic macOS system-monitor tradition — dense instrument panels, ring gauges and real history graphs — with real Liquid Glass on macOS 26/27 and a clean fallback on older systems.
 
 Universal binary: **arm64 + x86_64**, minimum **macOS 15.0**. The interface is available in English and Hungarian.
 
@@ -30,6 +30,7 @@ More screenshots live in [`docs/screenshots/`](docs/screenshots/): all 13 pages 
 - One combined status item drawn as a single frosted capsule, composed from up to eight toggleable modules: CPU, memory, disk, network, temperature, GPU, battery and power. Each module shows a compact label, a live value and an optional 10-bar sparkline (CPU, memory, GPU); network stacks download and upload rates on two lines. Everything is drawn in light and dark menu bar variants and carries a detailed tooltip (host, CPU, memory, disk, battery, network, GPU, chip power).
 - Hovering over the item shows an iStat-style detailed statistics card after 150 ms: CPU user/system history, load and uptime, memory pressure + segmented composition + breakdown + swap, disk and network rates with sparklines, CPU/GPU temperatures and clocks, GPU usage, VRAM, fans, chip power and the top CPU / memory processes. Moving the pointer out of both the item and the card closes it after a 350 ms grace period. Clicking opens the full panel; right click (or Control-click) opens a menu with Refresh, Pause/Resume, Settings, About and Quit. The hover card uses the same Liquid Glass material as the full panel on macOS 26+ and the same popover material fallback on older systems.
 - **Settings → Menu Bar** toggles each of the eight modules individually, plus Show Labels, Show Graphs, Show All Modules and Reset to Default. At least one module always stays visible; old menu bar presets migrate automatically. Module display sits in a fixed order (CPU, memory, disk, network, temperature, GPU, battery, power).
+- **Menu bar themes:** Settings → Appearance offers four capsule themes: **Glass** (default adaptive frosted capsule), **OLED** (near-black capsule with a hairline rim that blends into a black menu bar), **Graphite** (opaque dark capsule) and **Bare** (no capsule; adaptive text and sparklines). The capsule redraws immediately when the theme changes.
 
 **Panel — 13 pages**
 - **Updates & changelog:** Settings → Updates → **Check for Updates…** queries the latest GitHub release (`api.github.com/repos/rbalage/prism/releases/latest`) via a short-lived `curl`; automatic checks run at most every 24 hours (`Settings → Updates → Check Automatically`, default on, persisted in `NSUserDefaults`). A new version opens a Liquid Glass window with the version, GitHub release notes/changelog and a Download button (release zip asset, falling back to the release page); manual checks also show an up-to-date or error result, and an in-app Changelog window is available from Settings → Updates, the right-click menu and this release. The app never downloads or executes an update by itself — it opens the GitHub asset/release link in the browser.
@@ -49,7 +50,7 @@ More screenshots live in [`docs/screenshots/`](docs/screenshots/): all 13 pages 
 - **Alerts & rules:** five rules (CPU, memory pressure, free disk space, battery, temperature) with hold times and a cooldown. Every rule can be switched off individually with the checkbox on the Rules page or under Settings → Rules. Thresholds are editable under Settings → Rules (CPU 70/80/90/95%, free disk 5/8/10/15%, battery 10/15/20/25%, temperature 85/90/95/100 °C) and cooldown can be set to 1, 5 or 15 minutes. Notifications are delivered through `UNUserNotificationCenter` and can be switched off.
 
 **Interaction and customization**
-- Header: Pause/Resume, Refresh, Settings menu (appearance, °C/°F, weather location with Custom Location…, rule thresholds, menu bar modules and labels/graphs, Pages visibility, Launch at Login via `SMAppService`, notification toggle). All preferences persist in `NSUserDefaults`.
+- Header: Pause/Resume, Refresh, Settings menu (appearance including the menu bar theme, detail level, updates, °C/°F, weather location with Custom Location…, rule thresholds, menu bar modules and labels/graphs, Pages visibility, Launch at Login via `SMAppService`, notification toggle). All preferences persist in `NSUserDefaults`.
 - **Settings → Pages** shows or hides any of the 13 pages from the tab bar (at least one page always stays visible). Hiding Weather, Network, Disk or Battery also stops their background probes (weather, public IP/latency, S.M.A.R.T., Bluetooth).
 - On quit, SIGTERM, SIGINT or SIGHUP, Blood stops cleanly; if manual fan control was used, every fan is restored to automatic mode.
 - Bilingual interface (English/Hungarian) following the system language; `PRISM_LANG=hu|en` for development.
@@ -130,7 +131,7 @@ BLOOD=~/.blood/toolchains/v0.0.25/blood
 $BLOOD check
 $BLOOD test                     # 38 tests (formatting, rules, weather + geocoding, update parser, moon, CPU breakdown, fan clamp, battery state history, …)
 PRISM_SELFTEST=1 ~/Applications/Prism.app/Contents/MacOS/prism
-# -> SELFTEST RESULT pass=27 fail=0 (panel toggle, hover card open/close, 13 pages, menus, custom location, hidden pages, rule toggles, detail level, update window, settings)
+# -> SELFTEST RESULT pass=28 fail=0 (panel toggle, hover card open/close, 13 pages, menus, custom location, hidden pages, rule toggles, menu bar themes, detail level, update window, settings)
 ```
 
 **Off-screen render harness:**
@@ -142,7 +143,7 @@ PRISM_RENDER_DIR=docs/screenshots-hi PRISM_RENDER_DELAY=22 PRISM_RENDER_SCALE=2 
 # -> 800×1200 retina renders used by the product page
 ```
 
-Developer switches: `PRISM_LANG=hu|en`, `PRISM_NO_MACMON=1`, `PRISM_LEGACY_UI=1`, `PRISM_AUTO_OPEN=1`, `PRISM_AUTO_TAB=<0..12>`, `PRISM_RENDER_HOVER=1` (adds `hovercard-{dark,light}.png` to the render dir), `PRISM_RENDER_STATUSBAR=1` (adds `statusbar-{dark,light}.png`), `PRISM_MENUBAR_MODULES=<bitmask>`, `PRISM_MENUBAR_LABELS=0|1`, `PRISM_MENUBAR_GRAPHS=0|1`, `PRISM_STATUSBAR_APPEARANCE=light|dark`, `PRISM_SELFTEST=1`.
+Developer switches: `PRISM_LANG=hu|en`, `PRISM_NO_MACMON=1`, `PRISM_LEGACY_UI=1`, `PRISM_AUTO_OPEN=1`, `PRISM_AUTO_TAB=<0..12>`, `PRISM_RENDER_HOVER=1` (adds `hovercard-{dark,light}.png` to the render dir), `PRISM_RENDER_STATUSBAR=1` (adds `statusbar-{dark,light}.png`), `PRISM_MENUBAR_MODULES=<bitmask>`, `PRISM_MENUBAR_LABELS=0|1`, `PRISM_MENUBAR_GRAPHS=0|1`, `PRISM_MENUBAR_THEME=glass|oled|graphite|bare`, `PRISM_STATUSBAR_APPEARANCE=light|dark`, `PRISM_SELFTEST=1`.
 
 ## Product page
 

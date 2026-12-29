@@ -1,5 +1,9 @@
 # Changelog
 
+## Prism 1.2.0 — 2026-12-29
+
+- **Menu bar themes:** Settings → Appearance now offers four capsule themes: **Glass** (the default adaptive frosted capsule), **OLED** (a near-black capsule with a hairline rim that blends into a black OLED menu bar), **Graphite** (an opaque dark capsule) and **Bare** (no capsule; text and sparklines follow the menu bar's own colour). Themes apply immediately to every module, label and graph combination.
+
 ## Prism 1.1.2 — 2026-12-29
 
 - **Fan control fixed on M4 Macs:** the helper now probes both `F0Md`/`F0md` mode keys, runs as a persistent root daemon with an open SMC connection over a user-only socket, performs the `Ftst` unlock/poll sequence, and restores automatic mode on quit or disconnect. Successful status is shown in green.

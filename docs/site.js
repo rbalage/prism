@@ -6,7 +6,7 @@
     en: {
       "skip": "Skip to content",
       "nav.panels": "Panels", "nav.performance": "Performance", "nav.inside": "Inside", "nav.install": "Install",
-      "hero.status": "macOS 15+ · Universal · v1.1.2",
+      "hero.status": "macOS 15+ · Universal · v1.2.0",
       "hero.title": "A calm instrument panel for the macOS menu bar.",
       "hero.lead": "Prism reads the Mac’s sensors, memory, network, power and weather in one native panel. Thirteen pages, real 60-sample history, hover statistics card, Liquid Glass on macOS 26 and later — and 2.0% idle CPU on an M4 Max.",
       "hero.download": "Download Prism", "hero.source": "View source", "hero.build": "Build from source",
@@ -33,13 +33,16 @@
       "mb.lead": "Pick any mix of eight modules — CPU, memory, disk, network, temperature, GPU, battery and power — and toggle labels and small sparklines under Settings → Menu Bar. Show All Modules puts everything beside the clock.",
       "mb.mock.aria": "Preview of menu bar module configurations", "mb.modes.aria": "Menu bar module presets",
       "mb.mode0": "CPU + Memory", "mb.mode1": "CPU only", "mb.mode2": "Memory only", "mb.mode3": "CPU + Memory + Network",
+      "mb.themes.aria": "Menu bar theme", "mb.themes.label": "Theme", "mb.theme.glass": "Glass", "mb.theme.oled": "OLED", "mb.theme.graphite": "Graphite", "mb.theme.bare": "Bare",
       "mb.note1.t": "At a glance", "mb.note1.b": "A label and live value per module with optional sparklines for CPU, memory and GPU; network stacks download and upload rates.",
       "mb.note2.t": "Out of the way", "mb.note2.b": "Hovering shows a detailed stats card after 150 ms and leaving it closes it after a short grace period. Click opens the full panel; Esc or clicking elsewhere dismisses it.",
-      "mb.note3.t": "Right-click", "mb.note3.b": "Refresh, pause monitoring, open settings or quit. Settings cover appearance, detail level (Detailed or Minimal), units, weather location, rule thresholds, menu bar modules, page visibility and individual alert rules.",
-      "mb.illustration": "This is how the real item looks on macOS: Prism draws one frosted capsule divided into compact module segments, with live values and optional sparklines, in light and dark menu bar variants. Settings → Menu Bar toggles each of the eight modules, labels, graphs, Show All Modules and Reset to Default. Hovering shows a detailed statistics card; clicking opens the full panel; right-click opens the menu. The preview uses fixed sample values.",
+      "mb.note3.t": "Right-click", "mb.note3.b": "Refresh, pause monitoring, open settings or quit. Settings cover appearance and menu bar themes, detail level (Detailed or Minimal), units, weather location, rule thresholds, menu bar modules, page visibility and individual alert rules.",
+      "mb.illustration": "This is how the real item looks on macOS: Prism draws one capsule divided into compact module segments, with live values and optional sparklines. Settings → Appearance picks the menu bar theme — Glass (adaptive frosted), OLED (near-black, blending into a black menu bar), Graphite or Bare; Settings → Menu Bar toggles the eight modules, labels, graphs, Show All Modules and Reset to Default. Hovering shows a detailed statistics card; clicking opens the full panel; right-click opens the menu. The preview uses fixed sample values.",
 
       "nav.changelog": "Changelog",
       "ch.kicker": "Changelog", "ch.title": "What’s new in Prism.", "ch.lead": "Release notes for the latest versions. Prism checks GitHub Releases automatically every 24 hours, or on demand from Settings → Updates.", "ch.latest": "Latest",
+      "ch.120.b1": "Menu bar themes under Settings → Appearance: Glass, OLED (a near-black capsule that blends into a black menu bar), Graphite and Bare.",
+      "ch.120.b2": "Each theme redraws the capsule immediately and works with every module, label and graph combination.",
       "ch.112.b1": "Fan control fixed on M4 Macs: probes both F0Md/F0md mode keys, runs a persistent root daemon with an open SMC connection over a user-only socket, performs the Ftst unlock sequence and restores automatic mode on quit or disconnect. Successful status is shown in green.",
       "ch.112.b2": "Power data works out of the box: bundled macmon 0.13.0 (MIT, Apple Silicon) supplies CPU/GPU/ANE/RAM power, P/E/GPU clocks and activity without Homebrew; SMC fallback reads PZD1..PZD9 DRAM rails and PD0R DC-in.",
       "ch.111.b1": "Fan control: one-time admin authorization installs a validated setuid-root helper for Apple Silicon SMC writes, so Max/Balanced/Quiet/Auto work; status is shown on Detailed Sensors and automatic mode is restored on quit.",
@@ -89,7 +92,7 @@
       "pf.bar1": "First version", "pf.bar2": "Prism 1.1",
       "pf.stat1.l": "CPU · panel closed", "pf.stat2.l": "CPU · panel open", "pf.stat3.l": "Resident memory",
       "pf.stat4.l": "Helper processes on the hot path",
-      "pf.foot": "38 unit tests · 27 native self-check items on arm64 and x86_64 · 1 Hz snapshot",
+      "pf.foot": "38 unit tests · 28 native self-check items on arm64 and x86_64 · 1 Hz snapshot",
 
       "in.kicker": "Inside", "in.title": "A Blood core, a thin AppKit shell.",
       "in.body": "Collection, history, scheduling, fan limits, rules and the snapshot encoder live in Blood. Once a second the core encodes one JSON document for the native layer; the native side answers with a single integer action code. Nothing else crosses the bridge.",
@@ -102,11 +105,11 @@
       "in.spec3.t": "Bridge", "in.spec3.b": "Callback-free: UiSys.pump returns one integer action",
       "in.spec4.t": "Probes", "in.spec4.b": "SMC direct · bundled macmon 15 s · weather 10 min · public IP 5 min · SMART 5 min — all non-blocking",
       "in.spec5.t": "Build", "in.spec5.b": "Universal arm64 + x86_64, minimum macOS 15.0, Liquid Glass on macOS 26+",
-      "in.spec6.t": "Verification", "in.spec6.b": "38 unit tests, 27 native self-check items on arm64 and x86_64",
+      "in.spec6.t": "Verification", "in.spec6.b": "38 unit tests, 28 native self-check items on arm64 and x86_64",
       "in.github": "Browse the source",
 
       "inst.kicker": "Install", "inst.title": "Download it, or build it in four commands.",
-      "inst.dl.title": "Prism 1.1.2 for macOS",
+      "inst.dl.title": "Prism 1.2.0 for macOS",
       "inst.dl.body": "Universal app for Apple Silicon and Intel, macOS 15 or later. Ad-hoc signed: if Gatekeeper asks, right-click the app in Finder and choose Open.",
       "inst.dl.button": "Download from GitHub Releases",
       "inst.dl.note": "The archive contains Prism.app and bundled macmon on Apple Silicon, so temperatures, SMC rails, clocks, activity and per-block power work out of the box.",
@@ -121,7 +124,7 @@
     hu: {
       "skip": "Ugrás a tartalomra",
       "nav.panels": "Panelek", "nav.performance": "Teljesítmény", "nav.inside": "Működés", "nav.install": "Telepítés",
-      "hero.status": "macOS 15+ · Univerzális · v1.1.2",
+      "hero.status": "macOS 15+ · Univerzális · v1.2.0",
       "hero.title": "Nyugodt műszerfal a macOS menüsávjában.",
       "hero.lead": "A Prism egyetlen natív panelen olvassa a Mac érzékelőit, memóriáját, hálózatát, energiáját és az időjárást. Tizenhárom oldal, valódi 60 mintás előzmény, hover statisztika-kártya, Liquid Glass a macOS 26-tól — és 2,0% tétlen CPU egy M4 Maxon.",
       "hero.download": "Prism letöltése", "hero.source": "Forráskód", "hero.build": "Fordítás forrásból",
@@ -148,13 +151,16 @@
       "mb.lead": "Nyolc modul közül válogathatsz — CPU, memória, lemez, hálózat, hőmérséklet, GPU, akkumulátor és energia —, a címkék és a kis sparkline-ok a Beállítások → Menüsáv alatt kapcsolhatók. A Minden modul megjelenítése mindet az óra mellé teszi.",
       "mb.mock.aria": "Menüsáv-modul konfigurációk előnézete", "mb.modes.aria": "Menüsáv modul-előbeállítások",
       "mb.mode0": "CPU + memória", "mb.mode1": "Csak CPU", "mb.mode2": "Csak memória", "mb.mode3": "CPU + memória + hálózat",
+      "mb.themes.aria": "Menüsáv témája", "mb.themes.label": "Téma", "mb.theme.glass": "Glass", "mb.theme.oled": "OLED", "mb.theme.graphite": "Grafit", "mb.theme.bare": "Keret nélküli",
       "mb.note1.t": "Egy pillantás", "mb.note1.b": "Címke és élő érték modulonként, opcionális sparkline-nal CPU-hoz, memóriához és GPU-hoz; a hálózat két sorban mutatja a le- és feltöltést.",
       "mb.note2.t": "Nem zavar", "mb.note2.b": "A kapszulára mutatva 150 ms után részletes statisztika-kártya jelenik meg, elhagyva rövid türelmi idő után bezárul. Kattintásra a teljes panel nyílik meg; Esc-cel vagy máshová kattintva bezárható.",
-      "mb.note3.t": "Jobb klikk", "mb.note3.b": "Frissítés, megfigyelés szüneteltetése, beállítások vagy kilépés. A beállításokban állítható a megjelenés, a részletesség (Részletes vagy Minimalista), a mértékegység, az időjárás helye, a szabály-küszöbök, a menüsáv moduljai, az oldalak láthatósága és az egyes szabályok.",
-      "mb.illustration": "Így néz ki a valódi elem macOS-en: a Prism egyetlen áttetsző kapszulát rajzol, kompakt modulszegmensekkel, élő értékekkel és opcionális sparkline-okkal, világos és sötét menüsáv-változattal. A Beállítások → Menüsáv alatt mind a nyolc modul, a címkék, a grafikonok, a Minden modul megjelenítése és az Alapértelmezés visszaállítása kapcsolható. A kapszulára mutatva részletes statisztika-kártya jelenik meg, kattintásra a teljes panel nyílik meg, jobb klikkre a menü jön elő. Az előnézet rögzített mintaértékeket mutat.",
+      "mb.note3.t": "Jobb klikk", "mb.note3.b": "Frissítés, megfigyelés szüneteltetése, beállítások vagy kilépés. A beállításokban állítható a megjelenés és a menüsáv témája, a részletesség (Részletes vagy Minimalista), a mértékegység, az időjárás helye, a szabály-küszöbök, a menüsáv moduljai, az oldalak láthatósága és az egyes szabályok.",
+      "mb.illustration": "Így néz ki a valódi elem macOS-en: a Prism egyetlen kapszulát rajzol, kompakt modulszegmensekkel, élő értékekkel és opcionális sparkline-okkal. A Beállítások → Megjelenés alatt a menüsáv témája választható — Glass (adaptív fagyott), OLED (feketébe olvadó, majdnem fekete), Grafit vagy Keret nélküli; a Beállítások → Menüsáv alatt mind a nyolc modul, a címkék, a grafikonok, a Minden modul megjelenítése és az Alapértelmezés visszaállítása kapcsolható. A kapszulára mutatva részletes statisztika-kártya jelenik meg, kattintásra a teljes panel nyílik meg, jobb klikkre a menü jön elő. Az előnézet rögzített mintaértékeket mutat.",
 
       "nav.changelog": "Változásnapló",
       "ch.kicker": "Változásnapló", "ch.title": "Újdonságok a Prismben.", "ch.lead": "Kiadási jegyzetek a legújabb verziókhoz. A Prism 24 óránként automatikusan, vagy a Beállítások → Frissítések alatt kézzel is ellenőrzi a GitHub kiadásokat.", "ch.latest": "Legújabb",
+      "ch.120.b1": "Menüsáv-témák a Beállítások → Megjelenés alatt: Glass, OLED (feketébe olvadó, majdnem fekete kapszula), Grafit és Keret nélküli.",
+      "ch.120.b2": "A témák azonnal újrarajzolják a kapszulát, és minden modul-, címke- és grafikonkombinációval működnek.",
       "ch.112.b1": "Ventilátorvezérlés javítva M4 Macen: mindkét módkulcsot (F0Md/F0md) felismeri, perzisztens root daemonként fut nyitott SMC-kapcsolattal és felhasználói socketon, elvégzi az Ftst nyitást, kilépéskor vagy megszakadáskor automatikus módba áll vissza. A sikeres állapot zöld.",
       "ch.112.b2": "Az energiaadatok alapból működnek: a beépített macmon 0.13.0 (MIT, Apple Silicon) adja a CPU/GPU/ANE/RAM energiát, a P/E/GPU órajeleket és aktivitást Homebrew nélkül; az SMC fallback a PZD1..PZD9 DRAM síneket és a PD0R DC-in értéket olvassa.",
       "ch.111.b1": "Ventilátorvezérlés: egyszeri rendszergazdai engedélyezéssel validált setuid-root helper települ az Apple Silicon SMC-írásokhoz, így a Max/Balanced/Quiet/Auto működik; az állapot a részletes Érzékelők oldalon látszik, kilépéskor automatikus módba áll vissza.",
@@ -204,7 +210,7 @@
       "pf.bar1": "Első verzió", "pf.bar2": "Prism 1.1",
       "pf.stat1.l": "CPU · panel zárva", "pf.stat2.l": "CPU · panel nyitva", "pf.stat3.l": "Memóriahasználat",
       "pf.stat4.l": "Segédfolyamat a meleg úton",
-      "pf.foot": "38 unit teszt · 27 natív önteszt arm64-en és x86_64-en · 1 Hz-es pillanatkép",
+      "pf.foot": "38 unit teszt · 28 natív önteszt arm64-en és x86_64-en · 1 Hz-es pillanatkép",
 
       "in.kicker": "Működés", "in.title": "Blood mag, vékony AppKit héj.",
       "in.body": "A gyűjtés, az előzmények, az ütemezés, a ventilátorhatárok, a szabályok és a pillanatkép-kódoló Bloodban élnek. A mag másodpercenként egy JSON dokumentumot kódol a natív rétegnek; a natív oldal egyetlen egész akciókóddal válaszol. Semmi más nem kel át a hídon.",
@@ -217,11 +223,11 @@
       "in.spec3.t": "Híd", "in.spec3.b": "Callback nélküli: a UiSys.pump egy egész akciókódot ad vissza",
       "in.spec4.t": "Próbák", "in.spec4.b": "SMC közvetlen · beépített macmon 15 mp · időjárás 10 perc · nyilvános IP 5 perc · SMART 5 perc — mind nem blokkoló",
       "in.spec5.t": "Build", "in.spec5.b": "Univerzális arm64 + x86_64, minimum macOS 15.0, Liquid Glass macOS 26-tól",
-      "in.spec6.t": "Ellenőrzés", "in.spec6.b": "38 unit teszt, 27 natív önteszt arm64-en és x86_64-en",
+      "in.spec6.t": "Ellenőrzés", "in.spec6.b": "38 unit teszt, 28 natív önteszt arm64-en és x86_64-en",
       "in.github": "Forráskód a GitHubon",
 
       "inst.kicker": "Telepítés", "inst.title": "Töltsd le, vagy fordítsd négy paranccsal.",
-      "inst.dl.title": "Prism 1.1.2 macOS-re",
+      "inst.dl.title": "Prism 1.2.0 macOS-re",
       "inst.dl.body": "Univerzális app Apple Siliconra és Intelre, macOS 15 vagy újabb. Ad-hoc aláírt: ha a Gatekeeper kérdez, jobb klikk az appra a Finderben, majd Megnyitás.",
       "inst.dl.button": "Letöltés a GitHub Releases oldalról",
       "inst.dl.note": "Az archívum a Prism.app-ot és Apple Siliconon a beépített macmont tartalmazza, így a hőmérsékletek, SMC-sínek, órajelek, aktivitás és blokkonkénti energia alapból működnek.",
@@ -336,7 +342,9 @@
 
   /* Menu bar mock */
   const mockCapsule = $("#mockCapsule");
-  const modeButtons = $$(".mode-btn");
+  const mockBar = $(".menubar-mock");
+  const modeButtons = $$(".mode-btn[data-mode]");
+  const themeButtons = $$(".mode-btn[data-theme]");
 
   function buildSpark(kind) {
     const vals = SPARKS[kind] || SPARKS.cpu;
@@ -395,6 +403,19 @@
   }
 
   modeButtons.forEach((btn) => btn.addEventListener("click", () => setMode(Number(btn.getAttribute("data-mode")))));
+
+  themeButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const theme = btn.getAttribute("data-theme");
+      if (!mockBar || !theme) return;
+      mockBar.setAttribute("data-theme", theme);
+      themeButtons.forEach((other) => {
+        const active = other === btn;
+        other.classList.toggle("is-active", active);
+        other.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+    });
+  });
 
   /* Performance bars reveal */
   function setupPerf() {

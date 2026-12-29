@@ -56,7 +56,7 @@
   <main id="main">
     <section class="hero" id="top" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <p class="status-line"><span class="status-dot" aria-hidden="true"></span><span data-i18n="hero.status">macOS 15+ · Universal · v1.1.2</span></p>
+        <p class="status-line"><span class="status-dot" aria-hidden="true"></span><span data-i18n="hero.status">macOS 15+ · Universal · v1.2.0</span></p>
         <h1 id="hero-title" data-i18n="hero.title">A calm instrument panel for the macOS menu bar.</h1>
         <p class="lead" data-i18n="hero.lead">Prism reads the Mac’s sensors, memory, network, power and weather in one native panel. Thirteen pages, real 60-sample history, hover statistics card, Liquid Glass on macOS 26 and later — and 2.0% idle CPU on an M4 Max.</p>
         <div class="actions">
@@ -108,7 +108,7 @@
         </header>
 
         <div class="menubar-demo">
-          <div class="menubar-mock" role="img" aria-label="Preview of menu bar module configurations" data-i18n-aria="mb.mock.aria">
+          <div class="menubar-mock" role="img" aria-label="Preview of menu bar module configurations" data-i18n-aria="mb.mock.aria" data-theme="glass">
             <div class="mock-menus" aria-hidden="true">
               <span class="mock-strong">Finder</span><span>File</span><span>Edit</span><span>View</span><span>Go</span><span>Window</span><span>Help</span>
             </div>
@@ -126,7 +126,14 @@
             <button class="mode-btn" type="button" data-mode="2" aria-pressed="false" data-i18n="mb.mode2">Memory only</button>
             <button class="mode-btn" type="button" data-mode="3" aria-pressed="false" data-i18n="mb.mode3">CPU + Memory + Network</button>
           </div>
-          <p class="demo-note" data-i18n="mb.illustration">This is how the real item looks on macOS: Prism draws one frosted capsule divided into compact module segments, with live values and optional sparklines, in light and dark menu bar variants. Settings → Menu Bar toggles each of the eight modules, labels, graphs, Show All Modules and Reset to Default. Hovering shows a detailed statistics card; clicking opens the full panel; right-click opens the menu. The preview uses fixed sample values.</p>
+          <div class="mode-switch theme-switch" role="group" aria-label="Menu bar theme" data-i18n-aria="mb.themes.aria">
+            <span class="switch-label" data-i18n="mb.themes.label">Theme</span>
+            <button class="mode-btn theme-btn is-active" type="button" data-theme="glass" aria-pressed="true" data-i18n="mb.theme.glass">Glass</button>
+            <button class="mode-btn theme-btn" type="button" data-theme="oled" aria-pressed="false" data-i18n="mb.theme.oled">OLED</button>
+            <button class="mode-btn theme-btn" type="button" data-theme="graphite" aria-pressed="false" data-i18n="mb.theme.graphite">Graphite</button>
+            <button class="mode-btn theme-btn" type="button" data-theme="bare" aria-pressed="false" data-i18n="mb.theme.bare">Bare</button>
+          </div>
+          <p class="demo-note" data-i18n="mb.illustration">This is how the real item looks on macOS: Prism draws one capsule divided into compact module segments, with live values and optional sparklines. Settings → Appearance picks the menu bar theme — Glass (adaptive frosted), OLED (near-black, blending into a black menu bar), Graphite or Bare; Settings → Menu Bar toggles the eight modules, labels, graphs, Show All Modules and Reset to Default. Hovering shows a detailed statistics card; clicking opens the full panel; right-click opens the menu. The preview uses fixed sample values.</p>
         </div>
 
         <div class="mb-notes">
@@ -244,7 +251,7 @@
           <div><dt data-i18n="pf.stat4.l">Helper processes on the hot path</dt><dd>0</dd></div>
         </dl>
       </div>
-      <p class="perf-foot mono" data-i18n="pf.foot">38 unit tests · 27 native self-check items on arm64 and x86_64 · 1 Hz snapshot</p>
+      <p class="perf-foot mono" data-i18n="pf.foot">38 unit tests · 28 native self-check items on arm64 and x86_64 · 1 Hz snapshot</p>
     </section>
 
     <section class="band band-inside" id="inside" aria-labelledby="in-title">
@@ -300,7 +307,7 @@
             <div><dt data-i18n="in.spec3.t">Bridge</dt><dd data-i18n="in.spec3.b">Callback-free: UiSys.pump returns one integer action</dd></div>
             <div><dt data-i18n="in.spec4.t">Probes</dt><dd data-i18n="in.spec4.b">SMC direct · bundled macmon 15 s · weather 10 min · public IP 5 min · SMART 5 min — all non-blocking</dd></div>
             <div><dt data-i18n="in.spec5.t">Build</dt><dd data-i18n="in.spec5.b">Universal arm64 + x86_64, minimum macOS 15.0, Liquid Glass on macOS 26+</dd></div>
-            <div><dt data-i18n="in.spec6.t">Verification</dt><dd data-i18n="in.spec6.b">38 unit tests, 27 native self-check items on arm64 and x86_64</dd></div>
+            <div><dt data-i18n="in.spec6.t">Verification</dt><dd data-i18n="in.spec6.b">38 unit tests, 28 native self-check items on arm64 and x86_64</dd></div>
           </dl>
         </div>
 
@@ -317,7 +324,14 @@
       <div class="changelog-viewport">
         <div class="changelog-box glass-panel" tabindex="0" role="region" aria-label="Changelog">
           <article class="release-card glass-panel">
-            <div class="release-head"><h3>Prism 1.1.2</h3><span class="release-badge" data-i18n="ch.latest">Latest</span><span class="mono">2026-12-29</span></div>
+            <div class="release-head"><h3>Prism 1.2.0</h3><span class="release-badge" data-i18n="ch.latest">Latest</span><span class="mono">2026-12-29</span></div>
+            <ul class="release-list">
+              <li data-i18n="ch.120.b1">Menu bar themes under Settings → Appearance: Glass, OLED (a near-black capsule that blends into a black menu bar), Graphite and Bare.</li>
+              <li data-i18n="ch.120.b2">Each theme redraws the capsule immediately and works with every module, label and graph combination.</li>
+            </ul>
+          </article>
+          <article class="release-card glass-panel">
+            <div class="release-head"><h3>Prism 1.1.2</h3><span class="mono">2026-12-29</span></div>
             <ul class="release-list">
               <li data-i18n="ch.112.b1">Fan control fixed on M4 Macs: probes both F0Md/F0md mode keys, runs a persistent root daemon with an open SMC connection over a user-only socket, performs the Ftst unlock sequence and restores automatic mode on quit or disconnect. Successful status is shown in green.</li>
               <li data-i18n="ch.112.b2">Power data works out of the box: bundled macmon 0.13.0 (MIT, Apple Silicon) supplies CPU/GPU/ANE/RAM power, P/E/GPU clocks and activity without Homebrew; SMC fallback reads PZD1..PZD9 DRAM rails and PD0R DC-in.</li>
@@ -360,7 +374,7 @@
       <div class="install-grid">
         <div class="download-card glass-panel">
           <img src="assets/prism-icon.png" width="64" height="64" alt="">
-          <h3 data-i18n="inst.dl.title">Prism 1.1.2 for macOS</h3>
+          <h3 data-i18n="inst.dl.title">Prism 1.2.0 for macOS</h3>
           <p data-i18n="inst.dl.body">Universal app for Apple Silicon and Intel, macOS 15 or later. Ad-hoc signed: if Gatekeeper asks, right-click the app in Finder and choose Open.</p>
           <a class="btn btn-primary" href="https://github.com/rbalage/prism/releases/latest">
             <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M7.25 1.75a.75.75 0 0 1 1.5 0v7.19l2.22-2.22a.75.75 0 1 1 1.06 1.06l-3.5 3.5a.75.75 0 0 1-1.06 0l-3.5-3.5a.75.75 0 0 1 1.06-1.06l2.22 2.22V1.75Zm-4.5 9.5a.75.75 0 0 1 .75.75v1.25h9V12a.75.75 0 0 1 1.5 0v1.5a1.25 1.25 0 0 1-1.25 1.25h-9.5A1.25 1.25 0 0 1 2 13.5V12a.75.75 0 0 1 .75-.75Z"/></svg>
