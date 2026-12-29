@@ -3184,7 +3184,9 @@ static NSString *PZBatteryHealthLabel(NSDictionary *b) {
 }
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { (void)event; return YES; }
 - (NSView *)hitTest:(NSPoint)point {
-    return NSPointInRect(point, self.bounds) ? self : nil;
+    if (self.hidden || self.isHiddenOrHasHiddenAncestor) return nil;
+    NSPoint local = [self convertPoint:point fromView:self.superview];
+    return NSPointInRect(local, self.bounds) ? self : nil;
 }
 - (void)mouseDown:(NSEvent *)event {
     (void)event;
@@ -5123,7 +5125,14 @@ static void PZTemperatureGroupStats(NSDictionary *snap, NSInteger *outHeaders, N
 - (void)mouseExited:(NSEvent *)event { (void)event; _hovered = NO; [self setNeedsDisplay:YES]; }
 - (void)viewDidHide { [super viewDidHide]; _hovered = NO; [self setNeedsDisplay:YES]; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { (void)event; return YES; }
-- (NSView *)hitTest:(NSPoint)point { return NSPointInRect(point, self.bounds) ? self : nil; }
+- (NSView *)hitTest:(NSPoint)point {
+    // Hidden category headers share default frames, so they must never swallow
+    // clicks intended for a visible header. NSView passes `point` in the
+    // superview's coordinate space; convert it into local bounds.
+    if (self.hidden || self.isHiddenOrHasHiddenAncestor) return nil;
+    NSPoint local = [self convertPoint:point fromView:self.superview];
+    return NSPointInRect(local, self.bounds) ? self : nil;
+}
 - (void)mouseDown:(NSEvent *)event { (void)event; if (self.onToggle) self.onToggle(); }
 - (void)scrollWheel:(NSEvent *)event {
     NSScrollView *scroll = [self enclosingScrollView];
@@ -9208,16 +9217,24 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
         [self showPage:8];
         CGFloat collapsedH = PZSensorsPageHeightForSnapshot(_snapshot);
         BOOL collapsedOK = collapsedH < expectedH && fabs(NSHeight(_contentView.frame) - collapsedH) < 0.5;
+        NSView *pageView = (NSView *)_pages[8];
         PZTemperatureCategoryHeaderView *header = nil;
-        for (NSView *v in ((NSView *)_pages[8]).subviews) {
+        for (NSView *v in pageView.subviews) {
             for (NSView *sub in v.subviews) {
                 if ([sub isKindOfClass:PZTemperatureCategoryHeaderView.class] && !sub.hidden) { header = (PZTemperatureCategoryHeaderView *)sub; break; }
             }
             if (header) break;
         }
-        [header accessibilityPerformPress];
+        // Verify the real mouse hit-test path reaches the header, not just the
+        // accessibility action, then click it like a user would.
+        NSView *hitHeader = nil;
+        if (header) {
+            NSPoint center = [header convertPoint:NSMakePoint(NSMidX(header.bounds), NSMidY(header.bounds)) toView:pageView];
+            hitHeader = [pageView hitTest:center];
+        }
+        if ([hitHeader isKindOfClass:PZTemperatureCategoryHeaderView.class]) [(PZTemperatureCategoryHeaderView *)hitHeader mouseDown:nil];
         CGFloat reopenedH = PZSensorsPageHeightForSnapshot(_snapshot);
-        BOOL expandOK = header != nil && reopenedH > collapsedH &&
+        BOOL expandOK = header != nil && hitHeader == header && reopenedH > collapsedH &&
             fabs(NSHeight(_contentView.frame) - reopenedH) < 0.5 &&
             (PZTemperatureExpandedMask() != 0);
         if (oldExpanded) [ud setObject:oldExpanded forKey:@"PZTemperatureExpandedGroups"];
