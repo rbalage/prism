@@ -49,20 +49,20 @@ let tilePath = NSBezierPath(roundedRect: tileRect, xRadius: 40, yRadius: 40)
 
 ctx.saveGState()
 ctx.setShadow(offset: CGSize(width: 0, height: -20), blur: 46, color: color(0.04, 0.12, 0.20, 0.38))
-nsColor(0.06, 0.12, 0.44).setFill()
+nsColor(0.045, 0.10, 0.12).setFill()
 tilePath.fill()
 ctx.restoreGState()
 
 NSGraphicsContext.saveGraphicsState()
 tilePath.addClip()
-let tileBg = CGGradient(colorsSpace: space, colors: [color(0.035, 0.065, 0.28), color(0.09, 0.22, 0.72)] as CFArray, locations: [0, 1])!
+let tileBg = CGGradient(colorsSpace: space, colors: [color(0.043, 0.090, 0.110), color(0.070, 0.205, 0.190)] as CFArray, locations: [0, 1])!
 ctx.drawLinearGradient(tileBg, start: CGPoint(x: tileRect.minX, y: tileRect.maxY), end: CGPoint(x: tileRect.maxX, y: tileRect.minY), options: [])
-ctx.drawRadialGradient(CGGradient(colorsSpace: space, colors: [color(0.33, 0.54, 1.0, 0.58), color(0.33, 0.54, 1.0, 0)] as CFArray, locations: [0, 1])!,
-                       startCenter: CGPoint(x: 950, y: 370), startRadius: 0, endCenter: CGPoint(x: 950, y: 370), endRadius: 310, options: [])
-ctx.drawRadialGradient(CGGradient(colorsSpace: space, colors: [color(0.48, 0.30, 0.98, 0.40), color(0.48, 0.30, 0.98, 0)] as CFArray, locations: [0, 1])!,
-                       startCenter: CGPoint(x: 1100, y: 120), startRadius: 0, endCenter: CGPoint(x: 1100, y: 120), endRadius: 250, options: [])
-ctx.drawRadialGradient(CGGradient(colorsSpace: space, colors: [color(0.20, 0.72, 1.0, 0.25), color(0.20, 0.72, 1.0, 0)] as CFArray, locations: [0, 1])!,
-                       startCenter: CGPoint(x: 840, y: 70), startRadius: 0, endCenter: CGPoint(x: 840, y: 70), endRadius: 210, options: [])
+ctx.drawRadialGradient(CGGradient(colorsSpace: space, colors: [color(0.35, 0.82, 0.68, 0.38), color(0.35, 0.82, 0.68, 0)] as CFArray, locations: [0, 1])!,
+                       startCenter: CGPoint(x: 1010, y: 470), startRadius: 0, endCenter: CGPoint(x: 1010, y: 470), endRadius: 320, options: [])
+ctx.drawRadialGradient(CGGradient(colorsSpace: space, colors: [color(0.25, 0.62, 0.58, 0.34), color(0.25, 0.62, 0.58, 0)] as CFArray, locations: [0, 1])!,
+                       startCenter: CGPoint(x: 850, y: 80), startRadius: 0, endCenter: CGPoint(x: 850, y: 80), endRadius: 250, options: [])
+ctx.drawRadialGradient(CGGradient(colorsSpace: space, colors: [color(0.55, 0.92, 0.82, 0.18), color(0.55, 0.92, 0.82, 0)] as CFArray, locations: [0, 1])!,
+                       startCenter: CGPoint(x: 1090, y: 230), startRadius: 0, endCenter: CGPoint(x: 1090, y: 230), endRadius: 180, options: [])
 
 // Glass frame and Dashboard screenshot.
 let shotPath = getenv("OG_SHOT") != nil ? String(cString: getenv("OG_SHOT")) : "docs/screenshots-hi/dashboard-dark.png"
@@ -74,10 +74,10 @@ let framePath = NSBezierPath(roundedRect: frameRect, xRadius: 28, yRadius: 28)
 
 ctx.saveGState()
 ctx.setShadow(offset: CGSize(width: 0, height: -16), blur: 36, color: color(0.01, 0.025, 0.15, 0.62))
-nsColor(0.55, 0.72, 1.0, 0.18).setFill()
+nsColor(0.55, 0.90, 0.80, 0.18).setFill()
 framePath.fill()
 ctx.restoreGState()
-nsColor(0.84, 0.91, 1.0, 0.34).setStroke()
+nsColor(0.80, 0.96, 0.91, 0.36).setStroke()
 framePath.lineWidth = 1.4
 framePath.stroke()
 
@@ -90,15 +90,15 @@ if let shot = NSImage(contentsOfFile: shotPath) {
     // Blue glass tint over the dark UI, keeping white text crisp.
     ctx.saveGState()
     ctx.setBlendMode(.color)
-    ctx.setFillColor(color(0.19, 0.34, 0.95, 0.68))
+    ctx.setFillColor(color(0.13, 0.55, 0.45, 0.70))
     ctx.fill(panelRect)
     ctx.restoreGState()
 
-    let sheen = CGGradient(colorsSpace: space, colors: [color(0.92, 0.96, 1.0, 0.15), color(0.92, 0.96, 1.0, 0.0)] as CFArray, locations: [0, 1])!
+    let sheen = CGGradient(colorsSpace: space, colors: [color(0.92, 0.99, 0.96, 0.14), color(0.92, 0.96, 1.0, 0.0)] as CFArray, locations: [0, 1])!
     ctx.drawLinearGradient(sheen, start: CGPoint(x: panelRect.minX, y: panelRect.maxY), end: CGPoint(x: panelRect.maxX, y: panelRect.minY), options: [])
     NSGraphicsContext.restoreGraphicsState()
 
-    nsColor(0.92, 0.96, 1.0, 0.28).setStroke()
+    nsColor(0.88, 0.98, 0.94, 0.30).setStroke()
     clip.lineWidth = 1.1
     clip.stroke()
 }
