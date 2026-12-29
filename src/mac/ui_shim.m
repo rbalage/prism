@@ -25,6 +25,10 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"overview": @"Overview", @"dashboard": @"Dashboard", @"cpu": @"CPU", @"memory": @"Memory", @"disk": @"Disk",
             @"user": @"User", @"bat.short": @"BAT",
             @"available.format": @"%@ available", @"remaining.format": @"%@ remaining",
+            @"hover.sensors": @"Temperature & Power", @"hover.cpu.temp": @"CPU temp", @"hover.gpu.temp": @"GPU temp",
+            @"hover.fans": @"Fans", @"hover.chip": @"Chip power", @"hover.cpu.freq": @"CPU clock",
+            @"hover.gpu.freq": @"GPU clock", @"hover.gpu.util": @"GPU usage", @"hover.vram": @"VRAM",
+            @"hover.load": @"Load", @"hover.procs.cpu": @"Top CPU", @"hover.procs.mem": @"Top memory",
             @"network": @"Network", @"gpu": @"GPU", @"battery": @"Battery", @"sensors": @"Sensors",
             @"power": @"Power",
             @"load.average": @"LOAD AVERAGE", @"cores": @"CORES", @"cores.value": @"%lu cores",
@@ -146,6 +150,10 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"overview": @"Áttekintés", @"dashboard": @"Műszerfal", @"cpu": @"CPU", @"memory": @"Memória", @"disk": @"Lemez",
             @"user": @"Felhasználó", @"bat.short": @"AKK",
             @"available.format": @"%@ elérhető", @"remaining.format": @"%@ hátralévő",
+            @"hover.sensors": @"Hőmérséklet és energia", @"hover.cpu.temp": @"CPU hőm.", @"hover.gpu.temp": @"GPU hőm.",
+            @"hover.fans": @"Ventilátorok", @"hover.chip": @"Chip energia", @"hover.cpu.freq": @"CPU órajel",
+            @"hover.gpu.freq": @"GPU órajel", @"hover.gpu.util": @"GPU használat", @"hover.vram": @"VRAM",
+            @"hover.load": @"Terhelés", @"hover.procs.cpu": @"Top CPU", @"hover.procs.mem": @"Top memória",
             @"network": @"Hálózat", @"gpu": @"GPU", @"battery": @"Akkumulátor", @"sensors": @"Érzékelők",
             @"power": @"Energia",
             @"load.average": @"TERHELÉS", @"cores": @"MAGOK", @"cores.value": @"%lu mag",
@@ -1541,6 +1549,293 @@ static PZPageView *PZBuildDashboard(PZApplyBlock *outApply) {
     return page;
 }
 
+#pragma mark - Hover statistics card
+
+@interface PZHoverBackgroundView : NSView
+@end
+@implementation PZHoverBackgroundView
+- (BOOL)isFlipped { return YES; }
+- (void)viewDidChangeEffectiveAppearance { [super viewDidChangeEffectiveAppearance]; self.needsDisplay = YES; }
+- (void)drawRect:(NSRect)dirtyRect {
+    (void)dirtyRect;
+    NSAppearance *ap = self.effectiveAppearance;
+    BOOL dark = [[ap bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] isEqualToString:NSAppearanceNameDarkAqua];
+    NSRect r = NSInsetRect(self.bounds, 0.5, 0.5);
+    NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect:r xRadius:16.0 yRadius:16.0];
+    NSColor *bg = dark ? PZRGB(0.085, 0.085, 0.10, 0.985) : PZRGB(0.965, 0.965, 0.975, 0.985);
+    [bg setFill];
+    [p fill];
+    NSColor *border = dark ? PZRGB(1, 1, 1, 0.14) : PZRGB(0, 0, 0, 0.12);
+    [border setStroke];
+    p.lineWidth = 1.0;
+    [p stroke];
+}
+@end
+
+static NSTextField *PZMicroLabel(NSString *text, NSColor *color) {
+    NSMutableAttributedString *attr = [[NSMutableAttributedString alloc] initWithString:[text uppercaseString] attributes:@{
+        NSFontAttributeName: PZText(8.0, NSFontWeightSemibold),
+        NSForegroundColorAttributeName: color ?: PZTertiaryText(),
+        NSKernAttributeName: @0.3,
+    }];
+    NSTextField *label = PZLabel(@"", PZText(8.0, NSFontWeightSemibold), color ?: PZTertiaryText());
+    label.attributedStringValue = attr;
+    return label;
+}
+
+/// iStat-style detailed statistics card shown while the pointer is over the
+/// menu bar item. It does not take focus and is not interactive.
+static PZPageView *PZBuildHoverCard(PZApplyBlock *outApply) {
+    PZPageView *page = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, 632)];
+
+    // 1. CPU: frequency/temperature, user+system histogram, load and uptime.
+    PZCardView *cpuCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 126)];
+    [page addSubview:cpuCard];
+    NSTextField *cpuCap = PZCaptionLabel(PZLoc(@"cpu"), nil);
+    cpuCap.frame = NSMakeRect(12, 7, 80, 14);
+    [cpuCard addSubview:cpuCap];
+    NSTextField *cpuMeta = PZAddRightLabel(cpuCard, NSMakeRect(108, 8, 248, 14), @"—", PZDigits(10.0, NSFontWeightMedium), PZSecondaryText());
+    PZBarChartView *cpuChart = [[PZBarChartView alloc] initWithFrame:NSMakeRect(12, 24, 344, 44)];
+    cpuChart.stacked = YES;
+    cpuChart.maxValue = 0.0;
+    cpuChart.minScale = 25.0;
+    cpuChart.slotCount = 60;
+    cpuChart.color = PZAccent(PZAccentMemory);
+    cpuChart.secondColor = PZAccent(PZAccentTemperature);
+    cpuChart.accessibilityLabel = PZLoc(@"cpu");
+    [cpuCard addSubview:cpuChart];
+    PZDotView *dotUser = [[PZDotView alloc] initWithFrame:NSMakeRect(12, 80, 6, 6)];
+    dotUser.color = PZAccent(PZAccentMemory);
+    [cpuCard addSubview:dotUser];
+    NSTextField *userLabel = PZAddLabel(cpuCard, NSMakeRect(22, 74, 150, 14), @"", PZDigits(9.5, NSFontWeightMedium), PZSecondaryText());
+    PZDotView *dotSystem = [[PZDotView alloc] initWithFrame:NSMakeRect(190, 80, 6, 6)];
+    dotSystem.color = PZAccent(PZAccentTemperature);
+    [cpuCard addSubview:dotSystem];
+    NSTextField *systemLabel = PZAddLabel(cpuCard, NSMakeRect(200, 74, 156, 14), @"", PZDigits(9.5, NSFontWeightMedium), PZSecondaryText());
+    NSTextField *loadLabel = PZAddLabel(cpuCard, NSMakeRect(12, 103, 224, 14), @"", PZDigits(9.5, NSFontWeightRegular), PZSecondaryText());
+    NSTextField *uptimeLabel = PZAddRightLabel(cpuCard, NSMakeRect(238, 103, 118, 14), @"", PZDigits(9.5, NSFontWeightRegular), PZSecondaryText());
+
+    // 2. Memory: pressure + segmented composition rings, breakdown, swap.
+    PZCardView *memCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 134, 368, 124)];
+    [page addSubview:memCard];
+    PZRingView *pressureRing = [[PZRingView alloc] initWithFrame:NSMakeRect(16, 10, 78, 78)];
+    pressureRing.ringWidth = 6.2; pressureRing.valueFontSize = 16.0; pressureRing.captionFontSize = 7.2;
+    pressureRing.captionText = PZLoc(@"pressure");
+    pressureRing.accent = PZAccent(PZAccentCPU);
+    pressureRing.a11yTitle = PZLoc(@"pressure");
+    [memCard addSubview:pressureRing];
+    PZSegmentRingView *memoryRing = [[PZSegmentRingView alloc] initWithFrame:NSMakeRect(108, 10, 78, 78)];
+    memoryRing.ringWidth = 6.2; memoryRing.valueFontSize = 16.0; memoryRing.captionFontSize = 7.2;
+    memoryRing.captionText = PZLoc(@"memory");
+    memoryRing.a11yTitle = PZLoc(@"memory");
+    [memCard addSubview:memoryRing];
+    NSArray<NSString *> *breakKeys = @[@"app", @"wired", @"compressed", @"cached", @"free"];
+    NSArray<NSColor *> *(^breakColors)(void) = ^NSArray<NSColor *> *{
+        return @[PZAccent(PZAccentMemory), PZAccent(PZAccentDisk), PZAccent(PZAccentGPU), PZAccent(PZAccentNetwork), PZSecondaryText()];
+    };
+    NSMutableArray<NSTextField *> *breakVals = [NSMutableArray array];
+    for (int i = 0; i < 5; i++) {
+        CGFloat y = 8 + i * 17;
+        PZDotView *dot = [[PZDotView alloc] initWithFrame:NSMakeRect(202, y + 4, 6, 6)];
+        dot.color = breakColors()[i];
+        [memCard addSubview:dot];
+        PZAddLabel(memCard, NSMakeRect(212, y, 66, 14), PZLoc(breakKeys[i]), PZText(9.5, NSFontWeightRegular), PZSecondaryText());
+        NSTextField *v = PZAddRightLabel(memCard, NSMakeRect(278, y, 78, 14), @"", PZDigits(9.5, NSFontWeightMedium), NSColor.labelColor);
+        [breakVals addObject:v];
+    }
+    PZAddLabel(memCard, NSMakeRect(14, 100, 70, 14), PZLoc(@"swap"), PZText(9.5, NSFontWeightMedium), PZSecondaryText());
+    NSTextField *swapVal = PZAddRightLabel(memCard, NSMakeRect(88, 100, 266, 14), @"", PZDigits(9.5, NSFontWeightMedium), PZSecondaryText());
+
+    // 3. Disk and network, side by side.
+    PZCardView *diskCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 266, 180, 110)];
+    [page addSubview:diskCard];
+    NSTextField *diskCap = PZCaptionLabel(PZLoc(@"disk"), nil);
+    diskCap.frame = NSMakeRect(12, 6, 120, 14);
+    [diskCard addSubview:diskCap];
+    NSURL *volumeURL = [NSURL fileURLWithPath:@"/"];
+    NSDictionary *volumeValues = [volumeURL resourceValuesForKeys:@[NSURLVolumeNameKey] error:NULL];
+    id volumeValue = volumeValues[NSURLVolumeNameKey];
+    NSString *volumeName = [volumeValue isKindOfClass:NSString.class] && [(NSString *)volumeValue length] > 0 ? volumeValue : PZLoc(@"disk");
+    NSTextField *diskName = PZAddLabel(diskCard, NSMakeRect(12, 22, 156, 15), volumeName, PZText(11.0, NSFontWeightSemibold), NSColor.labelColor);
+    NSTextField *diskAvailable = PZAddLabel(diskCard, NSMakeRect(12, 39, 156, 13), @"—", PZText(9.0, NSFontWeightRegular), PZSecondaryText());
+    NSTextField *diskRead = PZAddLabel(diskCard, NSMakeRect(12, 57, 76, 14), @"R —", PZDigits(9.5, NSFontWeightSemibold), PZAccent(PZAccentGPU));
+    NSTextField *diskWrite = PZAddLabel(diskCard, NSMakeRect(92, 57, 76, 14), @"W —", PZDigits(9.5, NSFontWeightSemibold), PZAccent(PZAccentMemory));
+    PZBarChartView *diskChart = [[PZBarChartView alloc] initWithFrame:NSMakeRect(12, 77, 156, 23)];
+    diskChart.sideBySide = YES;
+    diskChart.minScale = 1024.0;
+    diskChart.slotCount = 60;
+    diskChart.color = PZAccent(PZAccentGPU);
+    diskChart.secondColor = PZAccent(PZAccentMemory);
+    diskChart.accessibilityLabel = PZLoc(@"disk.history");
+    [diskCard addSubview:diskChart];
+
+    PZCardView *netCard = [[PZCardView alloc] initWithFrame:NSMakeRect(188, 266, 180, 110)];
+    [page addSubview:netCard];
+    NSTextField *netCap = PZCaptionLabel(PZLoc(@"network"), nil);
+    netCap.frame = NSMakeRect(12, 6, 120, 14);
+    [netCard addSubview:netCap];
+    NSTextField *txVal = PZAddLabel(netCard, NSMakeRect(12, 22, 78, 16), @"—", PZDigits(11.5, NSFontWeightSemibold), NSColor.labelColor);
+    PZDotView *txDot = [[PZDotView alloc] initWithFrame:NSMakeRect(12, 41, 6, 6)];
+    txDot.color = PZAccent(PZAccentCPU);
+    [netCard addSubview:txDot];
+    PZAddLabel(netCard, NSMakeRect(21, 35, 70, 14), PZLoc(@"upload"), PZText(8.5, NSFontWeightMedium), PZSecondaryText());
+    NSTextField *rxVal = PZAddLabel(netCard, NSMakeRect(96, 22, 72, 16), @"—", PZDigits(11.5, NSFontWeightSemibold), NSColor.labelColor);
+    PZDotView *rxDot = [[PZDotView alloc] initWithFrame:NSMakeRect(96, 41, 6, 6)];
+    rxDot.color = PZAccent(PZAccentMemory);
+    [netCard addSubview:rxDot];
+    PZAddLabel(netCard, NSMakeRect(105, 35, 68, 14), PZLoc(@"download"), PZText(8.5, NSFontWeightMedium), PZSecondaryText());
+    PZBarChartView *netChart = [[PZBarChartView alloc] initWithFrame:NSMakeRect(12, 56, 156, 42)];
+    netChart.sideBySide = YES;
+    netChart.minScale = 1024.0;
+    netChart.slotCount = 60;
+    netChart.color = PZAccent(PZAccentCPU);
+    netChart.secondColor = PZAccent(PZAccentMemory);
+    netChart.accessibilityLabel = PZLoc(@"network.bandwidth");
+    [netCard addSubview:netChart];
+
+    // 4. Sensors, power and clocks.
+    PZCardView *sensorCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 384, 368, 88)];
+    [page addSubview:sensorCard];
+    NSTextField *sensorCap = PZCaptionLabel(PZLoc(@"hover.sensors"), nil);
+    sensorCap.frame = NSMakeRect(12, 6, 300, 14);
+    [sensorCard addSubview:sensorCap];
+    NSArray<NSString *> *sensorKeys = @[@"hover.cpu.temp", @"hover.gpu.temp", @"hover.fans", @"hover.chip", @"hover.cpu.freq", @"hover.gpu.freq", @"hover.gpu.util", @"hover.vram"];
+    NSMutableArray<NSTextField *> *sensorVals = [NSMutableArray array];
+    for (int i = 0; i < 8; i++) {
+        int col = i % 4, row = i / 4;
+        CGFloat x = 12 + col * 87;
+        CGFloat y = row == 0 ? 23 : 53;
+        NSTextField *lab = PZMicroLabel(PZLoc(sensorKeys[i]), nil);
+        lab.frame = NSMakeRect(x, y, 83, 12);
+        [sensorCard addSubview:lab];
+        NSTextField *val = PZAddLabel(sensorCard, NSMakeRect(x, y + 11, 83, 16), @"—", PZDigits(11.5, NSFontWeightSemibold), NSColor.labelColor);
+        [sensorVals addObject:val];
+    }
+
+    // 5. Top CPU and memory processes.
+    PZCardView *procCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 480, 368, 152)];
+    [page addSubview:procCard];
+    NSTextField *cpuProcCap = PZCaptionLabel(PZLoc(@"hover.procs.cpu"), nil);
+    cpuProcCap.frame = NSMakeRect(12, 8, 166, 14);
+    [procCard addSubview:cpuProcCap];
+    NSTextField *memProcCap = PZCaptionLabel(PZLoc(@"hover.procs.mem"), nil);
+    memProcCap.frame = NSMakeRect(190, 8, 166, 14);
+    [procCard addSubview:memProcCap];
+    NSMutableArray<NSTextField *> *cpuProcNames = [NSMutableArray array], *cpuProcVals = [NSMutableArray array];
+    NSMutableArray<NSTextField *> *memProcNames = [NSMutableArray array], *memProcVals = [NSMutableArray array];
+    for (int i = 0; i < 5; i++) {
+        CGFloat y = 30 + i * 22;
+        [cpuProcNames addObject:PZAddLabel(procCard, NSMakeRect(12, y, 112, 15), @"", PZText(10.5, NSFontWeightRegular), PZSecondaryText())];
+        [cpuProcVals addObject:PZAddRightLabel(procCard, NSMakeRect(126, y, 52, 15), @"", PZDigits(10.5, NSFontWeightMedium), NSColor.labelColor)];
+        [memProcNames addObject:PZAddLabel(procCard, NSMakeRect(190, y, 112, 15), @"", PZText(10.5, NSFontWeightRegular), PZSecondaryText())];
+        [memProcVals addObject:PZAddRightLabel(procCard, NSMakeRect(304, y, 52, 15), @"", PZDigits(10.5, NSFontWeightMedium), NSColor.labelColor)];
+    }
+    NSTextField *cpuProcEmpty = PZAddLabel(procCard, NSMakeRect(12, 32, 150, 15), PZLoc(@"no.processes"), PZText(10.0, NSFontWeightRegular), PZTertiaryText());
+    NSTextField *memProcEmpty = PZAddLabel(procCard, NSMakeRect(190, 32, 150, 15), PZLoc(@"no.processes"), PZText(10.0, NSFontWeightRegular), PZTertiaryText());
+
+    *outApply = ^(NSDictionary *snap) {
+        NSDictionary *app = PZDict(snap, @"app");
+        NSDictionary *cpu = PZDict(snap, @"cpu");
+        NSDictionary *memory = PZDict(snap, @"memory");
+        NSDictionary *disk = PZDict(snap, @"disk");
+        NSDictionary *net = PZDict(snap, @"network");
+        NSDictionary *gpu = PZDict(snap, @"gpu");
+        NSDictionary *power = PZDict(snap, @"power");
+        NSDictionary *sensors = PZDict(snap, @"sensors");
+
+        double cpuTemp = -999.0, gpuTemp = -999.0;
+        for (NSDictionary *t in PZArr(sensors, @"temps")) {
+            if (![t isKindOfClass:NSDictionary.class]) continue;
+            NSString *label = PZStr(t, @"label");
+            double v = PZNum(t, @"celsius");
+            if ([label isEqualToString:@"cpu"]) cpuTemp = v;
+            if ([label isEqualToString:@"gpu"]) gpuTemp = v;
+        }
+        double pMhz = PZNum(power, @"p_mhz"), eMhz = PZNum(power, @"e_mhz");
+        double cpuMhz = pMhz > 0.0 ? pMhz : eMhz;
+        double gpuMhz = PZNum(gpu, @"freq_mhz");
+        if (gpuMhz <= 0.0) gpuMhz = PZNum(power, @"gpu_mhz");
+
+        NSMutableArray<NSString *> *metaParts = [NSMutableArray array];
+        if (cpuMhz > 0.0) [metaParts addObject:PZFormatFreq(cpuMhz)];
+        if (cpuTemp > -100.0) [metaParts addObject:PZFormatTemp(cpuTemp, NO)];
+        cpuMeta.stringValue = metaParts.count > 0 ? [metaParts componentsJoinedByString:@", "] : @"—";
+        cpuMeta.accessibilityLabel = [NSString stringWithFormat:@"%@ %@", PZLoc(@"cpu"), cpuMeta.stringValue];
+        double user = PZNum(cpu, @"user"), system = PZNum(cpu, @"system");
+        userLabel.stringValue = [NSString stringWithFormat:@"%@ %@", PZLoc(@"user"), PZFormatPercent(user)];
+        systemLabel.stringValue = [NSString stringWithFormat:@"%@ %@", PZLoc(@"system"), PZFormatPercent(system)];
+        [cpuChart updateValues:PZArr(cpu, @"user_history") second:PZArr(cpu, @"system_history")];
+        cpuChart.accessibilityLabel = [NSString stringWithFormat:@"%@ — %@ %@, %@ %@", PZLoc(@"cpu"), PZLoc(@"user"), PZFormatPercent(user), PZLoc(@"system"), PZFormatPercent(system)];
+        loadLabel.stringValue = [NSString stringWithFormat:@"%@ %.2f · %.2f · %.2f", PZLoc(@"hover.load"), PZNum(cpu, @"load1"), PZNum(cpu, @"load5"), PZNum(cpu, @"load15")];
+        uptimeLabel.stringValue = PZLocFormat(@"uptime", PZFormatUptime(PZU64(app, @"uptime")));
+
+        double pressurePct = MAX(0.0, MIN(100.0, PZNum(memory, @"pressure_pct")));
+        pressureRing.progress = pressurePct / 100.0;
+        pressureRing.valueText = PZFormatPercent(pressurePct);
+        int pressure = (int)PZNum(memory, @"pressure");
+        pressureRing.accent = pressure >= 4 ? PZAccent(PZAccentTemperature) : (pressure >= 2 ? NSColor.systemOrangeColor : PZAccent(PZAccentCPU));
+        pressureRing.a11yTitle = [NSString stringWithFormat:@"%@ %@", PZLoc(@"pressure"), PZFormatPercent(pressurePct)];
+        double memPct = PZNum(memory, @"percent");
+        memoryRing.valueText = PZFormatPercent(memPct);
+        double appB = PZNum(memory, @"app"), wired = PZNum(memory, @"wired"), comp = PZNum(memory, @"compressed"), cached = PZNum(memory, @"cached"), freeB = PZNum(memory, @"free");
+        memoryRing.maxValue = PZNum(memory, @"total");
+        [memoryRing setSegments:@[@(appB), @(wired), @(comp), @(cached), @(freeB)] colors:breakColors()];
+        memoryRing.a11yTitle = [NSString stringWithFormat:@"%@ %@", PZLoc(@"memory"), PZFormatPercent(memPct)];
+        NSArray<NSNumber *> *vals = @[@(appB), @(wired), @(comp), @(cached), @(freeB)];
+        for (int i = 0; i < 5; i++) breakVals[i].stringValue = PZFormatBytes(vals[i].doubleValue, NO);
+        swapVal.stringValue = [NSString stringWithFormat:@"%@ / %@", PZFormatBytes(PZNum(memory, @"swap_used"), NO), PZFormatBytes(PZNum(memory, @"swap_total"), NO)];
+
+        double dAvail = PZNum(disk, @"available");
+        diskAvailable.stringValue = PZLocFormat(@"available.format", PZFormatBytes(dAvail, NO));
+        double rd = PZNum(disk, @"read_bps"), wr = PZNum(disk, @"write_bps");
+        diskRead.stringValue = [NSString stringWithFormat:@"R %@", PZFormatBytes(rd, YES)];
+        diskWrite.stringValue = [NSString stringWithFormat:@"W %@", PZFormatBytes(wr, YES)];
+        [diskChart updateValues:PZArr(disk, @"read_history") second:PZArr(disk, @"write_history")];
+
+        double rx = PZNum(net, @"rx_bps"), tx = PZNum(net, @"tx_bps");
+        txVal.stringValue = PZFormatBytes(tx, YES);
+        rxVal.stringValue = PZFormatBytes(rx, YES);
+        [netChart updateValues:PZArr(net, @"tx_history") second:PZArr(net, @"rx_history")];
+
+        NSArray *fans = PZArr(sensors, @"fans");
+        double fanRPM = 0.0;
+        if (fans.count > 0 && [fans[0] isKindOfClass:NSDictionary.class]) fanRPM = PZNum(fans[0], @"actual");
+        BOOL pwrOK = PZBool(power, @"available");
+        BOOL gpuOK = PZBool(gpu, @"available");
+        sensorVals[0].stringValue = cpuTemp > -100.0 ? PZFormatTemp(cpuTemp, YES) : @"—";
+        sensorVals[1].stringValue = gpuTemp > -100.0 ? PZFormatTemp(gpuTemp, YES) : @"—";
+        sensorVals[2].stringValue = fanRPM > 0.0 ? PZFormatRPM(fanRPM) : @"—";
+        sensorVals[3].stringValue = pwrOK ? PZFormatWatts(PZNum(power, @"chip_mw")) : @"—";
+        sensorVals[4].stringValue = cpuMhz > 0.0 ? PZFormatFreq(cpuMhz) : @"—";
+        sensorVals[5].stringValue = gpuMhz > 0.0 ? PZFormatFreq(gpuMhz) : @"—";
+        sensorVals[6].stringValue = gpuOK ? PZFormatPercent(PZNum(gpu, @"device_util")) : @"—";
+        sensorVals[7].stringValue = gpuOK ? PZFormatBytes(PZNum(gpu, @"mem_in_use"), NO) : @"—";
+
+        NSArray *cpuTop = PZArr(cpu, @"top"), *memTop = PZArr(memory, @"top");
+        cpuProcEmpty.hidden = cpuTop.count > 0;
+        memProcEmpty.hidden = memTop.count > 0;
+        for (int i = 0; i < 5; i++) {
+            if (i < (int)cpuTop.count && [cpuTop[i] isKindOfClass:NSDictionary.class]) {
+                NSDictionary *p = cpuTop[i];
+                cpuProcNames[i].stringValue = PZStr(p, @"name");
+                cpuProcVals[i].stringValue = [NSString stringWithFormat:@"%.1f%%", PZNum(p, @"cpu")];
+                cpuProcNames[i].hidden = NO; cpuProcVals[i].hidden = NO;
+            } else {
+                cpuProcNames[i].hidden = YES; cpuProcVals[i].hidden = YES;
+            }
+            if (i < (int)memTop.count && [memTop[i] isKindOfClass:NSDictionary.class]) {
+                NSDictionary *p = memTop[i];
+                memProcNames[i].stringValue = PZStr(p, @"name");
+                memProcVals[i].stringValue = [NSString stringWithFormat:@"%.1f%%", PZNum(p, @"mem")];
+                memProcNames[i].hidden = NO; memProcVals[i].hidden = NO;
+            } else {
+                memProcNames[i].hidden = YES; memProcVals[i].hidden = YES;
+            }
+        }
+    };
+    return page;
+}
+
 #pragma mark - CPU page
 
 static PZPageView *PZBuildCPU(PZApplyBlock *outApply) {
@@ -2787,9 +3082,13 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 - (void)quitClicked:(id)sender;
 - (void)fanPresetClicked:(NSSegmentedControl *)sender;
 - (void)statusItemClicked:(id)sender;
+- (void)buildHoverCard;
+- (void)buildHoverPanel;
+- (void)showHoverCard;
+- (void)hideHoverCard;
 - (void)installHoverTimer;
 - (void)hoverTimerFired:(NSTimer *)timer;
-- (void)hoverEvaluateMouse:(NSPoint)mouse atTime:(NSTimeInterval)now buttonRect:(NSRect)buttonRect panelRect:(NSRect)panelRect;
+- (void)hoverEvaluateMouse:(NSPoint)mouse atTime:(NSTimeInterval)now buttonRect:(NSRect)buttonRect cardRect:(NSRect)cardRect;
 - (NSRect)statusButtonScreenRect;
 - (NSMenu *)buildStatusMenu;
 - (NSMenu *)buildSettingsMenu;
@@ -2799,6 +3098,10 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 @implementation PrismUiController {
     NSStatusItem *_statusItem;
     PZPanel *_panel;
+    PZPanel *_hoverPanel;
+    PZHoverBackgroundView *_hoverContainer;
+    PZApplyBlock _hoverApplier;
+    BOOL _hoverCardShown;
     NSView *_panelContainer;
     PZRootView *_rootView;
     PZBackdropView *_backdrop;
@@ -2816,6 +3119,7 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     int _pendingAction;
     id _localMonitor, _globalMonitor;
     NSWindow *_renderWindow;
+    NSWindow *_hoverRenderWindow;
     NSString *_renderDir;
     NSTimeInterval _openTime, _renderDelay;
     BOOL _renderedOnce;
@@ -2833,7 +3137,6 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     NSInteger _hoverTickCount;
     NSTimeInterval _hoverOpenDeadline;
     NSTimeInterval _hoverCloseDeadline;
-    BOOL _openedByHover;
     BOOL _menuOpen;
     BOOL _hoverSuppress;
 }
@@ -2851,6 +3154,7 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
         [self applyStoredAppearance];
         [self buildStatusItem];
         [self buildInterface];
+        [self buildHoverCard];
         if (_renderDir.length > 0) {
             [self setupRenderWindow];
         } else {
@@ -3241,6 +3545,33 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
         [_panelContainer addSubview:ve];
         [_panelContainer addSubview:_rootView];
     }
+    [self buildHoverPanel];
+}
+
+- (void)buildHoverCard {
+    _hoverContainer = [[PZHoverBackgroundView alloc] initWithFrame:NSMakeRect(0, 0, 400, 660)];
+    _hoverContainer.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    PZApplyBlock apply = nil;
+    PZPageView *content = PZBuildHoverCard(&apply);
+    content.frame = NSMakeRect(16, 14, 368, 632);
+    [_hoverContainer addSubview:content];
+    _hoverApplier = [apply copy];
+}
+
+- (void)buildHoverPanel {
+    _hoverPanel = [[PZPanel alloc] initWithContentRect:NSMakeRect(0, 0, 400, 660)
+                                             styleMask:(NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel)
+                                               backing:NSBackingStoreBuffered
+                                                 defer:NO];
+    _hoverPanel.opaque = NO;
+    _hoverPanel.backgroundColor = NSColor.clearColor;
+    _hoverPanel.hasShadow = YES;
+    _hoverPanel.level = NSPopUpMenuWindowLevel;
+    _hoverPanel.releasedWhenClosed = NO;
+    _hoverPanel.hidesOnDeactivate = NO;
+    _hoverPanel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorTransient;
+    _hoverContainer.frame = NSMakeRect(0, 0, 400, 660);
+    _hoverPanel.contentView = _hoverContainer;
 }
 
 - (void)setupRenderWindow {
@@ -3255,6 +3586,19 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     [_renderWindow setFrameOrigin:NSMakePoint(-8000, -8000)];
     _backdrop.hidden = NO;
     [_renderWindow orderFrontRegardless];
+    if (getenv("PRISM_RENDER_HOVER") != NULL) {
+        _hoverRenderWindow = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 400, 660)
+                                                          styleMask:NSWindowStyleMaskBorderless
+                                                            backing:NSBackingStoreBuffered
+                                                              defer:NO];
+        _hoverRenderWindow.releasedWhenClosed = NO;
+        _hoverRenderWindow.backgroundColor = NSColor.clearColor;
+        _hoverRenderWindow.opaque = NO;
+        _hoverContainer.frame = NSMakeRect(0, 0, 400, 660);
+        _hoverRenderWindow.contentView = _hoverContainer;
+        [_hoverRenderWindow setFrameOrigin:NSMakePoint(-8600, -8000)];
+        [_hoverRenderWindow orderFrontRegardless];
+    }
 }
 
 - (void)installMonitors {
@@ -3269,7 +3613,10 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
         (void)e;
         PrismUiController *s = weakSelf;
         if (!s) return;
-        dispatch_async(dispatch_get_main_queue(), ^{ [s closePopover]; });
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [s closePopover];
+            [s hideHoverCard];
+        });
     }];
 }
 
@@ -3301,40 +3648,46 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     _hoverTickCount += 1;
     if (_renderDir.length > 0 || getenv("PRISM_SELFTEST") != NULL) return;
     if (NSApp.modalWindow != nil) {
+        [self hideHoverCard];
         _hoverOpenDeadline = 0;
         _hoverCloseDeadline = 0;
         return;
     }
     NSRect buttonRect = [self statusButtonScreenRect];
     if (NSIsEmptyRect(buttonRect)) return;
-    NSRect panelRect = _panel ? _panel.frame : NSZeroRect;
-    [self hoverEvaluateMouse:[NSEvent mouseLocation] atTime:[NSDate timeIntervalSinceReferenceDate] buttonRect:buttonRect panelRect:panelRect];
+    NSRect cardRect = (_hoverCardShown && _hoverPanel) ? _hoverPanel.frame : NSZeroRect;
+    [self hoverEvaluateMouse:[NSEvent mouseLocation] atTime:[NSDate timeIntervalSinceReferenceDate] buttonRect:buttonRect cardRect:cardRect];
 }
 
-- (void)hoverEvaluateMouse:(NSPoint)mouse atTime:(NSTimeInterval)now buttonRect:(NSRect)buttonRect panelRect:(NSRect)panelRect {
+- (void)hoverEvaluateMouse:(NSPoint)mouse atTime:(NSTimeInterval)now buttonRect:(NSRect)buttonRect cardRect:(NSRect)cardRect {
     if (_menuOpen) {
         _hoverOpenDeadline = 0;
         _hoverCloseDeadline = 0;
         return;
     }
     BOOL overButton = NSPointInRect(mouse, buttonRect);
-    // After a click or a status menu, ignore the button until the pointer leaves
-    // so closing the panel does not immediately hover it open again.
+    // After a click or a status menu, ignore the item until the pointer leaves
+    // so closing the panel does not immediately hover the card back in.
     if (_hoverSuppress) {
         _hoverOpenDeadline = 0;
         if (!overButton) _hoverSuppress = NO;
         return;
     }
-    BOOL overPanel = _popoverShown && NSPointInRect(mouse, panelRect);
-    if (!_popoverShown) {
+    if (_popoverShown) {
+        _hoverOpenDeadline = 0;
+        _hoverCloseDeadline = 0;
+        if (_hoverCardShown) [self hideHoverCard];
+        return;
+    }
+    BOOL overCard = _hoverCardShown && NSPointInRect(mouse, cardRect);
+    if (!_hoverCardShown) {
         _hoverCloseDeadline = 0;
         if (overButton) {
             if (_hoverOpenDeadline <= 0.0) {
                 _hoverOpenDeadline = now + 0.15;
             } else if (now >= _hoverOpenDeadline) {
                 _hoverOpenDeadline = 0.0;
-                [self showPopover];
-                _openedByHover = _popoverShown;
+                [self showHoverCard];
             }
         } else {
             _hoverOpenDeadline = 0.0;
@@ -3342,11 +3695,7 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
         return;
     }
     _hoverOpenDeadline = 0.0;
-    if (!_openedByHover) {
-        _hoverCloseDeadline = 0.0;
-        return;
-    }
-    if (overButton || overPanel) {
+    if (overButton || overCard) {
         _hoverCloseDeadline = 0.0;
         return;
     }
@@ -3354,12 +3703,38 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
         _hoverCloseDeadline = now + 0.35;
     } else if (now >= _hoverCloseDeadline) {
         _hoverCloseDeadline = 0.0;
-        [self closePopover];
+        [self hideHoverCard];
+    }
+}
+
+- (void)showHoverCard {
+    if (_hoverCardShown || _popoverShown || !_hoverPanel || !_statusItem.button || !_statusItem.button.window) return;
+    if (_snapshot && _hoverApplier) _hoverApplier(_snapshot);
+    NSRect screenRect = [self statusButtonScreenRect];
+    NSScreen *screen = _statusItem.button.window.screen ?: NSScreen.mainScreen;
+    NSRect vf = screen ? screen.visibleFrame : NSMakeRect(0, 0, 1440, 900);
+    CGFloat w = 400.0, h = 660.0;
+    CGFloat x = round(NSMidX(screenRect) - w / 2.0);
+    x = MAX(NSMinX(vf) + 8.0, MIN(x, NSMaxX(vf) - w - 8.0));
+    CGFloat y = NSMinY(screenRect) - h - 6.0;
+    if (y < NSMinY(vf) + 8.0) y = NSMinY(vf) + 8.0;
+    [_hoverPanel setFrame:NSMakeRect(x, y, w, h) display:YES];
+    [_hoverPanel orderFrontRegardless];
+    _hoverCardShown = _hoverPanel.isVisible;
+    _hoverCloseDeadline = 0.0;
+}
+
+- (void)hideHoverCard {
+    _hoverCloseDeadline = 0.0;
+    if (_hoverCardShown || _hoverPanel.isVisible) {
+        _hoverCardShown = NO;
+        [_hoverPanel orderOut:nil];
     }
 }
 
 - (void)showPopover {
     if (!_panel || !_statusItem.button || !_statusItem.button.window) return;
+    [self hideHoverCard];
     NSRect screenRect = [self statusButtonScreenRect];
     NSScreen *screen = _statusItem.button.window.screen ?: NSScreen.mainScreen;
     NSRect vf = screen ? screen.visibleFrame : NSMakeRect(0, 0, 1440, 900);
@@ -3381,7 +3756,7 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 - (void)closePopover {
     _hoverOpenDeadline = 0.0;
     _hoverCloseDeadline = 0.0;
-    _openedByHover = NO;
+    [self hideHoverCard];
     if (_popoverShown) {
         _popoverShown = NO;
         [_panel orderOut:nil];
@@ -3397,27 +3772,19 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     (void)sender;
     NSEvent *event = NSApp.currentEvent;
     _hoverSuppress = YES;
+    _hoverOpenDeadline = 0.0;
+    [self hideHoverCard];
     if (event != nil && (event.type == NSEventTypeRightMouseUp || ((event.modifierFlags & NSEventModifierFlagControl) && event.type == NSEventTypeLeftMouseUp))) {
         [self showStatusMenu];
         return;
     }
-    _hoverOpenDeadline = 0.0;
-    if (_popoverShown) {
-        // A click on a hover-opened panel pins it instead of immediately closing it.
-        if (_openedByHover) {
-            _openedByHover = NO;
-            _hoverCloseDeadline = 0.0;
-            return;
-        }
-        [self closePopover];
-    } else {
-        [self showPopover];
-        _openedByHover = NO;
-    }
+    if (_popoverShown) [self closePopover];
+    else [self showPopover];
 }
 
 - (void)showStatusMenu {
     if (!_statusItem.button) return;
+    [self hideHoverCard];
     _hoverOpenDeadline = 0.0;
     _hoverCloseDeadline = 0.0;
     _menuOpen = YES;
@@ -3650,6 +4017,7 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
         [self applyHeader:snap];
         if (_renderDir.length == 0) [self applyVisiblePage];
     }
+    if (_hoverCardShown && _hoverApplier) _hoverApplier(snap);
 }
 
 #pragma mark Rendering test
@@ -3692,6 +4060,33 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
             [png writeToFile:file atomically:YES];
         }
     }
+    if (_hoverRenderWindow && _hoverContainer && _hoverApplier) {
+        for (NSString *appName in appearances) {
+            _hoverRenderWindow.appearance = [NSAppearance appearanceNamed:appName];
+            _hoverApplier(_snapshot);
+            [_hoverContainer setNeedsDisplay:YES];
+            [_hoverContainer layoutSubtreeIfNeeded];
+            [_hoverContainer displayIfNeeded];
+            CGFloat scale = 1.0;
+            const char *scaleEnv = getenv("PRISM_RENDER_SCALE");
+            if (scaleEnv != NULL) scale = MAX(1.0, MIN(4.0, atof(scaleEnv)));
+            NSBitmapImageRep *rep = nil;
+            if (scale > 1.0) {
+                rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+                                                               pixelsWide:(NSInteger)lround(NSWidth(_hoverContainer.bounds) * scale)
+                                                               pixelsHigh:(NSInteger)lround(NSHeight(_hoverContainer.bounds) * scale)
+                                                                bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO
+                                                             colorSpaceName:NSCalibratedRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+                rep.size = _hoverContainer.bounds.size;
+            } else {
+                rep = [_hoverContainer bitmapImageRepForCachingDisplayInRect:_hoverContainer.bounds];
+            }
+            [_hoverContainer cacheDisplayInRect:_hoverContainer.bounds toBitmapImageRep:rep];
+            NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+            NSString *file = [_renderDir stringByAppendingPathComponent:[NSString stringWithFormat:@"hovercard-%@.png", [appName isEqualToString:NSAppearanceNameDarkAqua] ? @"dark" : @"light"]];
+            [png writeToFile:file atomically:YES];
+        }
+    }
     [self showPage:previousTab];
 }
 
@@ -3722,48 +4117,51 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
            wasShown, openedFlag, openedShown, openedShownLater, closedFlag, closedShown);
     check(@"panel toggles open then closed", !wasShown && openedFlag && openedShown && closedFlag && closedShown);
 
-    // Hover-to-open: 150 ms open delay, 350 ms grace to travel into the panel,
-    // and a click on a hover-opened panel pins it before a second click closes it.
+    // Hover statistics card: 150 ms open delay, 350 ms grace to travel from the
+    // menu bar item into the card, and no hover while the main panel is open.
     [self closePopover];
+    [self hideHoverCard];
     _hoverSuppress = NO;
     _hoverTickCount = 0;
     [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.2]];
     BOOL timerTicks = _hoverTickCount > 0;
     NSRect hoverButton = NSMakeRect(500, 900, 40, 22);
-    NSRect hoverPanel = NSMakeRect(480, 300, 400, 600);
-    [self hoverEvaluateMouse:NSMakePoint(510, 910) atTime:100.0 buttonRect:hoverButton panelRect:hoverPanel];
-    BOOL hoverNotYet = !_popoverShown;
-    [self hoverEvaluateMouse:NSMakePoint(510, 910) atTime:100.16 buttonRect:hoverButton panelRect:hoverPanel];
-    BOOL hoverOpened = _popoverShown && _openedByHover;
-    [self hoverEvaluateMouse:NSMakePoint(10, 10) atTime:100.20 buttonRect:hoverButton panelRect:hoverPanel];
-    [self hoverEvaluateMouse:NSMakePoint(600, 500) atTime:100.30 buttonRect:hoverButton panelRect:hoverPanel];
-    [self hoverEvaluateMouse:NSMakePoint(600, 500) atTime:100.80 buttonRect:hoverButton panelRect:hoverPanel];
-    BOOL hoverStayed = _popoverShown;
-    [self hoverEvaluateMouse:NSMakePoint(10, 10) atTime:100.85 buttonRect:hoverButton panelRect:hoverPanel];
-    BOOL hoverNotPremature = _popoverShown;
-    [self hoverEvaluateMouse:NSMakePoint(10, 10) atTime:101.30 buttonRect:hoverButton panelRect:hoverPanel];
-    BOOL hoverClosed = !_popoverShown;
-    printf("SELFTEST INFO hover timerTicks=%d notYet=%d opened=%d stayed=%d notPremature=%d closed=%d\n", timerTicks, hoverNotYet, hoverOpened, hoverStayed, hoverNotPremature, hoverClosed);
-    check(@"hover timer, open delay and grace close work", timerTicks && hoverNotYet && hoverOpened && hoverStayed && hoverNotPremature && hoverClosed);
+    NSRect hoverCard = NSMakeRect(480, 140, 400, 660);
+    [self hoverEvaluateMouse:NSMakePoint(510, 910) atTime:100.0 buttonRect:hoverButton cardRect:hoverCard];
+    BOOL cardNotYet = !_hoverCardShown;
+    [self hoverEvaluateMouse:NSMakePoint(510, 910) atTime:100.16 buttonRect:hoverButton cardRect:hoverCard];
+    BOOL cardOpened = _hoverCardShown && _hoverPanel.isVisible && !_popoverShown && !_panel.isVisible;
+    [self hoverEvaluateMouse:NSMakePoint(10, 10) atTime:100.20 buttonRect:hoverButton cardRect:hoverCard];
+    BOOL cardStillOpen = _hoverCardShown;
+    [self hoverEvaluateMouse:NSMakePoint(600, 500) atTime:100.30 buttonRect:hoverButton cardRect:hoverCard];
+    [self hoverEvaluateMouse:NSMakePoint(600, 500) atTime:100.80 buttonRect:hoverButton cardRect:hoverCard];
+    BOOL cardStayed = _hoverCardShown;
+    [self hoverEvaluateMouse:NSMakePoint(10, 10) atTime:100.85 buttonRect:hoverButton cardRect:hoverCard];
+    BOOL cardNotPremature = _hoverCardShown;
+    [self hoverEvaluateMouse:NSMakePoint(10, 10) atTime:101.30 buttonRect:hoverButton cardRect:hoverCard];
+    BOOL cardClosed = !_hoverCardShown && !_hoverPanel.isVisible;
+    printf("SELFTEST INFO hoverCard timerTicks=%d notYet=%d opened=%d still=%d stayed=%d notPremature=%d closed=%d\n", timerTicks, cardNotYet, cardOpened, cardStillOpen, cardStayed, cardNotPremature, cardClosed);
+    check(@"hover timer, card open delay and grace close work", timerTicks && cardNotYet && cardOpened && cardStillOpen && cardStayed && cardNotPremature && cardClosed);
 
-    [self hoverEvaluateMouse:NSMakePoint(510, 910) atTime:200.0 buttonRect:hoverButton panelRect:hoverPanel];
-    [self hoverEvaluateMouse:NSMakePoint(510, 910) atTime:200.16 buttonRect:hoverButton panelRect:hoverPanel];
-    BOOL hoverOpenedAgain = _popoverShown && _openedByHover;
+    [self hoverEvaluateMouse:NSMakePoint(510, 910) atTime:200.0 buttonRect:hoverButton cardRect:hoverCard];
+    [self hoverEvaluateMouse:NSMakePoint(510, 910) atTime:200.16 buttonRect:hoverButton cardRect:hoverCard];
+    BOOL cardBeforeClick = _hoverCardShown && !_popoverShown;
     [self statusItemClicked:nil];
-    BOOL hoverPinned = _popoverShown && !_openedByHover;
+    BOOL panelOpened = _popoverShown && _panel.isVisible && !_hoverCardShown;
     [self statusItemClicked:nil];
-    BOOL pinnedClosed = !_popoverShown;
-    // The click suppresses hover-open while the pointer stays on the item;
-    // moving away and hovering again opens the panel again.
-    [self hoverEvaluateMouse:NSMakePoint(510, 910) atTime:200.6 buttonRect:hoverButton panelRect:hoverPanel];
-    BOOL stillSuppressed = !_popoverShown;
-    [self hoverEvaluateMouse:NSMakePoint(10, 10) atTime:200.7 buttonRect:hoverButton panelRect:hoverPanel];
-    [self hoverEvaluateMouse:NSMakePoint(510, 910) atTime:200.8 buttonRect:hoverButton panelRect:hoverPanel];
-    [self hoverEvaluateMouse:NSMakePoint(510, 910) atTime:200.98 buttonRect:hoverButton panelRect:hoverPanel];
-    BOOL reopened = _popoverShown && _openedByHover;
-    printf("SELFTEST INFO hoverPin opened=%d pinned=%d closed=%d suppressed=%d reopened=%d\n", hoverOpenedAgain, hoverPinned, pinnedClosed, stillSuppressed, reopened);
-    check(@"click pins a hover-opened panel, then toggles closed", hoverOpenedAgain && hoverPinned && pinnedClosed && stillSuppressed && reopened);
+    BOOL panelClosed = !_popoverShown;
+    // The click suppresses hover while the pointer stays on the item; moving
+    // away and hovering again brings the card back.
+    [self hoverEvaluateMouse:NSMakePoint(510, 910) atTime:200.6 buttonRect:hoverButton cardRect:hoverCard];
+    BOOL stillSuppressed = !_hoverCardShown;
+    [self hoverEvaluateMouse:NSMakePoint(10, 10) atTime:200.7 buttonRect:hoverButton cardRect:hoverCard];
+    [self hoverEvaluateMouse:NSMakePoint(510, 910) atTime:200.8 buttonRect:hoverButton cardRect:hoverCard];
+    [self hoverEvaluateMouse:NSMakePoint(510, 910) atTime:200.98 buttonRect:hoverButton cardRect:hoverCard];
+    BOOL cardReopened = _hoverCardShown && _hoverPanel.isVisible && !_popoverShown;
+    printf("SELFTEST INFO hoverClick card=%d panelOpened=%d panelClosed=%d suppressed=%d reopened=%d\n", cardBeforeClick, panelOpened, panelClosed, stillSuppressed, cardReopened);
+    check(@"click opens the panel from the hover card and suppresses hover reopen", cardBeforeClick && panelOpened && panelClosed && stillSuppressed && cardReopened);
     [self closePopover];
+    _hoverSuppress = YES;
 
     NSMenu *statusMenu = [self buildStatusMenu];
     check(@"status menu builds", statusMenu.numberOfItems >= 7);
@@ -3900,6 +4298,8 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     if (_globalMonitor) { [NSEvent removeMonitor:_globalMonitor]; _globalMonitor = nil; }
     [[NSNotificationCenter defaultCenter] removeObserver:self];
     [self closePopover];
+    [self hideHoverCard];
+    if (_hoverPanel) _hoverPanel = nil;
     if (_statusItem) {
         [NSStatusBar.systemStatusBar removeStatusItem:_statusItem];
         _statusItem = nil;

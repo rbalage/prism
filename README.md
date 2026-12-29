@@ -12,6 +12,8 @@ Universal binary: **arm64 + x86_64**, minimum **macOS 15.0**. The interface is a
 
 ![Prism Dashboard](docs/screenshots/dashboard-dark.png)
 
+![Prism hover statistics card](docs/screenshots/hovercard-dark.png)
+
 | CPU | Memory | Sensors |
 |---|---|---|
 | ![CPU](docs/screenshots/cpu-dark.png) | ![Memory](docs/screenshots/memory-dark.png) | ![Sensors](docs/screenshots/sensors-dark.png) |
@@ -20,13 +22,13 @@ Universal binary: **arm64 + x86_64**, minimum **macOS 15.0**. The interface is a
 |---|---|---|
 | ![Weather](docs/screenshots/weather-dark.png) | ![Clock](docs/screenshots/clock-dark.png) | ![Rules](docs/screenshots/rules-dark.png) |
 
-More screenshots live in [`docs/screenshots/`](docs/screenshots/): all 13 pages in light and dark mode, plus Hungarian and no-macmon states. Retina (2x) renders used by the product page are in [`docs/screenshots-hi/`](docs/screenshots-hi/).
+More screenshots live in [`docs/screenshots/`](docs/screenshots/): all 13 pages in light and dark mode, the hover statistics card, plus Hungarian and no-macmon states. Retina (2x) renders used by the product page are in [`docs/screenshots-hi/`](docs/screenshots-hi/).
 
 ## Features
 
 **Menu bar**
 - One combined status item drawn as a single frosted capsule: a 15-bar history sparkline (the last 15 seconds of CPU, or memory in memory-only mode) and the live reading, with light and dark menu bar variants. It is redrawn when the text changes and every fourth tick for the sparkline, and carries a detailed tooltip (host, CPU, memory, battery, network).
-- Hovering over the item opens the panel after 150 ms; moving the pointer out of both the item and the panel closes it after a 350 ms grace period. Clicking pins a hover-opened panel, and a normal click toggles it open or closed. Right click (or Control-click) opens a menu with Refresh, Pause/Resume, Settings, About and Quit.
+- Hovering over the item shows an iStat-style detailed statistics card after 150 ms: CPU user/system history, load and uptime, memory pressure + segmented composition + breakdown + swap, disk and network rates with sparklines, CPU/GPU temperatures and clocks, GPU usage, VRAM, fans, chip power and the top CPU / memory processes. Moving the pointer out of both the item and the card closes it after a 350 ms grace period. Clicking opens the full panel; right click (or Control-click) opens a menu with Refresh, Pause/Resume, Settings, About and Quit.
 - Four menu bar layouts under Settings → Menu Bar: CPU + memory, CPU only, memory only, or CPU + memory + network.
 
 **Panel — 13 pages**
@@ -48,7 +50,7 @@ More screenshots live in [`docs/screenshots/`](docs/screenshots/): all 13 pages 
 - Header: Pause/Resume, Refresh, Settings menu (appearance, °C/°F, weather city, rule thresholds, menu bar mode, Launch at Login via `SMAppService`, notification toggle). All preferences persist in `NSUserDefaults`.
 - On quit, SIGTERM, SIGINT or SIGHUP, Blood stops cleanly; if manual fan control was used, every fan is restored to automatic mode.
 - Bilingual interface (English/Hungarian) following the system language; `PRISM_LANG=hu|en` for development.
-- The panel is a borderless, non-activating `NSPanel` (`NSGlassEffectView` on macOS 26+, `NSVisualEffectView` fallback) that closes on an outside click, Esc, app deactivation, or after a hover-opened panel loses the pointer for the grace period.
+- The panel is a borderless, non-activating `NSPanel` (`NSGlassEffectView` on macOS 26+, `NSVisualEffectView` fallback) that closes on an outside click, Esc, or app deactivation. The hover statistics card is a separate non-activating rounded panel that updates live from the snapshot and never steals focus; clicking the menu bar item hides it and opens the full panel.
 
 ## Architecture
 
@@ -123,7 +125,7 @@ BLOOD=~/.blood/toolchains/v0.0.25/blood
 $BLOOD check
 $BLOOD test                     # 34 tests (formatting, rules, weather, moon, CPU breakdown, fan clamp, …)
 PRISM_SELFTEST=1 ~/Applications/Prism.app/Contents/MacOS/prism
-# -> SELFTEST RESULT pass=21 fail=0 (panel toggle, hover open/close, 13 pages, menus, action codes, settings)
+# -> SELFTEST RESULT pass=21 fail=0 (panel toggle, hover card open/close, 13 pages, menus, action codes, settings)
 ```
 
 **Off-screen render harness:**
@@ -135,7 +137,7 @@ PRISM_RENDER_DIR=docs/screenshots-hi PRISM_RENDER_DELAY=22 PRISM_RENDER_SCALE=2 
 # -> 800×1200 retina renders used by the product page
 ```
 
-Developer switches: `PRISM_LANG=hu|en`, `PRISM_NO_MACMON=1`, `PRISM_LEGACY_UI=1`, `PRISM_AUTO_OPEN=1`, `PRISM_AUTO_TAB=<0..12>`, `PRISM_STATUSBAR_APPEARANCE=light|dark`, `PRISM_SELFTEST=1`.
+Developer switches: `PRISM_LANG=hu|en`, `PRISM_NO_MACMON=1`, `PRISM_LEGACY_UI=1`, `PRISM_AUTO_OPEN=1`, `PRISM_AUTO_TAB=<0..12>`, `PRISM_RENDER_HOVER=1` (adds `hovercard-{dark,light}.png` to the render dir), `PRISM_STATUSBAR_APPEARANCE=light|dark`, `PRISM_SELFTEST=1`.
 
 ## Product page
 
@@ -145,7 +147,7 @@ The GitHub Pages site lives in [`docs/`](docs/) and is served from the `main` br
 
 - Weather uses six preset cities (no free-form coordinates or automatic geolocation); the forecast covers the next 5 hours and 4 days.
 - World clocks are a fixed list of five cities; the calendar shows the current month only.
-- Temperature sensors are the CPU/GPU averages provided by `macmon`; additional sensors (per-core temperatures, SSD/battery temperature, voltages/currents) are not available from the sources used. Power, clock and activity sensors appear on the Power and Sensors pages. Because battery temperature is not exposed, the compact Dashboard's BAT mini ring shows battery charge and time remaining instead.
+- Temperature sensors are the CPU/GPU averages provided by `macmon`; additional sensors (per-core temperatures, SSD/battery temperature, voltages/currents) are not available from the sources used. Power, clock and activity sensors appear on the Power and Sensors pages. Because battery temperature is not exposed, the compact Dashboard's BAT mini ring shows battery charge and time remaining instead. The hover card reads the boot volume only (Prism does not track multiple volumes or per-process disk I/O) and lists top CPU / memory processes rather than GPU processes.
 - Dashboard's pressure percentage is a Prism metric — wired, compressed and swapped memory as a share of physical RAM — while its colour follows the kernel memory-pressure level. The CPU User/System split is computed from the same Mach tick counters as total CPU usage.
 - S.M.A.R.T. reads the boot volume (`/`) only.
 - Bluetooth batteries only appear for connected accessories that expose IOKit battery properties; none was connected on the test machine, so only the empty state was verified live (collector and UI path are covered by compilation and unit-level checks).

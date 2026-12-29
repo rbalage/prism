@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Prism — a calm instrument panel for the macOS menu bar</title>
-  <meta name="description" content="Prism is a native macOS menu-bar system monitor written in Blood and AppKit. Thirteen panels, real history graphs, hover-to-open panel, Liquid Glass on macOS 26+, 1.28% idle CPU.">
+  <meta name="description" content="Prism is a native macOS menu-bar system monitor written in Blood and AppKit. Thirteen panels, real history graphs, hover statistics card, Liquid Glass on macOS 26+, 1.28% idle CPU.">
   <meta name="theme-color" content="#eef4f5">
   <link rel="canonical" href="https://rbalage.github.io/prism/">
   <meta property="og:type" content="website">
@@ -50,7 +50,7 @@
       <div class="hero-copy">
         <p class="status-line"><span class="status-dot" aria-hidden="true"></span><span data-i18n="hero.status">macOS 15+ · Universal · v1.0.0</span></p>
         <h1 id="hero-title" data-i18n="hero.title">A calm instrument panel for the macOS menu bar.</h1>
-        <p class="lead" data-i18n="hero.lead">Prism reads the Mac’s sensors, memory, network, power and weather in one native panel. Thirteen pages, real 60-sample history, hover-to-open panel, Liquid Glass on macOS 26 and later — and 1.28% idle CPU on an M4 Max.</p>
+        <p class="lead" data-i18n="hero.lead">Prism reads the Mac’s sensors, memory, network, power and weather in one native panel. Thirteen pages, real 60-sample history, hover statistics card, Liquid Glass on macOS 26 and later — and 1.28% idle CPU on an M4 Max.</p>
         <div class="actions">
           <a class="btn btn-primary" href="https://github.com/rbalage/prism/releases/latest">
             <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M7.25 1.75a.75.75 0 0 1 1.5 0v7.19l2.22-2.22a.75.75 0 1 1 1.06 1.06l-3.5 3.5a.75.75 0 0 1-1.06 0l-3.5-3.5a.75.75 0 0 1 1.06-1.06l2.22 2.22V1.75Zm-4.5 9.5a.75.75 0 0 1 .75.75v1.25h9V12a.75.75 0 0 1 1.5 0v1.5a1.25 1.25 0 0 1-1.25 1.25h-9.5A1.25 1.25 0 0 1 2 13.5V12a.75.75 0 0 1 .75-.75Z"/></svg>
@@ -121,7 +121,7 @@
             <button class="mode-btn" type="button" data-mode="2" aria-pressed="false" data-i18n="mb.mode2">Memory only</button>
             <button class="mode-btn" type="button" data-mode="3" aria-pressed="false" data-i18n="mb.mode3">CPU + Memory + Network</button>
           </div>
-          <p class="demo-note" data-i18n="mb.illustration">This is how the real item looks on macOS: Prism draws its status item as one frosted capsule, a live sparkline plus the reading, with light and dark menu bar variants. Hovering opens the panel; clicking pins it; right-click opens the menu. The preview uses fixed sample values.</p>
+          <p class="demo-note" data-i18n="mb.illustration">This is how the real item looks on macOS: Prism draws its status item as one frosted capsule, a live sparkline plus the reading, with light and dark menu bar variants. Hovering shows a detailed statistics card; clicking opens the full panel; right-click opens the menu. The preview uses fixed sample values.</p>
         </div>
 
         <div class="mb-notes">
@@ -131,7 +131,7 @@
           </div>
           <div>
             <h3 data-i18n="mb.note2.t">Out of the way</h3>
-            <p data-i18n="mb.note2.b">Hovering opens the panel after 150 ms and leaving it closes it after a short grace period. Click to pin, or press Esc or click elsewhere to dismiss.</p>
+            <p data-i18n="mb.note2.b">Hovering shows a detailed stats card after 150 ms and leaving it closes it after a short grace period. Click opens the full panel; Esc or clicking elsewhere dismisses it.</p>
           </div>
           <div>
             <h3 data-i18n="mb.note3.t">Right-click</h3>
