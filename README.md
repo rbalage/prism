@@ -1,225 +1,153 @@
 # Prism
 
-**Product page:** [rbalage.github.io/prism](https://rbalage.github.io/prism/) · **Letöltés:** [Releases](https://github.com/rbalage/prism/releases/latest) · **Licenc:** MIT
+**Product page:** [rbalage.github.io/prism](https://rbalage.github.io/prism/) · **Download:** [Releases](https://github.com/rbalage/prism/releases/latest) · **License:** MIT
 
-**Prism** (korábban iStat) egy könnyű, natív macOS menüsávos rendszerfigyelő. A teljes
-adatgyűjtés, a történetek, az ütemezés, a ventilátorvezérlés döntései, a szabálymotor és a
-UI-nak küldött pillanatkép **Blood** nyelven készülnek; a natív AppKit réteg csak rajzol és
-eseményeket jelent vissza. A megjelenés a Bjango iStat Menus 7.5 nyelvezetét követi, valódi
-Liquid Glass panelellel macOS 26/27-en.
+**Prism** (originally iStat) is a lightweight, native macOS menu-bar system monitor. All collection, history, scheduling, fan-control decisions, the rule engine and the snapshot encoding are written in **Blood**; the native AppKit layer only draws and reports events back. The look follows the language of Bjango's iStat Menus 7.5, with real Liquid Glass on macOS 26/27 (and a clean fallback on older systems).
 
-Univerzális bináris: **arm64 + x86_64**, minimum **macOS 15.0**.
+Universal binary: **arm64 + x86_64**, minimum **macOS 15.0**. The interface is available in English and Hungarian.
 
-![Prism áttekintés](docs/screenshots/overview-dark.png)
+![Prism overview](docs/screenshots/overview-dark.png)
 
-| CPU | Memória | Érzékelők |
+| CPU | Memory | Sensors |
 |---|---|---|
-| ![CPU](docs/screenshots/cpu-dark.png) | ![Memória](docs/screenshots/memory-dark.png) | ![Szenzorok](docs/screenshots/sensors-dark.png) |
+| ![CPU](docs/screenshots/cpu-dark.png) | ![Memory](docs/screenshots/memory-dark.png) | ![Sensors](docs/screenshots/sensors-dark.png) |
 
-| Időjárás | Óra / naptár | Értesítési szabályok |
+| Weather | Clock & calendar | Alerts & rules |
 |---|---|---|
-| ![Időjárás](docs/screenshots/weather-dark.png) | ![Óra](docs/screenshots/clock-dark.png) | ![Szabályok](docs/screenshots/rules-dark.png) |
+| ![Weather](docs/screenshots/weather-dark.png) | ![Clock](docs/screenshots/clock-dark.png) | ![Rules](docs/screenshots/rules-dark.png) |
 
-További képek a [`docs/screenshots/`](docs/screenshots/) mappában: mind a 12 oldal világos és
-sötét módban (24 kép), valamint magyar nyelvű és `macmon` nélküli állapotok (11 kép).
+More screenshots live in [`docs/screenshots/`](docs/screenshots/): all 12 pages in light and dark mode, plus Hungarian and no-macmon states. Retina (2x) renders used by the product page are in [`docs/screenshots-hi/`](docs/screenshots-hi/).
 
-## Funkciók
+## Features
 
-**Menüsáv**
-- Egy kombinált status item valós CPU-történet-sparkline-nal és `15%  RAM 82%` összegzéssel,
-  részletes tooltippel (host, CPU, memória, akku, hálózat).
-- Bal klikk: panel nyitása/zárása. Jobb klikk (vagy Control-klikk): menü (Frissítés most,
-  Szüneteltetés/Folytatás, Beállítások, Névjegy, Kilépés).
-- A panel saját borderless `NSPanel` (`NSPopUpMenuWindowLevel`, nem aktiváló, minden Space-en
-  és fullscreen felett): macOS 26+ esetén `NSGlassEffectView` (Regular, 18 pt sarok), régebbi
-  rendszeren / `PRISM_LEGACY_UI=1` esetén `NSVisualEffectView` + fejléc gombok
-  `NSBezelStyleToolbar` stílusban. Kattintás máshova, Esc vagy app-váltás bezárja.
+**Menu bar**
+- One combined status item with a real CPU history sparkline and a `15%  RAM 82%` summary, plus a detailed tooltip (host, CPU, memory, battery, network).
+- Left click opens the panel; right click (or Control-click) opens a menu with Refresh, Pause/Resume, Settings, About and Quit.
+- Four menu bar layouts under Settings → Menu Bar: CPU + memory, CPU only, memory only, or CPU + memory + network.
 
-**Panel – 12 oldal**
-- **Áttekintés:** 2×3 csempe: CPU, memória, hálózat, lemez, GPU, akku/energia; élő
-  mikro-grafikonokkal és ring gauge-okkal.
-- **CPU:** használat ring, load average (1/5/15 m), magszám (P+E), 60 másodperces előzmény
-  oszlopdiagram, magonkénti használat, top CPU-fogyasztó folyamatok.
-- **Memória:** memória- és swap-ring, memória-nyomás, részletes bontás (App, Wired,
-  Compressed, Cached, Free), előzmény grafikon, top memóriafogyasztók.
-- **Lemez:** kapacitás sáv, **S.M.A.R.T. állapot** (aszinkron `diskutil`, 5 percenként),
-  olvasás/írás sebesség tükrözött előzmény grafikonnal, I/O összesen és kapacitás sorok.
-- **Hálózat:** letöltés/feltöltés, tükrözött sávszélesség-előzmény, helyi IP-cím, **nyilvános IP,
-  késleltetés (ping) és internet-elérhetőség** (aszinkron `curl`, 5 percenként), aktív interfészek
-  száma, összes fogadott/küldött adat.
-- **GPU:** használat ring, renderer/tiler, hőmérséklet és frekvencia (macmonból, ha van),
-  előzmény grafikon, GPU-memória (in use / allocated / Metal eszköz).
-- **Akku:** töltöttségi ring, állapot, hátralévő idő, health, ciklusszám, előzmény;
-  asztali Macen „Running on AC power” üres állapot. Alul **Bluetooth-kellékek akkuja**
-  (IOKit `AppleDeviceManagementHIDEventService` / `IOBluetoothDevice` battery property-k).
-- **Érzékelők:** CPU/GPU hőmérséklet (macmon), ventilátoronként valós RPM, célérték,
-  min–max tartomány sáv, Auto / Quiet / Balanced / Max vezérlés; írási hiba esetén azonnal
-  letiltja a vezérlést és jelzi, hogy az SMC-végpont csak olvasható. Alsó „Power & Clocks”
-  panel: P/E-mag és GPU órajel, CPU/GPU aktivitás, összes lapkakártya-energia.
-- **Energia:** chip-energia ring, CPU/GPU/ANE/System/**All**/**RAM** bontás, P/E/GPU frekvencia
-  és aktivitás, 60 másodperces teljesítmény-előzmény; `macmon` hiányában érthető üres állapot.
-- **Időjárás + csillagászat:** Open-Meteo (kulcs nélkül, aszinkron `curl`, 10 percenként),
-  **6 választható helyszín** (Budapest, London, New York, Los Angeles, Tokió, Sydney – Beállítások
-  → Weather Location): aktuális hőmérséklet, hőérzet, WMO leírás és SF Symbol, napi max/min,
-  6 feltétel (szél + irány, páratartalom, légnyomás, felhőzet, csapadék, esély), **következő
-  5 óra** és **következő 4 nap** előrejelzés ikonokkal, napkelte/napnyugta, holdfázis +
-  megvilágítás (helyben számolt szinodikus ciklusból).
-- **Óra / Dátum és idő:** nagy helyi idő, lokalizált dátum, időzóna, öt világóra (London, New
-  York, Los Angeles, Tokió, Sydney), havi naptár a mai nap kiemelésével, lokalizált
-  hétkezdettel.
-- **Értesítések / szabályok:** öt szabály (CPU, memórianyomás, szabad lemezhely, akkumulátor,
-  hőmérséklet) tartásidővel és szünettel, állapot- és értéktábla. A Beállítások → Rules alatt
-  szerkeszthető a **CPU-küszöb** (70/80/90/95%), **szabad lemez küszöb** (5/8/10/15%), **akku
-  küszöb** (10/15/20/25%), **hőmérséklet küszöb** (85/90/95/100 °C) és a **szünet**
-  (1/5/15 perc); a tábla a beállított értékeket és tartásidőket mutatja. Riasztásnál natív
-  értesítés (`UNUserNotificationCenter`), a Beállításokban ki/be kapcsolható.
+**Panel — 12 pages**
+- **Overview:** 2×3 tiles for CPU, memory, network, disk, GPU and battery/power, with live micro-graphs and ring gauges.
+- **CPU:** usage ring, 1/5/15-minute load averages, core counts (P+E), a 60-second history, per-core bars and the top five CPU processes.
+- **Memory:** memory and swap rings, pressure, a breakdown (App, Wired, Compressed, Cached, Free), history and the top memory processes.
+- **Disk:** capacity bar, S.M.A.R.T. status (async `diskutil`, every 5 minutes), read/write rate with a mirrored history graph and totals since launch.
+- **Network:** download/upload rates, mirrored bandwidth history, active interface count, local IP, **public IP, latency and internet connectivity** (async `curl`, every 5 minutes) and totals since boot.
+- **GPU:** usage ring, renderer/tiler, temperature and frequency (from macmon when present), history and GPU memory (in use / allocated / Metal device).
+- **Battery:** charge ring, state, time remaining, health, cycle count and history. On desktops it shows a “Running on AC power” empty state. Bluetooth accessory batteries appear in a card at the bottom (IOKit `AppleDeviceManagementHIDEventService` / `IOBluetoothDevice` battery properties).
+- **Sensors:** CPU/GPU temperatures (macmon), per-fan RPM, target and min–max range bar with Auto / Quiet / Balanced / Max control. A write failure immediately disables the control and explains that the SMC endpoint is read-only. The “Power & Clocks” strip adds P/E/GPU clocks, CPU/GPU activity and total board power.
+- **Power:** chip-power ring, CPU/GPU/ANE/System/All/RAM breakdown, P/E/GPU clocks and activity, 60-second power history and a clear empty state when `macmon` is missing.
+- **Weather & astronomy:** Open-Meteo without an API key (async `curl`, every 10 minutes), six selectable cities (Budapest, London, New York, Los Angeles, Tokyo, Sydney). Current temperature, feels-like, WMO description and SF Symbol, daily high/low, wind and direction, humidity, pressure, cloud cover, precipitation and chance, **next 5 hours** and **next 4 days** forecast, sunrise/sunset and moon phase + illumination computed locally from the synodic cycle.
+- **Clock:** large local time, localized date, time zone, five world clocks and a month calendar with today marked.
+- **Alerts & rules:** five rules (CPU, memory pressure, free disk space, battery, temperature) with hold times and a cooldown. Thresholds are editable under Settings → Rules (CPU 70/80/90/95%, free disk 5/8/10/15%, battery 10/15/20/25%, temperature 85/90/95/100 °C) and cooldown can be set to 1, 5 or 15 minutes. Notifications are delivered through `UNUserNotificationCenter` and can be switched off.
 
-**Interakció és testreszabás**
-- Fejléc: Szüneteltetés/Folytatás, Frissítés, Beállítások menü (megjelenés, °C/°F, időjárás
-  helye, szabály-küszöbök/szünet, **menüsáv-összeállítás**, Launch at Login `SMAppService`-szel,
-  értesítések engedélyezése) – mind perzisztens `NSUserDefaults`-ban.
-- **Menüsáv-módok** (Settings → Menu Bar): CPU + memória (alapértelmezett, CPU-sparkline-nal),
-  csak CPU, csak memória (memória-sparkline-nal), illetve CPU + memória + hálózat (letöltési
-  sebességgel) – „combined” módok egyetlen status itemen.
-- Kilépéskor/SIGTERM/SIGINT/SIGHUP esetén a Blood leáll, és ha kézi ventilátorvezérlés történt,
-  minden ventilátort visszaállít automatikus módba.
-- Kétnyelvű felület (magyar/angol) a rendszer nyelvéből; fejlesztéshez `PRISM_LANG=hu|en`.
+**Interaction and customization**
+- Header: Pause/Resume, Refresh, Settings menu (appearance, °C/°F, weather city, rule thresholds, menu bar mode, Launch at Login via `SMAppService`, notification toggle). All preferences persist in `NSUserDefaults`.
+- On quit, SIGTERM, SIGINT or SIGHUP, Blood stops cleanly; if manual fan control was used, every fan is restored to automatic mode.
+- Bilingual interface (English/Hungarian) following the system language; `PRISM_LANG=hu|en` for development.
+- The panel is a borderless, non-activating `NSPanel` (`NSGlassEffectView` on macOS 26+, `NSVisualEffectView` fallback) that closes on an outside click, Esc, or app deactivation.
 
-## Architektúra
+## Architecture
 
 ```
 src/
-├── main.blood            # eseményhurok, ütemezés, ventilátor-akciók, JSON snapshot küldése
-├── app.blood             # akciókódok, FanPreset, fan_target_rpm (tartomány-clamp), tesztek
-├── history.blood         # 60 mintás ring buffer (NaN-szűrés, clamp)
-├── format.blood          # számformázás, egységváltásnál előlépő kerekítés (KB→MB→GB→TB)
-├── rules.blood           # küszöb-szabálymotor (tartásidő + cooldown), tesztek
-├── snapshot.blood        # UiSnapshot struct + std.Json kódolás, History-k
+├── main.blood            # event loop, scheduling, fan actions, JSON snapshot dispatch
+├── app.blood             # action codes, FanPreset, fan_target_rpm (range clamp), tests
+├── history.blood         # 60-sample ring buffer (NaN rejection, clamp)
+├── format.blood          # number formatting with unit promotion (KB→MB→GB→TB)
+├── rules.blood           # threshold rule engine (hold time + cooldown), tests
+├── snapshot.blood        # UiSnapshot structs + std.Json encoding, Histories
 ├── collect/
-│   ├── sys.blood         # CPU, memória, lemez I/O, hálózat (in-process, nincs subprocess)
-│   ├── battery.blood     # IOPowerSources dekódolás
-│   ├── gpu.blood         # IOAccelerator dekódolás
-│   ├── power.blood       # macmon JSON parser + nem blokkoló PowerProbe
-│   ├── weather.blood     # Open-Meteo parser, holdfázis, nem blokkoló WeatherProbe
-│   └── smart.blood       # diskutil SMART parser + nem blokkoló SmartProbe
-├── procs/                # Darwin processztábla (top processzekhez, 10 s-onként)
+│   ├── sys.blood         # CPU, memory, disk I/O, network (in-process, no subprocess)
+│   ├── battery.blood     # IOPowerSources decoding
+│   ├── gpu.blood         # IOAccelerator decoding
+│   ├── power.blood       # macmon JSON parser + non-blocking PowerProbe
+│   ├── weather.blood     # Open-Meteo parser, moon phase, non-blocking WeatherProbe
+│   ├── netcheck.blood    # public IP / latency / connectivity probe
+│   └── smart.blood       # diskutil SMART parser + non-blocking SmartProbe
+├── procs/                # Darwin process table (top processes, every 10 s)
 └── mac/
     ├── collect.blood/.c  # sysctl(NET_RT_IFLIST2), IOKit disk/GPU, IOPowerSources, statfs, BT
-    ├── smc.blood/.c      # SMC fan actual/target/min/max, md flag, target írás, auto restore
-    ├── sys.blood/.c      # Mach CPU tickek, VM statisztika, loadavg, uptime, swap
-    └── ui.blood/.m       # AppKit status item, NSPanel + Liquid Glass, 12 oldal, lokalizáció
+    ├── smc.blood/.c      # SMC fan actual/target/min/max, md flag, target writes, auto restore
+    ├── sys.blood/.c      # Mach CPU ticks, VM statistics, loadavg, uptime, swap
+    └── ui.blood/.m       # AppKit status item, NSPanel + Liquid Glass, 12 pages, localization
 ```
 
-- **Blood → natív:** egyetlen `UiSys.set_snapshot(handle, json)` hívás snapshotonként (1 Hz).
-  A natív oldal `NSJSONSerialization`-nal olvassa; nincs szöveges „Title: value” protokoll.
-- **Natív → Blood:** `UiSys.pump` egyetlen egész akciókódot ad vissza
-  (`(index+1)<<8 | action`), így a callback-mentes híd megmaradt.
-- **Valós előzmények:** minden grafikon a Blood ring buffereiből kapja az utolsó 60 mintát.
-- **Nem blokkoló külső munkák:** `macmon` (15 s), `curl` Open-Meteo (10 min), `diskutil`
-  SMART (5 min) mind rövid életű gyermekfolyamatok, amelyeket a fő hurok nem blokkolva olvas,
-  timeouttal és megszakítással. A lemez/hálózat/GPU/akku/BT a meleg úton in-process.
-- **Hatékonyság:** a panel csak látható állapotban frissíti az oldalakat; a menüsáv
-  sparkline 4 másodpercenként rajzolódik újra; a `pump` 1 Hz-es ébresztéssel vár; a
-  folyamatlista 10, a ventilátorok 3, az akku 10, a Bluetooth 30 másodpercenként frissül.
-- **Memóriakezelés:** az ObjC híd ARC-vel fordul (`c_flags: ["-fobjc-arc"]`), a natív
-  gyűjtők statikus IOKit handle-/sysctl-buffer gyorsítótárral dolgoznak.
+- **Blood → native:** one `UiSys.set_snapshot(handle, json)` call per snapshot (1 Hz). The native side parses it with `NSJSONSerialization`; there is no “Title: value” text protocol.
+- **Native → Blood:** `UiSys.pump` returns a single integer action code (`(index+1)<<8 | action`), keeping the bridge callback-free.
+- **Real history:** every graph reads the last 60 samples from Blood ring buffers.
+- **Non-blocking external work:** `macmon` (15 s), `curl` for Open-Meteo (10 min), `curl` for public IP (5 min) and `diskutil` for SMART (5 min) are short-lived child processes read without blocking the main loop, with timeouts and cancellation. Disk, network, GPU, battery and Bluetooth collection are in-process.
+- **Efficiency:** pages only update while the panel is visible; the menu bar sparkline redraws every fourth tick; the pump waits at 1 Hz; processes refresh every 10 s, fans every 3 s, battery every 10 s, Bluetooth every 30 s.
+- **Memory management:** the Objective-C bridge is built with ARC (`c_flags: ["-fobjc-arc"]`); native collectors use static IOKit-handle and sysctl-buffer caches.
 
-## Teljesítmény
+## Performance
 
-Mérés: Mac Studio (Apple M4 Max), macOS 27.4, `ps -o cputime` delták 25 másodperces
-ablakokban, a telepített univerzális `Prism.app` arm64 szeletével.
+Measured on a Mac Studio (Apple M4 Max), macOS 27.4, using `ps -o cputime` deltas over 25-second windows with the installed universal `Prism.app` (arm64 slice).
 
-| Állapot | CPU | RSS |
+| State | CPU | RSS |
 |---|---|---|
-| Prism, panel zárva | **1,28%** | 74,2 MB |
-| Prism, panel nyitva (Időjárás oldal) | **1,72%** | 81,9 MB |
-| Korábbi iStat build (README szerint) | 4,5–6,3% | 64 MB |
+| Prism, panel closed | **1.28%** | 74.2 MB |
+| Prism, panel open (Weather page) | **1.72%** | 81.9 MB |
+| First iStat build (per the old README) | 4.5–6.3% | 64 MB |
 
-A RSS a 3 új oldallal (időjárás, óra/naptár, szabályok) és a top processzekkel nőtt
-58 MB-ról ~74 MB-ra; a meleg úton továbbra sincs `ioreg`/`df`/`netstat`/`pmset` helper, a
-`curl`/`diskutil`/`macmon` csak időzítve, nem blokkolva fut.
+The hot path spawns no helper processes; there is no `ioreg`/`df`/`netstat`/`pmset` in the per-second loop. RSS grew from 58 MB to about 74 MB with the three extra pages (Weather, Clock, Alerts) and top processes.
 
-## Kompatibilitás
+## Compatibility
 
-- **Univerzális kiadás:** a `build/Prism.app` `x86_64 arm64` univerzális bináris; mindkét
-  szelet `minos 15.0` (`otool -l` ellenőrizve). Az x86_64 szelet Rosetta 2 alatt futtatva is
-  átment a 19/19-es natív self-testen és legenerálta mind a 24 renderképet. Intel Macen
-  (macOS 26 Tahoe-ig) natívan fut az x86_64 szelet; Apple Siliconon az arm64 szelet natív.
-- **macOS 27 „App Update Required” figyelmeztetés:** ez akkor jelenik meg, ha Apple Silicon
-  Macen egy x86_64 (Intel) szeletet Rosetta alatt indítunk – nálunk ez a kompatibilitási
-  tesztelés miatt történt. A `./scripts/build.sh --install` ezért az `~/Applications/Prism.app`
-  alá **csak arm64 szeletet** telepít (a `build/Prism.app` univerzális marad Intel Macre),
-  így ez a figyelmeztetés a helyi gépen nem tér vissza, és a telepített app a macOS 28-on is
-  natív arm64-ként indul. Univerzális helyi telepítéshez: `./scripts/build.sh --install-universal`.
-- **Blood 0.0.25** (a 0.0.23 nem tud x86_64-et kibocsátani); a build script a 0.0.25-öt
-  használja, ha elérhető.
-- **Liquid Glass:** macOS 26+ `NSGlassEffectView`; fallback `NSVisualEffectView` + toolbar
-  gombok. Mindkét út (`PRISM_LEGACY_UI=1`) átmegy a self-testen.
-- **Asztali Mac:** nincs akkumulátor → üres állapot, az Áttekintésen az energia csempe jelenik
-  meg; a Bluetooth-kártya ilyenkor is látszik.
-- **Nincs ventilator / csak olvasható SMC:** a vezérlők letiltva, magyarázó státuszszöveg.
-- **macmon hiányában:** Energia oldal és a hőmérséklet üres állapotot mutat.
-- **Hálózat:** `sysctl(NET_RT_IFLIST2)` 64 bites számlálók; VPN/virtuális interfészek
-  kiszűrve, így nincs dupla számolás.
-- **Engedélyek:** az értesítések az első indításkor rendszerengedélyt kérnek; elutasítás esetén
-  a szabálytábla továbbra is működik, csak a banner marad el.
+- **Universal release:** `build/Prism.app` is an `x86_64 arm64` universal binary; both slices target `minos 15.0` (verified with `otool -l`). The x86_64 slice also passed the 19-check native self-test under Rosetta 2 and rendered all 24 screenshots. Intel Macs (up to macOS 26 Tahoe) run the x86_64 slice natively; Apple Silicon runs the arm64 slice natively.
+- **Local install is arm64-only by default:** `./scripts/build.sh --install` strips the Intel slice from `~/Applications/Prism.app`. macOS 27 warns after an x86_64 slice is launched under Rosetta (“App Update Required … will not open in macOS 28”); an arm64-only local install avoids that. Use `--install-universal` for a universal local install.
+- **Liquid Glass:** `NSGlassEffectView` on macOS 26+, `NSVisualEffectView` + toolbar buttons as fallback. Both paths pass `PRISM_LEGACY_UI=1` self-test.
+- **Desktop Mac:** no battery → empty state; the power tile appears on Overview and the Bluetooth card stays visible.
+- **No fans / read-only SMC:** controls are disabled with an explanatory status message.
+- **Without macmon:** Power page and temperatures show an empty state.
+- **Network:** `sysctl(NET_RT_IFLIST2)` 64-bit counters; tunnel and virtual interfaces are filtered out so VPN traffic is not double-counted.
+- **Permissions:** notifications ask once; if denied, the Rules page still works but no banners are delivered.
 
-## Fordítás, tesztelés, futtatás
+## Build, test, run
 
 ```sh
-./scripts/build.sh                      # check + 33 teszt + univerzális build -> build/Prism.app
-./scripts/build.sh --install            # + arm64-only ~/Applications/Prism.app (ajánlott Apple Siliconon)
-./scripts/build.sh --install-universal  # + univerzális ~/Applications/Prism.app (Intel Macre is)
+./scripts/build.sh                      # check + 33 tests + universal build -> build/Prism.app
+./scripts/build.sh --install            # + arm64-only ~/Applications/Prism.app (recommended on Apple Silicon)
+./scripts/build.sh --install-universal  # + universal ~/Applications/Prism.app (also for Intel Macs)
 BLOOD=/path/to/blood ./scripts/build.sh
 open ~/Applications/Prism.app
 ```
 
-Kézi futtatás / ellenőrzés:
+Manual run / verification:
 
 ```sh
 BLOOD=~/.blood/toolchains/v0.0.25/blood
 $BLOOD check
-$BLOOD test                     # 33 teszt (formázás, szabálymotor, időjárás, holdfázis, SMC fan clamp, …)
+$BLOOD test                     # 33 tests (formatting, rules, weather, moon, fan clamp, …)
 PRISM_SELFTEST=1 ~/Applications/Prism.app/Contents/MacOS/prism
-# -> SELFTEST RESULT pass=19 fail=0 (panel ki/be, 12 oldal, menük, action kódok, beállítások)
-arch -x86_64 /usr/bin/env PRISM_SELFTEST=1 ~/Applications/Prism.app/Contents/MacOS/prism
+# -> SELFTEST RESULT pass=19 fail=0 (panel toggle, 12 pages, menus, action codes, settings)
 ```
 
-**Vizuális ellenőrzés (off-screen render harness):**
+**Off-screen render harness:**
 
 ```sh
 PRISM_RENDER_DIR=/tmp/prism-render PRISM_RENDER_DELAY=20 ~/Applications/Prism.app/Contents/MacOS/prism
-# -> 12 oldal × {dark, light} = 24 PNG (a docs/screenshots mappában a végleges képek)
+# -> 12 pages × {dark, light} = 24 PNG (docs/screenshots holds the final images)
+PRISM_RENDER_DIR=docs/screenshots-hi PRISM_RENDER_DELAY=22 PRISM_RENDER_SCALE=2 build/Prism.app/Contents/MacOS/prism
+# -> 800×1200 retina renders used by the product page
 ```
 
-Fejlesztői kapcsolók: `PRISM_LANG=hu|en`, `PRISM_NO_MACMON=1`, `PRISM_LEGACY_UI=1`,
-`PRISM_AUTO_OPEN=1`, `PRISM_AUTO_TAB=<0..11>`, `PRISM_SELFTEST=1`.
+Developer switches: `PRISM_LANG=hu|en`, `PRISM_NO_MACMON=1`, `PRISM_LEGACY_UI=1`, `PRISM_AUTO_OPEN=1`, `PRISM_AUTO_TAB=<0..11>`, `PRISM_SELFTEST=1`.
 
-## Ismert korlátok
+## Product page
 
-- Az időjáráshoz 6 előre beállított város választható (nincs szabad koordináta-bevitel és
-  nincs automatikus helymeghatározás); az előrejelzés a következő 5 órára és 4 napra szól.
-- A világórák listája fix (5 város), a naptár csak az aktuális hónapot mutatja.
-- A hőmérséklet-érzékelők a `macmon` által adott CPU/GPU átlagok; további érzékelők
-  (magonkénti hőmérséklet, SSD/akku-hőmérséklet, feszültség/áram) nem elérhetők ezen a
-  platformon a használt forrásokból. Az energia/órajel/aktivitás érzékelők a Power és
-  Sensors oldalakon jelennek meg.
-- A S.M.A.R.T. csak a rendszerkötet (`/`) állapotát olvassa; további lemezek nem.
-- Bluetooth-akkumulátor csak olyan csatlakoztatott kelléknél jelenik meg, amely IOKit
-  battery property-t expose-ol; ezen a gépen nem volt ilyen csatlakozva, ezért csak az üres
-  állapot élőben tesztelt (a gyűjtő kódja és a UI-út unit/fordítási szinten ellenőrzött).
-- A szabály-szerkesztő a Beállítások → Rules menüben előre megadott értékeket kínál
-  (CPU/lemez/akku/hőmérséklet küszöb, szünet); a tartásidők és a memóriaszabály küszöbe fix.
-  Az értesítés kézbesítését (`UNUserNotificationCenter`) engedélyhez kötött rendszerPrompt
-  miatt nem tudtuk automatikusan végponttól végpontig tesztelni; a szabálymotor és a
-  riasztási állapotok unit- és UI-szinten ellenőrzöttek.
-- A Bjango iStat Menus 7.5 további moduljai (külön Astronomy oldal, óránkénti többnapos
-  részletes előrejelzés, tetszőleges világórák, Bluetooth-eszközlista, S.M.A.R.T. részletek,
-  szabad szöveges szabály-szerkesztő) nem részei a projektnek.
-- Az alkalmazás ad-hoc van aláírva (helyi használatra), nem notarizált.
-- Az ikon és a felület saját munka; a Bjango iStat Menus csak design-referencia volt.
+The GitHub Pages site lives in [`docs/`](docs/) and is served from the `main` branch `/docs` folder. It is a static bilingual (English-first, Hungarian toggle) page with locally hosted Instrument Sans and JetBrains Mono, real 2x screenshots, an interactive 12-panel gallery, a working menu bar mode demo, performance bars and the architecture overview.
 
+## Known limitations
 
-## Licenc
+- Weather uses six preset cities (no free-form coordinates or automatic geolocation); the forecast covers the next 5 hours and 4 days.
+- World clocks are a fixed list of five cities; the calendar shows the current month only.
+- Temperature sensors are the CPU/GPU averages provided by `macmon`; additional sensors (per-core temperatures, SSD/battery temperature, voltages/currents) are not available from the sources used. Power, clock and activity sensors appear on the Power and Sensors pages.
+- S.M.A.R.T. reads the boot volume (`/`) only.
+- Bluetooth batteries only appear for connected accessories that expose IOKit battery properties; none was connected on the test machine, so only the empty state was verified live (collector and UI path are covered by compilation and unit-level checks).
+- The rule editor offers preset thresholds and cooldowns in Settings → Rules; hold times and the memory-pressure threshold are fixed. Delivery through `UNUserNotificationCenter` could not be verified end-to-end automatically because it depends on a system permission prompt; the rule engine and alert states are unit- and UI-tested.
+- Additional iStat Menus 7.5 modules (a separate Astronomy page, multi-day hourly detail, arbitrary world clocks, Bluetooth device lists, detailed S.M.A.R.T. attributes, free-form rule editor) are not part of this project.
+- Ad-hoc signed for local use, not notarized.
+- The icon and interface are original work; Bjango's iStat Menus is only a design reference.
 
-MIT — lásd [LICENSE](LICENSE). A felület és az ikon saját munka; a Bjango iStat Menus csak design-referencia volt, a projekttel semmilyen kapcsolatban nem áll.
+## License
+
+MIT — see [LICENSE](LICENSE). The icon and interface are original work; Bjango's iStat Menus is only a design reference and this project is not affiliated with or endorsed by Bjango.

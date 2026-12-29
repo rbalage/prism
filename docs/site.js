@@ -224,7 +224,8 @@
       const v = localStorage.getItem("prism-lang");
       if (v === "en" || v === "hu") return v;
     } catch (e) { /* storage can be unavailable */ }
-    return (navigator.language || "en").toLowerCase().startsWith("hu") ? "hu" : "en";
+    // English-first: only an explicit toggle switches the page to Hungarian.
+    return "en";
   }
 
   let lang = savedLang();
