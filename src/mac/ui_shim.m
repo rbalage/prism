@@ -4180,6 +4180,7 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     CGFloat pageH = [self pageContentHeight];
     PZPageView *content = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, pageH)];
     [self buildPagesInView:content detailed:[self detailedMode]];
+    if (_contentView) [_contentView removeFromSuperview];
     _contentView = content;
     _contentPageHeight = pageH;
     _contentScroll.documentView = _contentView;
@@ -5523,18 +5524,31 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
         NSMenuItem *minimalItem = [[NSMenuItem alloc] init];
         minimalItem.tag = 1;
         [self detailMenu:minimalItem];
+        NSInteger minimalSubviews = (NSInteger)_pages.count > 0 ? (NSInteger)((NSView *)_pages[0]).subviews.count : 0;
         BOOL minimalOK = ![self detailedMode] && fabs([self pageContentHeight] - 476.0) < 0.1 &&
             fabs([self desiredPanelHeight] - 600.0) < 0.1 &&
-            fabs(NSHeight(_contentView.frame) - 476.0) < 0.1 && fabs(NSHeight(((NSView *)_pages[0]).frame) - 476.0) < 0.1;
+            fabs(NSHeight(_contentView.frame) - 476.0) < 0.1 && fabs(NSHeight(((NSView *)_pages[0]).frame) - 476.0) < 0.1 &&
+            _contentScroll.documentView == _contentView && _contentScroll.contentView.subviews.count == 1 && minimalSubviews == 6;
         NSMenuItem *detailedItem = [[NSMenuItem alloc] init];
         detailedItem.tag = 0;
         [self detailMenu:detailedItem];
+        NSInteger detailedSubviews = (NSInteger)_pages.count > 0 ? (NSInteger)((NSView *)_pages[0]).subviews.count : 0;
         BOOL backOK = [self detailedMode] && fabs(NSHeight(_contentView.frame) - 600.0) < 0.1 &&
-            fabs(NSHeight(((NSView *)_pages[0]).frame) - 600.0) < 0.1;
+            fabs(NSHeight(((NSView *)_pages[0]).frame) - 600.0) < 0.1 &&
+            _contentScroll.documentView == _contentView && _contentScroll.contentView.subviews.count == 1 && detailedSubviews == 7;
+        NSMenu *settingsMenu = [self buildSettingsMenu];
+        NSMenu *detailSub = settingsMenu.itemArray[1].submenu;
+        NSMenuItem *wireMin = detailSub.itemArray[1];
+        NSMenuItem *wireDet = detailSub.itemArray[0];
+        BOOL wired = wireMin.target == self && wireMin.action == @selector(detailMenu:) && wireDet.target == self;
+        if (wired) [NSApp sendAction:wireMin.action to:wireMin.target from:wireMin];
+        BOOL wireMinOK = ![self detailedMode];
+        if (wired) [NSApp sendAction:wireDet.action to:wireDet.target from:wireDet];
+        BOOL wireDetOK = [self detailedMode];
         if (oldUiMode) [ud setObject:oldUiMode forKey:@"PZUIMode"]; else [ud removeObjectForKey:@"PZUIMode"];
         [self rebuildPagesForDensity];
         [self showPage:0];
-        check(@"detail level switches between detailed and minimal pages", detailedOK && minimalOK && backOK);
+        check(@"detail level switches between detailed and minimal pages", detailedOK && minimalOK && backOK && wired && wireMinOK && wireDetOK);
     }
 
     // Customizable menu bar: module mask, labels and graph toggles.
