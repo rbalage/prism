@@ -13,4 +13,74 @@ pub shareable extern service SmcSys {
     priv fn set_target(handle: u32, fan_index: i32, rpm: f32) -> i32 = "prism_smc_set_target";
     @target(os: "macos")
     priv fn restore_all_auto(handle: u32) -> i32 = "prism_smc_restore_all_auto";
+    @target(os: "macos")
+    priv fn read_thermal(handle: u32, @ptr mut summary: [f32], @ptr mut values: [f32], @ptr mut names: [u8], max_sensors: i32) -> i32 = "prism_smc_read_thermal";
+    @target(os: "macos")
+    priv fn read_power(handle: u32, @ptr mut out: [f32], max_values: i32) -> i32 = "prism_smc_read_power";
+}
+
+pub struct SmcSensor {
+    pub name: str = "",
+    pub value: f32 = 0.0f32,
+}
+
+pub struct SmcThermal {
+    pub available: bool = false,
+    pub cpu_avg: f32 = -1.0f32,
+    pub gpu_avg: f32 = -1.0f32,
+    pub max_temp: f32 = -1.0f32,
+    pub sensors: Vec<SmcSensor> = [],
+}
+
+/// System total, DC-in, adapter, memory-rail and heatpipe power from SMC keys.
+pub struct SmcPower {
+    pub available: bool = false,
+    pub system_w: f32 = 0.0f32,
+    pub dc_w: f32 = 0.0f32,
+    pub adapter_v: f32 = 0.0f32,
+    pub adapter_a: f32 = 0.0f32,
+    pub mem_w: f32 = 0.0f32,
+    pub heat_w: f32 = 0.0f32,
+}
+
+/// Direct SMC temperatures (no macmon): CPU average from Tp/Te keys, GPU
+/// average from Tg keys, the hottest reading and up to 9 individual sensors.
+pub fn smc_read_thermal(handle: u32) -> SmcThermal needs { SmcSys } {
+    let empty: SmcThermal = SmcThermal {}
+    if handle == 0u32 { return empty }
+    let sum_vec: Vec<f32> = Vec.filled<f32>(3u64, -1.0f32)
+    let val_vec: Vec<f32> = Vec.filled<f32>(9u64, 0.0f32)
+    let name_vec: Vec<u8> = Vec.filled<u8>(72u64, 0u8)
+    let summary: [f32] = sum_vec.slice_mut(0u64, 3u64)
+    let values: [f32] = val_vec.slice_mut(0u64, 9u64)
+    let names: [u8] = name_vec.slice_mut(0u64, 72u64)
+    let count: i32 = SmcSys.read_thermal(handle, mut summary, mut values, mut names, 9i32)
+    if count < 0i32 { return empty }
+    let sensors: Vec<SmcSensor> = []
+    let n: u64 = if count.to_u64() > 9u64 { 9u64 } else { count.to_u64() }
+    for i in 0..n {
+        let off: u64 = i * 8u64
+        let name: str = std.text.from_utf8_lossy(names[off..off + 4u64]).clone()
+        sensors.push(SmcSensor { name, value: val_vec[i] })
+    }
+    SmcThermal {
+        available: true,
+        cpu_avg: sum_vec[0], gpu_avg: sum_vec[1], max_temp: sum_vec[2],
+        sensors,
+    }
+}
+
+pub fn smc_read_power(handle: u32) -> SmcPower needs { SmcSys } {
+    let empty: SmcPower = SmcPower {}
+    if handle == 0u32 { return empty }
+    let vec: Vec<f32> = Vec.filled<f32>(6u64, 0.0f32)
+    let arr: [f32] = vec.slice_mut(0u64, 6u64)
+    let rc: i32 = SmcSys.read_power(handle, mut arr, 6i32)
+    if rc != 0i32 { return empty }
+    SmcPower {
+        available: true,
+        system_w: vec[0], dc_w: vec[1],
+        adapter_v: vec[2], adapter_a: vec[3],
+        mem_w: vec[4], heat_w: vec[5],
+    }
 }

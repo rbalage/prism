@@ -150,6 +150,7 @@ pub struct SensorsSnapshot {
     pub smc_open: bool = false,
     pub fans: Vec<FanSnapshot> = [],
     pub temps: Vec<TempSnapshot> = [],
+    pub smc_temps: Vec<TempSnapshot> = [],
     pub status_key: str = "",
     pub can_control: bool = false,
 }
@@ -171,6 +172,14 @@ pub struct PowerSnapshot {
     pub gpu_mhz: f64 = 0.0,
     pub cpu_active: f64 = 0.0,
     pub gpu_active: f64 = 0.0,
+    pub source: str = "",
+    pub smc_available: bool = false,
+    pub smc_system_mw: f64 = 0.0,
+    pub smc_dc_mw: f64 = 0.0,
+    pub smc_adapter_v: f64 = 0.0,
+    pub smc_adapter_a: f64 = 0.0,
+    pub smc_mem_mw: f64 = 0.0,
+    pub smc_heat_mw: f64 = 0.0,
     pub history: Vec<f64> = [],
 }
 
@@ -271,6 +280,7 @@ fn f64_list(v: Vec<f32>) -> Vec<f64> {
 /// Assembles the complete snapshot document.
 pub fn build_snapshot(
     sys: SystemData, gpu: GpuData, power: Option<PowerSample>, battery: BatteryData,
+    power_source: str, smc_thermal: SmcThermal, smc_power: SmcPower,
     fans: Vec<FanReading>, smc_open: bool, fan_status_key: str, fan_can_control: bool,
     power_status_key: str, weather: WeatherData, smart_key: str, bt: Vec<BtDevice>,
     rules: Vec<RuleStatus>, fired: Vec<RuleEvent>,
@@ -313,6 +323,21 @@ pub fn build_snapshot(
             }
         }
         .None => (),
+    }
+    // Direct SMC temperatures take priority over macmon's two die averages.
+    if smc_thermal.available {
+        let direct: Vec<TempSnapshot> = []
+        if smc_thermal.cpu_avg > -100.0f32 {
+            direct.push(TempSnapshot { label: "cpu".clone(), celsius: smc_thermal.cpu_avg.to_f64() })
+        }
+        if smc_thermal.gpu_avg > -100.0f32 {
+            direct.push(TempSnapshot { label: "gpu".clone(), celsius: smc_thermal.gpu_avg.to_f64() })
+        }
+        if direct.len() > 0u64 { temps = direct }
+    }
+    let smc_temp_rows: Vec<TempSnapshot> = []
+    for s in smc_thermal.sensors.clone() {
+        smc_temp_rows.push(TempSnapshot { label: s.name.clone(), celsius: s.value.to_f64() })
     }
     let fan_rows: Vec<FanSnapshot> = []
     for f in fans.clone() {
@@ -382,14 +407,23 @@ pub fn build_snapshot(
             bt: bt_rows,
         },
         sensors: SensorsSnapshot {
-            smc_open, fans: fan_rows, temps, status_key: fan_status_key.clone(),
+            smc_open, fans: fan_rows, temps, smc_temps: smc_temp_rows, status_key: fan_status_key.clone(),
             can_control: fan_can_control && fans.len() > 0u64,
         },
         power: PowerSnapshot {
             available: power is .Some(_) && chip_mw > 0.0, status_key: power_status_key.clone(),
             all_mw, ram_mw, display_mw,
             chip_mw, cpu_mw, gpu_mw, ane_mw, sys_mw, p_mhz, e_mhz, gpu_mhz: gpu_freq,
-            cpu_active, gpu_active, history: h.power.to_f64(),
+            cpu_active, gpu_active,
+            source: power_source.clone(),
+            smc_available: smc_power.available,
+            smc_system_mw: smc_power.system_w.to_f64() * 1000.0,
+            smc_dc_mw: smc_power.dc_w.to_f64() * 1000.0,
+            smc_adapter_v: smc_power.adapter_v.to_f64(),
+            smc_adapter_a: smc_power.adapter_a.to_f64(),
+            smc_mem_mw: smc_power.mem_w.to_f64() * 1000.0,
+            smc_heat_mw: smc_power.heat_w.to_f64() * 1000.0,
+            history: h.power.to_f64(),
         },
         weather: weather.clone(),
         rules: rules.clone(),
@@ -421,7 +455,8 @@ test "snapshot encodes to json with every section" {
     let h: Histories = Histories.new()
     h.push_system(sys.clone())
     let snap: UiSnapshot = build_snapshot(
-        sys, GpuData {}, .None, BatteryData { present: false, on_ac: true }, [], false,
+        sys, GpuData {}, .None, BatteryData { present: false, on_ac: true },
+        "".clone(), SmcThermal {}, SmcPower {}, [], false,
         "fan.unsupported".clone(), false, "macmon.missing".clone(),
         WeatherData {}, "smart.verified".clone(), [], [], [], "203.0.113.5".clone(), 12.5, "net.online".clone(), h, false,
     )

@@ -25,9 +25,17 @@
 
 // The app samples fans every few seconds. Cache the actual-key list per
 // connection instead of walking every SMC key on each sample.
+#define PRISM_SMC_MAX_TEMP_KEYS 512
+#define PRISM_SMC_MAX_TEMP_SENSORS 16
+
 static uint32_t prism_smc_cache_handle = 0;
 static int prism_smc_cache_count = -1;
 static char prism_smc_cache_keys[PRISM_SMC_MAX_FANS][5];
+
+static uint32_t prism_smc_temp_handle = 0;
+static int prism_smc_temp_count = -1;
+static char prism_smc_temp_keys[PRISM_SMC_MAX_TEMP_KEYS][5];
+static uint32_t prism_smc_temp_infos[PRISM_SMC_MAX_TEMP_KEYS][3];
 
 // These layouts mirror the repr(C) types in macmon's sources.rs. In particular,
 // do not pack KeyData: its natural alignment produces the 80-byte SMC payload.
@@ -239,10 +247,123 @@ static int prism_smc_collect_keys(io_connect_t connection,
         if (prism_smc_key_by_index(connection, i, key) != 0) continue;
         if (prism_smc_is_actual_key(key)) prism_smc_insert_key(keys, count, key);
     }
+    // Fallback for machines where key enumeration misses the fan keys: probe
+    // F0Ac..F7Ac directly so the fan list never empties when the SMC is readable.
+    for (int fan = 0; fan < PRISM_SMC_MAX_FANS; ++fan) {
+        char candidate[5] = { 'F', (char)('0' + fan), 'A', 'c', '\0' };
+        float probe_value = 0.0f;
+        if (prism_smc_read_float(connection, candidate, &probe_value) == 0) {
+            prism_smc_insert_key(keys, count, candidate);
+        }
+    }
     prism_smc_cache_handle = (uint32_t)connection;
     prism_smc_cache_count = *count;
     memcpy(prism_smc_cache_keys, keys, sizeof(prism_smc_cache_keys));
     return 0;
+}
+
+// Collect all float temperature keys beginning with Tp/Tg/Te. The list is
+// cached per connection because the SMC exposes ~150 thermal keys and the
+// key-info lookup is the expensive part.
+static int prism_smc_collect_temp_keys(io_connect_t connection) {
+    if (connection == (io_connect_t)prism_smc_temp_handle && prism_smc_temp_count >= 0) return 0;
+    uint32_t total = 0;
+    int rc = prism_smc_key_count(connection, &total);
+    if (rc != 0) return rc;
+    prism_smc_temp_count = 0;
+    for (uint32_t i = 0; i < total && prism_smc_temp_count < PRISM_SMC_MAX_TEMP_KEYS; ++i) {
+        char key[5];
+        if (prism_smc_key_by_index(connection, i, key) != 0) continue;
+        if (!(key[0] == 'T' && (key[1] == 'p' || key[1] == 'g' || key[1] == 'e'))) continue;
+        PrismSmcKeyInfo info;
+        memset(&info, 0, sizeof(info));
+        if (prism_smc_read_key_info(connection, prism_smc_key_id(key), &info) != 0) continue;
+        if (info.data_size != 4 || info.data_type != PRISM_SMC_FLOAT_TYPE) continue;
+        int at = prism_smc_temp_count++;
+        memcpy(prism_smc_temp_keys[at], key, 5);
+        prism_smc_temp_infos[at][0] = info.data_size;
+        prism_smc_temp_infos[at][1] = info.data_type;
+        prism_smc_temp_infos[at][2] = info.data_attributes;
+    }
+    prism_smc_temp_handle = (uint32_t)connection;
+    return 0;
+}
+
+// Reads SMC temperatures directly (no external tool): fills summary[0]=CPU
+// average (Tp/Te), summary[1]=GPU average (Tg), summary[2]=hottest reading and
+// returns up to max_sensors individual hottest sensors (values + 8-byte names).
+int32_t prism_smc_read_thermal(uint32_t handle, float *summary, float *values,
+                               char *names, int32_t max_sensors) {
+    if (summary == NULL || values == NULL || names == NULL || max_sensors <= 0 || max_sensors > PRISM_SMC_MAX_TEMP_SENSORS)
+        return PRISM_SMC_ERR_INVALID;
+    summary[0] = summary[1] = summary[2] = -1.0f;
+    for (int32_t i = 0; i < max_sensors; ++i) {
+        values[i] = 0.0f;
+        memset(names + i * 8, 0, 8);
+    }
+    if (handle == 0) return 0;
+    int rc = prism_smc_collect_temp_keys((io_connect_t)handle);
+    if (rc != 0) return rc;
+    double cpu_sum = 0.0, gpu_sum = 0.0;
+    int cpu_n = 0, gpu_n = 0;
+    float max_temp = -1000.0f;
+    float best_val[PRISM_SMC_MAX_TEMP_SENSORS];
+    char best_key[PRISM_SMC_MAX_TEMP_SENSORS][5];
+    int best_n = 0;
+    for (int i = 0; i < prism_smc_temp_count; ++i) {
+        PrismSmcKeyInfo info;
+        info.data_size = prism_smc_temp_infos[i][0];
+        info.data_type = prism_smc_temp_infos[i][1];
+        info.data_attributes = (uint8_t)prism_smc_temp_infos[i][2];
+        PrismSmcKeyData output;
+        if (prism_smc_read_value((io_connect_t)handle, prism_smc_key_id(prism_smc_temp_keys[i]), info, &output) != 0) continue;
+        float v = 0.0f;
+        memcpy(&v, output.bytes, 4);
+        if (!isfinite(v) || v < -20.0f || v > 150.0f) continue;
+        if (v > max_temp) max_temp = v;
+        char kind = prism_smc_temp_keys[i][1];
+        if (kind == 'p' || kind == 'e') { cpu_sum += v; ++cpu_n; }
+        else if (kind == 'g') { gpu_sum += v; ++gpu_n; }
+        int pos = 0;
+        while (pos < best_n && best_val[pos] >= v) ++pos;
+        if (pos < max_sensors) {
+            int last = (best_n < max_sensors) ? best_n : max_sensors - 1;
+            for (int j = last; j > pos; --j) {
+                best_val[j] = best_val[j - 1];
+                memcpy(best_key[j], best_key[j - 1], 5);
+            }
+            best_val[pos] = v;
+            memcpy(best_key[pos], prism_smc_temp_keys[i], 5);
+            if (best_n < max_sensors) ++best_n;
+        }
+    }
+    if (cpu_n > 0) summary[0] = (float)(cpu_sum / (double)cpu_n);
+    if (gpu_n > 0) summary[1] = (float)(gpu_sum / (double)gpu_n);
+    if (max_temp > -999.0f) summary[2] = max_temp;
+    for (int i = 0; i < best_n; ++i) {
+        values[i] = best_val[i];
+        memcpy(names + i * 8, best_key[i], 4);
+    }
+    return best_n;
+}
+
+// Direct SMC power rails. Output order: PSTR system total W, PDTR DC-in W,
+// VD0R adapter voltage V, ID0R adapter current A, PMVC memory rail W, PHPC
+// heatpipe/SoC heat W. Returns 0 when at least one primary power key answered.
+int32_t prism_smc_read_power(uint32_t handle, float *out, int32_t max_values) {
+    if (out == NULL || max_values < 6) return PRISM_SMC_ERR_INVALID;
+    for (int i = 0; i < 6; ++i) out[i] = 0.0f;
+    if (handle == 0) return PRISM_SMC_ERR_UNAVAILABLE;
+    static const char *keys[6] = { "PSTR", "PDTR", "VD0R", "ID0R", "PMVC", "PHPC" };
+    int any_primary = 0;
+    for (int i = 0; i < 6; ++i) {
+        float v = 0.0f;
+        if (prism_smc_read_float((io_connect_t)handle, keys[i], &v) == 0) {
+            out[i] = v;
+            if (i < 4) any_primary = 1;
+        }
+    }
+    return any_primary ? 0 : PRISM_SMC_ERR_KEY;
 }
 
 static void prism_smc_aux_key(const char actual[5], char suffix[2], char out[5]) {
@@ -278,6 +399,8 @@ static int prism_smc_select_key(io_connect_t connection, int32_t fan_index, char
 uint32_t prism_smc_open(void) {
     prism_smc_cache_handle = 0;
     prism_smc_cache_count = -1;
+    prism_smc_temp_handle = 0;
+    prism_smc_temp_count = -1;
     // Intel Macs expose the writable AppleSMC user client directly. A candidate
     // is only accepted after a key-count read succeeds, so opening a service
     // that does not speak the keys-endpoint protocol falls through instead of
@@ -344,6 +467,10 @@ void prism_smc_close(uint32_t handle) {
         if (prism_smc_cache_handle == handle) {
             prism_smc_cache_handle = 0;
             prism_smc_cache_count = -1;
+        }
+        if (prism_smc_temp_handle == handle) {
+            prism_smc_temp_handle = 0;
+            prism_smc_temp_count = -1;
         }
     }
 }

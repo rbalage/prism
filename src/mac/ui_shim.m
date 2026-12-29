@@ -178,6 +178,10 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"detail.epoch": @"Unix time", @"detail.weekday": @"Weekday",
             @"detail.active": @"Active", @"detail.enabled": @"Enabled", @"detail.alerts": @"Alerts",
             @"detail.on": @"On", @"detail.off": @"Off",
+            @"detail.dcpower": @"DC-in power", @"detail.adapter": @"Adapter V/A",
+            @"smc.sensors": @"SMC TEMPERATURES", @"power.system": @"System total power",
+            @"power.system.history": @"SYSTEM POWER — LAST 60 s",
+            @"temps.no.smc": @"No temperature sensors available",
             @"support.menu": @"Support Prism on Ko-fi…",
         };
         hu = @{
@@ -333,6 +337,10 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"detail.epoch": @"Unix idő", @"detail.weekday": @"Hétnapja",
             @"detail.active": @"Aktív", @"detail.enabled": @"Bekapcsolva", @"detail.alerts": @"Értesítések",
             @"detail.on": @"Be", @"detail.off": @"Ki",
+            @"detail.dcpower": @"DC-in teljesítmény", @"detail.adapter": @"Adapter V/A",
+            @"smc.sensors": @"SMC HŐMÉRSÉKLETEK", @"power.system": @"Rendszer összteljesítmény",
+            @"power.system.history": @"RENDSZER-ENERGIA — UTOLSÓ 60 s",
+            @"temps.no.smc": @"Nem érhető el hőmérséklet-érzékelő",
             @"support.menu": @"Prism támogatása a Ko-fin…",
         };
     });
@@ -1311,7 +1319,7 @@ static NSArray<NSString *> *PZDetailFooterLabelKeys(NSInteger index) {
         case 8: return @[@"hover.cpu.temp", @"hover.gpu.temp", @"detail.fan1", @"detail.fan2",
                          @"hover.chip", @"detail.syspower", @"detail.allpower", @"battery.temperature"];
         case 9: return @[@"cpu", @"gpu", @"ane", @"system",
-                         @"ram", @"total", @"battery.power", @"battery.temperature"];
+                         @"ram", @"total", @"detail.dcpower", @"detail.adapter"];
         case 10: return @[@"detail.feels", @"wind", @"humidity", @"weather.pressure",
                           @"cloud.cover", @"precipitation", @"detail.sunrise", @"detail.sunset"];
         case 11: return @[@"detail.timezone", @"detail.utcoffset", @"detail.utctime", @"detail.locale",
@@ -1401,11 +1409,18 @@ static NSArray<NSString *> *PZDetailFooterValues(NSInteger index, NSDictionary *
                      PZDetailFanText(snap, 1), PZDetailPowerText(snap, @"chip_mw"),
                      PZDetailPowerText(snap, @"sys_mw"), PZDetailPowerText(snap, @"all_mw"),
                      PZDetailBatteryTemp(snap)];
-        case 9:
+        case 9: {
+            NSDictionary *p = PZDict(snap, @"power");
+            double dcMw = PZNum(p, @"smc_dc_mw");
+            double adapterV = PZNum(p, @"smc_adapter_v"), adapterA = PZNum(p, @"smc_adapter_a");
+            NSString *dcText = dcMw > 0.0 ? PZFormatWatts(dcMw) : @"—";
+            NSString *adapterText = (adapterV > 0.0 || adapterA > 0.0)
+                ? [NSString stringWithFormat:@"%.1fV %.1fA", adapterV, adapterA] : @"—";
             return @[PZDetailPowerText(snap, @"cpu_mw"), PZDetailPowerText(snap, @"gpu_mw"),
                      PZDetailPowerText(snap, @"ane_mw"), PZDetailPowerText(snap, @"sys_mw"),
                      PZDetailPowerText(snap, @"ram_mw"), PZDetailPowerText(snap, @"all_mw"),
-                     PZDetailBatteryPower(snap), PZDetailBatteryTemp(snap)];
+                     dcText, adapterText];
+        }
         case 10: {
             NSDictionary *w = PZDict(snap, @"weather");
             if (!PZBool(w, @"available")) return @[dash, dash, dash, dash, dash, dash, dash, dash];
@@ -2849,7 +2864,7 @@ static PZPageView *PZBuildSensors(id target, PZApplyBlock *outApply) {
     NSTextField *cpuTempVal = PZAddLabel(tempCard, NSMakeRect(14, 43, 160, 26), @"—", PZDigits(20.0, NSFontWeightSemibold), PZAccent(PZAccentTemperature));
     NSTextField *gpuTempTitle = PZAddLabel(tempCard, NSMakeRect(190, 28, 160, 15), PZLoc(@"gpu.avg"), PZText(11.0, NSFontWeightMedium), PZSecondaryText());
     NSTextField *gpuTempVal = PZAddLabel(tempCard, NSMakeRect(190, 43, 160, 26), @"—", PZDigits(20.0, NSFontWeightSemibold), PZAccent(PZAccentTemperature));
-    NSTextField *tempNote = PZAddLabel(tempCard, NSMakeRect(14, 36, 340, 18), PZLoc(@"temps.need.macmon"), PZText(12.0, NSFontWeightMedium), PZSecondaryText());
+    NSTextField *tempNote = PZAddLabel(tempCard, NSMakeRect(14, 36, 340, 18), PZLoc(@"temps.no.smc"), PZText(12.0, NSFontWeightMedium), PZSecondaryText());
     NSTextField *tempHint = PZAddLabel(tempCard, NSMakeRect(14, 58, 340, 16), PZLoc(@"power.install"), PZDigits(10.5, NSFontWeightRegular), PZTertiaryText());
 
     NSMutableArray<PZCardView *> *fanCards = [NSMutableArray array];
@@ -2956,11 +2971,12 @@ static PZPageView *PZBuildSensors(id target, PZApplyBlock *outApply) {
             }
         }
         BOOL pwrOK = PZBool(power, @"available");
-        miniVals[0].stringValue = pwrOK ? PZFormatFreq(PZNum(power, @"p_mhz")) : @"—";
-        miniVals[1].stringValue = pwrOK ? PZFormatFreq(PZNum(power, @"e_mhz")) : @"—";
-        miniVals[2].stringValue = pwrOK ? PZFormatFreq(PZNum(power, @"gpu_mhz")) : @"—";
-        miniVals[3].stringValue = pwrOK ? PZFormatPercent(PZNum(power, @"cpu_active")) : @"—";
-        miniVals[4].stringValue = pwrOK ? PZFormatPercent(PZNum(power, @"gpu_active")) : @"—";
+        BOOL clockOK = pwrOK && [PZStr(power, @"source") isEqualToString:@"macmon"];
+        miniVals[0].stringValue = clockOK ? PZFormatFreq(PZNum(power, @"p_mhz")) : @"—";
+        miniVals[1].stringValue = clockOK ? PZFormatFreq(PZNum(power, @"e_mhz")) : @"—";
+        miniVals[2].stringValue = clockOK ? PZFormatFreq(PZNum(power, @"gpu_mhz")) : @"—";
+        miniVals[3].stringValue = clockOK ? PZFormatPercent(PZNum(power, @"cpu_active")) : @"—";
+        miniVals[4].stringValue = clockOK ? PZFormatPercent(PZNum(power, @"gpu_active")) : @"—";
         double allMw = PZNum(power, @"all_mw");
         miniVals[5].stringValue = pwrOK && allMw > 0.0 ? PZFormatWatts(allMw) : @"—";
 
@@ -3046,18 +3062,21 @@ static PZPageView *PZBuildPower(PZApplyBlock *outApply) {
             return;
         }
         double chip = PZNum(p, @"chip_mw");
+        BOOL smcSource = [PZStr(p, @"source") isEqualToString:@"smc"];
+        ring.captionText = smcSource ? PZLoc(@"detail.syspower") : PZLoc(@"power.chip");
+        histCap.stringValue = smcSource ? PZLoc(@"power.system.history") : PZLoc(@"power.history");
         ring.progress = MIN(1.0, chip / 100000.0);
         ring.valueText = PZFormatWatts(chip);
-        rows[0].valueLabel.stringValue = PZFormatWatts(PZNum(p, @"cpu_mw"));
-        rows[1].valueLabel.stringValue = PZFormatWatts(PZNum(p, @"gpu_mw"));
-        rows[2].valueLabel.stringValue = PZFormatWatts(PZNum(p, @"ane_mw"));
-        rows[3].valueLabel.stringValue = PZFormatWatts(PZNum(p, @"sys_mw"));
+        rows[0].valueLabel.stringValue = PZNum(p, @"cpu_mw") > 0.0 ? PZFormatWatts(PZNum(p, @"cpu_mw")) : @"—";
+        rows[1].valueLabel.stringValue = PZNum(p, @"gpu_mw") > 0.0 ? PZFormatWatts(PZNum(p, @"gpu_mw")) : @"—";
+        rows[2].valueLabel.stringValue = PZNum(p, @"ane_mw") > 0.0 ? PZFormatWatts(PZNum(p, @"ane_mw")) : @"—";
+        rows[3].valueLabel.stringValue = PZNum(p, @"sys_mw") > 0.0 ? PZFormatWatts(PZNum(p, @"sys_mw")) : @"—";
         rows[4].valueLabel.stringValue = PZNum(p, @"all_mw") > 0.0 ? PZFormatWatts(PZNum(p, @"all_mw")) : @"—";
         rows[5].valueLabel.stringValue = PZNum(p, @"ram_mw") > 0.0 ? PZFormatWatts(PZNum(p, @"ram_mw")) : @"—";
-        clockVals[0].stringValue = PZFormatFreq(PZNum(p, @"p_mhz"));
-        clockVals[1].stringValue = PZFormatFreq(PZNum(p, @"e_mhz"));
-        clockVals[2].stringValue = PZFormatFreq(PZNum(p, @"gpu_mhz"));
-        activityVal.stringValue = [NSString stringWithFormat:@"%@ %@ · %@ %@", PZLoc(@"cpu.active"), PZFormatPercent(PZNum(p, @"cpu_active")), PZLoc(@"gpu.active"), PZFormatPercent(PZNum(p, @"gpu_active"))];
+        clockVals[0].stringValue = smcSource ? @"—" : PZFormatFreq(PZNum(p, @"p_mhz"));
+        clockVals[1].stringValue = smcSource ? @"—" : PZFormatFreq(PZNum(p, @"e_mhz"));
+        clockVals[2].stringValue = smcSource ? @"—" : PZFormatFreq(PZNum(p, @"gpu_mhz"));
+        activityVal.stringValue = smcSource ? @"" : [NSString stringWithFormat:@"%@ %@ · %@ %@", PZLoc(@"cpu.active"), PZFormatPercent(PZNum(p, @"cpu_active")), PZLoc(@"gpu.active"), PZFormatPercent(PZNum(p, @"gpu_active"))];
         histVal.stringValue = PZFormatWatts(chip);
         [chart updateValues:PZArr(p, @"history") second:nil];
         for (int i = 0; i < 4; i++) (void)rows[i];
@@ -4246,7 +4265,7 @@ static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
     PZRingView *gpuTempRing = [[PZRingView alloc] initWithFrame:NSMakeRect(234, 14, 86, 86)];
     gpuTempRing.ringWidth = 6.5; gpuTempRing.valueFontSize = 17.0; gpuTempRing.captionFontSize = 7.6;
     gpuTempRing.captionText = PZLoc(@"gpu.avg"); gpuTempRing.accent = PZAccent(PZAccentTemperature); gpuTempRing.a11yTitle = PZLoc(@"gpu.avg"); [tempCard addSubview:gpuTempRing];
-    NSTextField *tempNote = PZAddLabel(tempCard, NSMakeRect(14, 48, 340, 18), PZLoc(@"temps.need.macmon"), PZText(11.0, NSFontWeightMedium), PZSecondaryText());
+    NSTextField *tempNote = PZAddLabel(tempCard, NSMakeRect(14, 48, 340, 18), PZLoc(@"temps.no.smc"), PZText(11.0, NSFontWeightMedium), PZSecondaryText());
     tempNote.alignment = NSTextAlignmentCenter;
 
     NSMutableArray<PZCardView *> *fanCards = [NSMutableArray array];
@@ -4274,8 +4293,20 @@ static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
     }
 
     NSMutableArray<NSTextField *> *gridVals = PZAddMetricGrid(page, 376, 102, @"detail.cap.sensors", PZDetailFooterLabelKeys(8), 4);
-    NSArray<NSString *> *clockKeys = @[@"sensors.pcores", @"sensors.ecores", @"sensors.gpuclock", @"sensors.cpuactive", @"sensors.gpuactive", @"sensors.allpower"];
-    NSMutableArray<NSTextField *> *clockVals = PZAddMetricGrid(page, 486, 146, @"sensors.extra", clockKeys, 3);
+    PZCardView *smcCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 486, 368, 146)];
+    [page addSubview:smcCard];
+    NSTextField *smcCap = PZCaptionLabel(PZLoc(@"smc.sensors"), nil);
+    smcCap.frame = NSMakeRect(12, 6, 300, 14); [smcCard addSubview:smcCap];
+    NSMutableArray<NSTextField *> *smcNames = [NSMutableArray array];
+    NSMutableArray<NSTextField *> *smcVals = [NSMutableArray array];
+    for (int i = 0; i < 9; i++) {
+        int col = i % 3, row = i / 3;
+        CGFloat x = 12 + col * 118;
+        CGFloat y = 26 + row * 38;
+        NSTextField *nl = PZAddLabel(smcCard, NSMakeRect(x, y, 112, 10), @"", PZText(8.0, NSFontWeightSemibold), PZTertiaryText());
+        NSTextField *vl = PZAddLabel(smcCard, NSMakeRect(x, y + 11, 112, 16), @"—", PZDigits(11.5, NSFontWeightSemibold), NSColor.labelColor);
+        [smcNames addObject:nl]; [smcVals addObject:vl];
+    }
     (void)fanCapLabels;
 
     *outApply = ^(NSDictionary *snap) {
@@ -4305,17 +4336,21 @@ static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
             } else { card.hidden = YES; }
         }
         PZApplyMetricValues(gridVals, PZDetailFooterValues(8, snap));
-        BOOL pwrOK = PZBool(power, @"available");
-        PZApplyMetricValues(clockVals, @[
-            pwrOK ? PZFormatFreq(PZNum(power, @"p_mhz")) : @"—",
-            pwrOK ? PZFormatFreq(PZNum(power, @"e_mhz")) : @"—",
-            pwrOK ? PZFormatFreq(PZNum(power, @"gpu_mhz")) : @"—",
-            pwrOK ? PZFormatPercent(PZNum(power, @"cpu_active")) : @"—",
-            pwrOK ? PZFormatPercent(PZNum(power, @"gpu_active")) : @"—",
-            pwrOK ? PZFormatWatts(PZNum(power, @"all_mw")) : @"—"
-        ]);
-        NSString *fanKey = PZStr(s, @"status_key");
-        (void)fanKey;
+        NSArray *smcTemps = PZArr(s, @"smc_temps");
+        for (int i = 0; i < 9; i++) {
+            if (i < (int)smcTemps.count && [smcTemps[i] isKindOfClass:NSDictionary.class]) {
+                NSDictionary *t = smcTemps[i];
+                smcNames[i].stringValue = [PZStr(t, @"label") uppercaseString];
+                smcVals[i].stringValue = PZFormatTemp(PZNum(t, @"celsius"), NO);
+                smcNames[i].hidden = NO; smcVals[i].hidden = NO;
+            } else {
+                smcNames[i].hidden = YES; smcVals[i].hidden = YES;
+            }
+        }
+        if (smcTemps.count == 0) {
+            smcNames[0].hidden = NO; smcNames[0].stringValue = @"—";
+            smcVals[0].hidden = YES;
+        }
     };
     return page;
 }
@@ -4378,17 +4413,20 @@ static PZPageView *PZBuildDetailedPower(PZApplyBlock *outApply) {
             return;
         }
         double chip = PZNum(p, @"chip_mw");
+        BOOL smcSource = [PZStr(p, @"source") isEqualToString:@"smc"];
+        ring.captionText = smcSource ? PZLoc(@"detail.syspower") : PZLoc(@"power.chip");
+        histCap.stringValue = smcSource ? PZLoc(@"power.system.history") : PZLoc(@"power.history");
         ring.progress = MIN(1.0, chip / 100000.0); ring.valueText = PZFormatWatts(chip);
-        rows[0].valueLabel.stringValue = PZFormatWatts(PZNum(p, @"cpu_mw"));
-        rows[1].valueLabel.stringValue = PZFormatWatts(PZNum(p, @"gpu_mw"));
-        rows[2].valueLabel.stringValue = PZFormatWatts(PZNum(p, @"ane_mw"));
-        rows[3].valueLabel.stringValue = PZFormatWatts(PZNum(p, @"sys_mw"));
+        rows[0].valueLabel.stringValue = PZNum(p, @"cpu_mw") > 0.0 ? PZFormatWatts(PZNum(p, @"cpu_mw")) : @"—";
+        rows[1].valueLabel.stringValue = PZNum(p, @"gpu_mw") > 0.0 ? PZFormatWatts(PZNum(p, @"gpu_mw")) : @"—";
+        rows[2].valueLabel.stringValue = PZNum(p, @"ane_mw") > 0.0 ? PZFormatWatts(PZNum(p, @"ane_mw")) : @"—";
+        rows[3].valueLabel.stringValue = PZNum(p, @"sys_mw") > 0.0 ? PZFormatWatts(PZNum(p, @"sys_mw")) : @"—";
         rows[4].valueLabel.stringValue = PZNum(p, @"all_mw") > 0.0 ? PZFormatWatts(PZNum(p, @"all_mw")) : @"—";
         rows[5].valueLabel.stringValue = PZNum(p, @"ram_mw") > 0.0 ? PZFormatWatts(PZNum(p, @"ram_mw")) : @"—";
-        clockVals[0].stringValue = PZFormatFreq(PZNum(p, @"p_mhz"));
-        clockVals[1].stringValue = PZFormatFreq(PZNum(p, @"e_mhz"));
-        clockVals[2].stringValue = PZFormatFreq(PZNum(p, @"gpu_mhz"));
-        activityVal.stringValue = [NSString stringWithFormat:@"%@ %@ · %@ %@", PZLoc(@"cpu.active"), PZFormatPercent(PZNum(p, @"cpu_active")), PZLoc(@"gpu.active"), PZFormatPercent(PZNum(p, @"gpu_active"))];
+        clockVals[0].stringValue = smcSource ? @"—" : PZFormatFreq(PZNum(p, @"p_mhz"));
+        clockVals[1].stringValue = smcSource ? @"—" : PZFormatFreq(PZNum(p, @"e_mhz"));
+        clockVals[2].stringValue = smcSource ? @"—" : PZFormatFreq(PZNum(p, @"gpu_mhz"));
+        activityVal.stringValue = smcSource ? @"" : [NSString stringWithFormat:@"%@ %@ · %@ %@", PZLoc(@"cpu.active"), PZFormatPercent(PZNum(p, @"cpu_active")), PZLoc(@"gpu.active"), PZFormatPercent(PZNum(p, @"gpu_active"))];
         histVal.stringValue = PZFormatWatts(chip);
         [chart updateValues:PZArr(p, @"history") second:nil];
         PZApplyMetricValues(gridVals, PZDetailFooterValues(9, snap));

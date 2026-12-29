@@ -28,6 +28,31 @@ priv fn read_fans(handle: u32) -> Vec<FanReading> needs { SmcSys } {
     fans
 }
 
+/// Fallback power sample from direct SMC readings when macmon is missing.
+priv fn smc_fallback_power(thermal: SmcThermal, smc: SmcPower) -> Option<PowerSample> {
+    if !smc.available && thermal.cpu_avg <= -100.0f32 && thermal.gpu_avg <= -100.0f32 {
+        return .None
+    }
+    let temps: Vec<TempReading> = []
+    if thermal.cpu_avg > -100.0f32 {
+        temps.push(TempReading { label: "cpu".clone(), value: thermal.cpu_avg.to_f64() })
+    }
+    if thermal.gpu_avg > -100.0f32 {
+        temps.push(TempReading { label: "gpu".clone(), value: thermal.gpu_avg.to_f64() })
+    }
+    let system_mw: Option<f64> = if smc.available && smc.system_w > 0.0f32 { .Some(smc.system_w.to_f64() * 1000.0) } else { .None }
+    let mem_mw: Option<f64> = if smc.available && smc.mem_w > 0.0f32 { .Some(smc.mem_w.to_f64() * 1000.0) } else { .None }
+    let package_mw: Option<f64> = system_mw.clone()
+    .Some(PowerSample {
+        cpu_power_mw: .None, gpu_power_mw: .None, ane_power_mw: .None,
+        combined_power_mw: system_mw, package_power_mw: package_mw, all_power_mw: system_mw,
+        ram_power_mw: mem_mw, display_power_mw: .None,
+        e_freq_mhz: .None, p_freq_mhz: .None, gpu_freq_mhz: .None, ane_freq_mhz: .None,
+        gpu_active_pct: .None, ane_active_pct: .None, cpu_active_pct: .None,
+        thermal_pressure: .None, temperatures: temps,
+    })
+}
+
 priv fn fan_status_key(smc: u32, fans: Vec<FanReading>) -> str {
     if smc == 0u32 { return "fan.unsupported".clone() }
     if fans.len() == 0u64 { return "fan.no_sensor".clone() }
@@ -77,6 +102,8 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
         let fans: Vec<FanReading> = read_fans(smc)
         let fan_key: str = fan_status_key(smc, fans.clone())
         let fan_can_control: bool = smc != 0u32 && fans.len() > 0u64
+        let smc_thermal: SmcThermal = smc_read_thermal(smc)
+        let smc_power: SmcPower = smc_read_power(smc)
         let power: Option<PowerSample> = .None
         let fan_touched: bool = false
         let power_pushed_ns: u64 = 0u64
@@ -98,13 +125,17 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                     if battery.present { hist.push_battery(battery.clone()) }
                     // Threshold rules (CPU, memory pressure, disk space, battery, temperature).
                     let temp_c: f32 = -1.0
-                    match power.clone() {
-                        .Some(p) => {
-                            for t in p.temperatures.clone() {
-                                if t.value.to_f32() > temp_c { temp_c = t.value.to_f32() }
+                    if smc_thermal.max_temp > -100.0f32 {
+                        temp_c = smc_thermal.max_temp
+                    } else {
+                        match power.clone() {
+                            .Some(p) => {
+                                for t in p.temperatures.clone() {
+                                    if t.value.to_f32() > temp_c { temp_c = t.value.to_f32() }
+                                }
                             }
+                            .None => (),
                         }
-                        .None => (),
                     }
                     let free_pct: f32 = if sys.disk_total > 0u64 {
                         (sys.disk_available.to_f64() / sys.disk_total.to_f64() * 100.0).to_f32()
@@ -126,6 +157,8 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                     state.last_sensor_ns = now
                     gpu = next_gpu
                     hist.push_gpu(gpu.clone())
+                    smc_thermal = smc_read_thermal(smc)
+                    smc_power = smc_read_power(smc)
                     dirty = true
                 }
                 if refresh_due(now, state.last_battery_ns, BATTERY_INTERVAL_NS) {
@@ -195,9 +228,16 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                 dirty = true
             }
             if dirty {
+                let power_source: str = if power is .Some(_) { "macmon".clone() }
+                    else if smc_power.available || smc_thermal.available { "smc".clone() } else { "".clone() }
+                let snapshot_power: Option<PowerSample> = match power.clone() {
+                    .Some(p) => .Some(p),
+                    .None => smc_fallback_power(smc_thermal.clone(), smc_power.clone()),
+                }
                 let snap: UiSnapshot = build_snapshot(
-                    sys.clone(), gpu.clone(), power.clone(), battery.clone(), fans.clone(),
-                    smc != 0u32, fan_key.clone(), fan_can_control,
+                    sys.clone(), gpu.clone(), snapshot_power, battery.clone(),
+                    power_source, smc_thermal.clone(), smc_power.clone(),
+                    fans.clone(), smc != 0u32, fan_key.clone(), fan_can_control,
                     probe.status_key.clone(), weather_probe.data.clone(), smart_key.clone(), bt.clone(),
                     rule_rows.clone(), fired_alerts.clone(),
                     net_probe.public_ip.clone(), net_probe.ping_ms, net_probe.status_key.clone(),

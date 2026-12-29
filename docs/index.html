@@ -167,7 +167,7 @@
         <div class="feature-copy">
           <p class="kicker" data-i18n="f2.kicker">Sensors &amp; power</p>
           <h2 data-i18n="f2.title">Fan control that respects the hardware.</h2>
-          <p data-i18n="f2.body">Per-fan RPM, target, minimum and maximum. Presets map into the fan’s own range, never below minimum or above maximum. If the SMC endpoint is read-only — common on Apple Silicon — the controls disable themselves and say why. On exit or SIGTERM, any fan touched returns to automatic mode.</p>
+          <p data-i18n="f2.body">Temperatures and system power come straight from the SMC — no helper required — with per-fan RPM, target, minimum and maximum. Presets map into the fan’s own range, never below minimum or above maximum. If the SMC endpoint is read-only — common on Apple Silicon — the controls disable themselves and say why. On exit or SIGTERM, any fan touched returns to automatic mode.</p>
           <ul class="ticks">
             <li data-i18n="f2.b1">CPU and GPU temperatures, P/E/GPU clocks and activity</li>
             <li data-i18n="f2.b2">Chip, CPU, GPU, ANE, system, RAM and total power</li>
@@ -216,7 +216,7 @@
         <p class="kicker" data-i18n="pf.kicker">Performance</p>
         <h2 id="pf-title" data-i18n="pf.title">Measured, not promised.</h2>
         <p data-i18n="pf.body">On a Mac Studio with an M4 Max running macOS 27.4, Prism used 1.28% CPU with the panel closed and 1.72% with the Weather page open, over 25-second measurements. The first text-protocol build used 4.5–6.3%. Resident memory is 74 MB — three extra panels added about 16 MB.</p>
-        <p class="footnote" data-i18n="pf.note">The hot path spawns no helper processes. macmon, curl and diskutil run only as timed, non-blocking children with timeouts. Pages update only while the panel is open.</p>
+        <p class="footnote" data-i18n="pf.note">The hot path spawns no helper processes. Temperatures and SMC power rails are read directly; optional macmon, curl and diskutil run only as timed, non-blocking children with timeouts. Pages update only while the panel is open.</p>
       </div>
       <div class="perf-readout glass-panel">
         <div class="perf-big">
@@ -293,7 +293,7 @@
             <div><dt data-i18n="in.spec1.t">Language</dt><dd data-i18n="in.spec1.b">Blood 0.0.25 core, Objective-C (ARC) shell, C23 shims</dd></div>
             <div><dt data-i18n="in.spec2.t">Snapshot</dt><dd data-i18n="in.spec2.b">One JSON document per change, parsed with NSJSONSerialization</dd></div>
             <div><dt data-i18n="in.spec3.t">Bridge</dt><dd data-i18n="in.spec3.b">Callback-free: UiSys.pump returns one integer action</dd></div>
-            <div><dt data-i18n="in.spec4.t">Probes</dt><dd data-i18n="in.spec4.b">macmon 15 s · weather 10 min · public IP 5 min · SMART 5 min — all non-blocking</dd></div>
+            <div><dt data-i18n="in.spec4.t">Probes</dt><dd data-i18n="in.spec4.b">SMC direct · optional macmon 15 s · weather 10 min · public IP 5 min · SMART 5 min — all non-blocking</dd></div>
             <div><dt data-i18n="in.spec5.t">Build</dt><dd data-i18n="in.spec5.b">Universal arm64 + x86_64, minimum macOS 15.0, Liquid Glass on macOS 26+</dd></div>
             <div><dt data-i18n="in.spec6.t">Verification</dt><dd data-i18n="in.spec6.b">37 unit tests, 25 native self-check items on arm64 and x86_64</dd></div>
           </dl>
@@ -317,7 +317,7 @@
             <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M7.25 1.75a.75.75 0 0 1 1.5 0v7.19l2.22-2.22a.75.75 0 1 1 1.06 1.06l-3.5 3.5a.75.75 0 0 1-1.06 0l-3.5-3.5a.75.75 0 0 1 1.06-1.06l2.22 2.22V1.75Zm-4.5 9.5a.75.75 0 0 1 .75.75v1.25h9V12a.75.75 0 0 1 1.5 0v1.5a1.25 1.25 0 0 1-1.25 1.25h-9.5A1.25 1.25 0 0 1 2 13.5V12a.75.75 0 0 1 .75-.75Z"/></svg>
             <span data-i18n="inst.dl.button">Download from GitHub Releases</span>
           </a>
-          <p class="small" data-i18n="inst.dl.note">The archive contains Prism.app. Optional: brew install macmon adds temperatures and chip power.</p>
+          <p class="small" data-i18n="inst.dl.note">The archive contains Prism.app. Temperatures and SMC power work out of the box; optional brew install macmon adds clocks, activity and per-block power breakdown.</p>
         </div>
         <div class="source-card">
           <h3 data-i18n="inst.src.title">Build from source</h3>
@@ -334,7 +334,7 @@ open ~/Applications/Prism.app</code></pre>
       <ul class="requirements">
         <li data-i18n="inst.req1">macOS 15 or later</li>
         <li data-i18n="inst.req2">Universal: arm64 + x86_64</li>
-        <li data-i18n="inst.req3">macmon optional — brew install macmon</li>
+        <li data-i18n="inst.req3">macmon optional — adds clocks/activity/per-block power</li>
         <li data-i18n="inst.req4">Source build: Xcode Command Line Tools</li>
       </ul>
       <p class="sr-only" id="copyStatus" aria-live="polite"></p>
