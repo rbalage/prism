@@ -29,14 +29,14 @@
       "cap.clock": "Local time and zone, five world clocks and a month calendar with today marked.",
       "cap.rules": "Five threshold rules with hold times and a cooldown; each rule and notifications can be switched off.",
 
-      "mb.kicker": "Menu bar", "mb.title": "One menu bar, four ways to read it.",
-      "mb.lead": "Pick what Prism shows beside the clock. The text refreshes once a second; the sparkline is redrawn every fourth tick so the status item stays cheap.",
-      "mb.mock.aria": "Preview of four menu bar modes", "mb.modes.aria": "Menu bar mode",
+      "mb.kicker": "Menu bar", "mb.title": "One menu bar, your modules.",
+      "mb.lead": "Pick any mix of eight modules — CPU, memory, disk, network, temperature, GPU, battery and power — and toggle labels and small sparklines under Settings → Menu Bar. Show All Modules puts everything beside the clock.",
+      "mb.mock.aria": "Preview of menu bar module configurations", "mb.modes.aria": "Menu bar module presets",
       "mb.mode0": "CPU + Memory", "mb.mode1": "CPU only", "mb.mode2": "Memory only", "mb.mode3": "CPU + Memory + Network",
-      "mb.note1.t": "At a glance", "mb.note1.b": "A frosted capsule with percentage text and a real CPU history sparkline, or a memory sparkline in memory-only mode.",
+      "mb.note1.t": "At a glance", "mb.note1.b": "A label and live value per module with optional sparklines for CPU, memory and GPU; network stacks download and upload rates.",
       "mb.note2.t": "Out of the way", "mb.note2.b": "Hovering shows a detailed stats card after 150 ms and leaving it closes it after a short grace period. Click opens the full panel; Esc or clicking elsewhere dismisses it.",
-      "mb.note3.t": "Right-click", "mb.note3.b": "Refresh, pause monitoring, open settings or quit. Settings cover appearance, units, weather location, rule thresholds, menu bar mode and page visibility.",
-      "mb.illustration": "This is how the real item looks on macOS: Prism draws its status item as one frosted capsule, a live sparkline plus the reading, with light and dark menu bar variants. Hovering shows a detailed statistics card; clicking opens the full panel; right-click opens the menu. The preview uses fixed sample values.",
+      "mb.note3.t": "Right-click", "mb.note3.b": "Refresh, pause monitoring, open settings or quit. Settings cover appearance, units, weather location, rule thresholds, menu bar modules, page visibility and individual alert rules.",
+      "mb.illustration": "This is how the real item looks on macOS: Prism draws one frosted capsule divided into compact module segments, with live values and optional sparklines, in light and dark menu bar variants. Settings → Menu Bar toggles each of the eight modules, labels, graphs, Show All Modules and Reset to Default. Hovering shows a detailed statistics card; clicking opens the full panel; right-click opens the menu. The preview uses fixed sample values.",
 
       "f1.kicker": "Weather & sky",
       "f1.title": "Forecast, sun and moon without opening a browser.",
@@ -130,14 +130,14 @@
       "cap.clock": "Helyi idő és időzóna, öt világóra és havi naptár a mai nap kiemelésével.",
       "cap.rules": "Öt küszöbszabály tartásidővel és szünettel; minden szabály és az értesítések is kikapcsolhatók.",
 
-      "mb.kicker": "Menüsáv", "mb.title": "Egy menüsáv, négy olvasata.",
-      "mb.lead": "Válaszd ki, mit mutasson a Prism az óra mellett. A szöveg másodpercenként frissül, a sparkline minden negyedik ciklusban rajzolódik újra, hogy a menüsáv-elem olcsó maradjon.",
-      "mb.mock.aria": "A négy menüsáv-mód előnézete", "mb.modes.aria": "Menüsáv mód",
+      "mb.kicker": "Menüsáv", "mb.title": "Egy menüsáv, a te moduljaid.",
+      "mb.lead": "Nyolc modul közül válogathatsz — CPU, memória, lemez, hálózat, hőmérséklet, GPU, akkumulátor és energia —, a címkék és a kis sparkline-ok a Beállítások → Menüsáv alatt kapcsolhatók. A Minden modul megjelenítése mindet az óra mellé teszi.",
+      "mb.mock.aria": "Menüsáv-modul konfigurációk előnézete", "mb.modes.aria": "Menüsáv modul-előbeállítások",
       "mb.mode0": "CPU + memória", "mb.mode1": "Csak CPU", "mb.mode2": "Csak memória", "mb.mode3": "CPU + memória + hálózat",
-      "mb.note1.t": "Egy pillantás", "mb.note1.b": "Áttetsző kapszula százalék szöveggel és valódi CPU-előzmény sparkline-nal, vagy memória-sparkline-nal memória módban.",
+      "mb.note1.t": "Egy pillantás", "mb.note1.b": "Címke és élő érték modulonként, opcionális sparkline-nal CPU-hoz, memóriához és GPU-hoz; a hálózat két sorban mutatja a le- és feltöltést.",
       "mb.note2.t": "Nem zavar", "mb.note2.b": "A kapszulára mutatva 150 ms után részletes statisztika-kártya jelenik meg, elhagyva rövid türelmi idő után bezárul. Kattintásra a teljes panel nyílik meg; Esc-cel vagy máshová kattintva bezárható.",
-      "mb.note3.t": "Jobb klikk", "mb.note3.b": "Frissítés, megfigyelés szüneteltetése, beállítások vagy kilépés. A beállításokban állítható a megjelenés, a mértékegység, az időjárás helye, a szabály-küszöbök, a menüsáv módja és az oldalak láthatósága.",
-      "mb.illustration": "Így néz ki a valódi elem macOS-en: a Prism egyetlen áttetsző kapszulaként rajzolja a menüsáv-elemét, élő sparkline-nal és az értékkel, világos és sötét menüsáv-változattal. A kapszulára mutatva részletes statisztika-kártya jelenik meg, kattintásra a teljes panel nyílik meg, jobb klikkre a menü jön elő. Az előnézet rögzített mintaértékeket mutat.",
+      "mb.note3.t": "Jobb klikk", "mb.note3.b": "Frissítés, megfigyelés szüneteltetése, beállítások vagy kilépés. A beállításokban állítható a megjelenés, a mértékegység, az időjárás helye, a szabály-küszöbök, a menüsáv moduljai, az oldalak láthatósága és az egyes szabályok.",
+      "mb.illustration": "Így néz ki a valódi elem macOS-en: a Prism egyetlen áttetsző kapszulát rajzol, kompakt modulszegmensekkel, élő értékekkel és opcionális sparkline-okkal, világos és sötét menüsáv-változattal. A Beállítások → Menüsáv alatt mind a nyolc modul, a címkék, a grafikonok, a Minden modul megjelenítése és az Alapértelmezés visszaállítása kapcsolható. A kapszulára mutatva részletes statisztika-kártya jelenik meg, kattintásra a teljes panel nyílik meg, jobb klikkre a menü jön elő. Az előnézet rögzített mintaértékeket mutat.",
 
       "f1.kicker": "Időjárás és égbolt",
       "f1.title": "Előrejelzés, nap és hold böngésző nélkül.",
@@ -209,10 +209,10 @@
 
   const PANELS = ["overview", "dashboard", "cpu", "memory", "disk", "network", "gpu", "battery", "sensors", "power", "weather", "clock", "rules"];
   const MOCK_MODES = [
-    { text: "11%\u00a0\u00a0RAM 27%", spark: "cpu" },
+    { text: "CPU 11%\u00a0\u00a0MEM 27%", spark: "cpu" },
     { text: "CPU 11%", spark: "cpu" },
-    { text: "RAM 27%", spark: "mem" },
-    { text: "11% · 27% · ↓12 KB/s", spark: "cpu" }
+    { text: "MEM 27%", spark: "mem" },
+    { text: "CPU 11%  MEM 27%  NET ↓12 KB/s", spark: "cpu" }
   ];
   const SPARKS = {
     cpu: [0.2, 0.34, 0.27, 0.48, 0.4, 0.29, 0.6, 0.45, 0.54, 0.37, 0.44, 0.68, 0.5, 0.38, 0.31, 0.56, 0.43, 0.35],

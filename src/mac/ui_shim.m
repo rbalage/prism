@@ -144,8 +144,11 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"rule.thr.cpu": @"CPU threshold", @"rule.thr.disk": @"Disk free threshold",
             @"rule.thr.battery": @"Battery threshold", @"rule.thr.temp": @"Temperature threshold",
             @"rule.thr.cooldown": @"Cooldown", @"rule.minutes": @"%d min", @"menubar": @"Menu Bar",
-            @"menubar.cpuram": @"CPU + Memory", @"menubar.cpu": @"CPU only", @"menubar.ram": @"Memory only",
-            @"menubar.all": @"CPU + Memory + Network",
+            @"menubar.mod.cpu": @"CPU", @"menubar.mod.memory": @"Memory", @"menubar.mod.disk": @"Disk",
+            @"menubar.mod.network": @"Network", @"menubar.mod.sensors": @"Temperature", @"menubar.mod.gpu": @"GPU",
+            @"menubar.mod.battery": @"Battery", @"menubar.mod.power": @"Power",
+            @"menubar.labels": @"Show Labels", @"menubar.graphs": @"Show Graphs",
+            @"menubar.showall": @"Show All Modules", @"menubar.reset": @"Reset to Default",
             @"sensors.extra": @"POWER & CLOCKS", @"sensors.pcores": @"P-cores", @"sensors.ecores": @"E-cores",
             @"sensors.gpuclock": @"GPU clock", @"sensors.cpuactive": @"CPU active", @"sensors.gpuactive": @"GPU active",
             @"sensors.allpower": @"All power", @"all": @"All", @"ram": @"RAM",
@@ -269,8 +272,11 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"rule.thr.cpu": @"CPU-küszöb", @"rule.thr.disk": @"Szabad lemez küszöb",
             @"rule.thr.battery": @"Akkumulátor küszöb", @"rule.thr.temp": @"Hőmérséklet küszöb",
             @"rule.thr.cooldown": @"Szünet", @"rule.minutes": @"%d perc", @"menubar": @"Menüsáv",
-            @"menubar.cpuram": @"CPU + memória", @"menubar.cpu": @"Csak CPU", @"menubar.ram": @"Csak memória",
-            @"menubar.all": @"CPU + memória + hálózat",
+            @"menubar.mod.cpu": @"CPU", @"menubar.mod.memory": @"Memória", @"menubar.mod.disk": @"Lemez",
+            @"menubar.mod.network": @"Hálózat", @"menubar.mod.sensors": @"Hőmérséklet", @"menubar.mod.gpu": @"GPU",
+            @"menubar.mod.battery": @"Akkumulátor", @"menubar.mod.power": @"Energia",
+            @"menubar.labels": @"Címkék megjelenítése", @"menubar.graphs": @"Grafikonok megjelenítése",
+            @"menubar.showall": @"Minden modul megjelenítése", @"menubar.reset": @"Alapértelmezés visszaállítása",
             @"sensors.extra": @"ENERGIA ÉS ÓRAJELEK", @"sensors.pcores": @"P-magok", @"sensors.ecores": @"E-magok",
             @"sensors.gpuclock": @"GPU órajel", @"sensors.cpuactive": @"CPU aktív", @"sensors.gpuactive": @"GPU aktív",
             @"sensors.allpower": @"Összes energia", @"all": @"Összes", @"ram": @"RAM",
@@ -3122,6 +3128,15 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 - (void)setRule:(NSInteger)kind enabled:(BOOL)enabled;
 - (void)toggleRuleMenu:(NSMenuItem *)sender;
 - (void)toggleRuleButton:(NSButton *)sender;
+- (NSUInteger)menuBarModuleMask;
+- (BOOL)menuBarModuleEnabled:(NSInteger)index;
+- (BOOL)menuBarLabelsEnabled;
+- (BOOL)menuBarGraphsEnabled;
+- (void)toggleMenuBarModule:(NSMenuItem *)sender;
+- (void)toggleMenuBarLabels:(NSMenuItem *)sender;
+- (void)toggleMenuBarGraphs:(NSMenuItem *)sender;
+- (void)menuBarShowAll:(NSMenuItem *)sender;
+- (void)menuBarReset:(NSMenuItem *)sender;
 - (void)applyHeader:(NSDictionary *)snap;
 - (void)applyVisiblePage;
 - (void)showPage:(NSInteger)index;
@@ -3338,7 +3353,36 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     rulesItem.submenu = rulesMenu;
     [menu addItem:rulesItem];
 
-    [self addChoiceSubmenuToMenu:menu title:PZLoc(@"menubar") action:@selector(menuBarModeMenu:) key:@"PZMenuBarMode" values:@[@0, @1, @2, @3] labels:@[PZLoc(@"menubar.cpuram"), PZLoc(@"menubar.cpu"), PZLoc(@"menubar.ram"), PZLoc(@"menubar.all")] defaultValue:0];
+    NSMenuItem *menubarItem = [[NSMenuItem alloc] initWithTitle:PZLoc(@"menubar") action:nil keyEquivalent:@""];
+    NSMenu *menubarMenu = [[NSMenu alloc] initWithTitle:PZLoc(@"menubar")];
+    NSArray<NSString *> *moduleKeys = @[@"menubar.mod.cpu", @"menubar.mod.memory", @"menubar.mod.disk", @"menubar.mod.network",
+                                        @"menubar.mod.sensors", @"menubar.mod.gpu", @"menubar.mod.battery", @"menubar.mod.power"];
+    NSUInteger moduleMask = [self menuBarModuleMask];
+    for (NSInteger i = 0; i < 8; i++) {
+        NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:PZLoc(moduleKeys[(NSUInteger)i]) action:@selector(toggleMenuBarModule:) keyEquivalent:@""];
+        item.target = self;
+        item.tag = i;
+        item.state = (moduleMask & (1u << (NSUInteger)i)) ? NSControlStateValueOn : NSControlStateValueOff;
+        [menubarMenu addItem:item];
+    }
+    [menubarMenu addItem:NSMenuItem.separatorItem];
+    NSMenuItem *labelsItem = [[NSMenuItem alloc] initWithTitle:PZLoc(@"menubar.labels") action:@selector(toggleMenuBarLabels:) keyEquivalent:@""];
+    labelsItem.target = self;
+    labelsItem.state = [self menuBarLabelsEnabled] ? NSControlStateValueOn : NSControlStateValueOff;
+    [menubarMenu addItem:labelsItem];
+    NSMenuItem *graphsItem = [[NSMenuItem alloc] initWithTitle:PZLoc(@"menubar.graphs") action:@selector(toggleMenuBarGraphs:) keyEquivalent:@""];
+    graphsItem.target = self;
+    graphsItem.state = [self menuBarGraphsEnabled] ? NSControlStateValueOn : NSControlStateValueOff;
+    [menubarMenu addItem:graphsItem];
+    [menubarMenu addItem:NSMenuItem.separatorItem];
+    NSMenuItem *allModulesItem = [[NSMenuItem alloc] initWithTitle:PZLoc(@"menubar.showall") action:@selector(menuBarShowAll:) keyEquivalent:@""];
+    allModulesItem.target = self;
+    [menubarMenu addItem:allModulesItem];
+    NSMenuItem *resetModulesItem = [[NSMenuItem alloc] initWithTitle:PZLoc(@"menubar.reset") action:@selector(menuBarReset:) keyEquivalent:@""];
+    resetModulesItem.target = self;
+    [menubarMenu addItem:resetModulesItem];
+    menubarItem.submenu = menubarMenu;
+    [menu addItem:menubarItem];
 
     NSMenuItem *pagesItem = [[NSMenuItem alloc] initWithTitle:PZLoc(@"pages") action:nil keyEquivalent:@""];
     NSMenu *pagesMenu = [[NSMenu alloc] initWithTitle:PZLoc(@"pages")];
@@ -3493,6 +3537,95 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 
 - (void)menuBarModeMenu:(NSMenuItem *)sender {
     [[NSUserDefaults standardUserDefaults] setInteger:sender.tag forKey:@"PZMenuBarMode"];
+    [self updateStatusItem];
+}
+
+- (NSUInteger)menuBarModuleMask {
+    const char *envMask = getenv("PRISM_MENUBAR_MODULES");
+    if (envMask != NULL) {
+        NSUInteger mask = (NSUInteger)strtol(envMask, NULL, 0) & 0xFFu;
+        if (mask != 0u) return mask;
+    }
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    id value = [d objectForKey:@"PZMenuBarModules"];
+    NSUInteger mask = 0u;
+    if ([value isKindOfClass:NSNumber.class]) {
+        mask = [value unsignedIntegerValue];
+    } else {
+        NSInteger mode = [d objectForKey:@"PZMenuBarMode"] ? [d integerForKey:@"PZMenuBarMode"] : 0;
+        if (mode == 1) mask = 1u;
+        else if (mode == 2) mask = 2u;
+        else if (mode == 3) mask = 1u | 2u | 8u;
+        else mask = 1u | 2u;
+    }
+    mask &= 0xFFu;
+    if (mask == 0u) mask = 1u | 2u;
+    return mask;
+}
+
+- (BOOL)menuBarModuleEnabled:(NSInteger)index {
+    if (index < 0 || index > 7) return NO;
+    return ([self menuBarModuleMask] & (1u << (NSUInteger)index)) != 0u;
+}
+
+- (BOOL)menuBarLabelsEnabled {
+    const char *env = getenv("PRISM_MENUBAR_LABELS");
+    if (env != NULL) return atoi(env) != 0;
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    id value = [d objectForKey:@"PZMenuBarLabels"];
+    return [value isKindOfClass:NSNumber.class] ? [value boolValue] : YES;
+}
+
+- (BOOL)menuBarGraphsEnabled {
+    const char *env = getenv("PRISM_MENUBAR_GRAPHS");
+    if (env != NULL) return atoi(env) != 0;
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    id value = [d objectForKey:@"PZMenuBarGraphs"];
+    return [value isKindOfClass:NSNumber.class] ? [value boolValue] : YES;
+}
+
+- (void)toggleMenuBarModule:(NSMenuItem *)sender {
+    NSInteger index = sender.tag;
+    if (index < 0 || index > 7) return;
+    NSUInteger bit = 1u << (NSUInteger)index;
+    NSUInteger mask = [self menuBarModuleMask];
+    NSUInteger next = mask ^ bit;
+    if (next == 0u) {
+        NSBeep();
+        sender.state = NSControlStateValueOn;
+        return;
+    }
+    [[NSUserDefaults standardUserDefaults] setInteger:(NSInteger)next forKey:@"PZMenuBarModules"];
+    sender.state = (next & bit) ? NSControlStateValueOn : NSControlStateValueOff;
+    [self updateStatusItem];
+}
+
+- (void)toggleMenuBarLabels:(NSMenuItem *)sender {
+    BOOL next = ![self menuBarLabelsEnabled];
+    [[NSUserDefaults standardUserDefaults] setBool:next forKey:@"PZMenuBarLabels"];
+    sender.state = next ? NSControlStateValueOn : NSControlStateValueOff;
+    [self updateStatusItem];
+}
+
+- (void)toggleMenuBarGraphs:(NSMenuItem *)sender {
+    BOOL next = ![self menuBarGraphsEnabled];
+    [[NSUserDefaults standardUserDefaults] setBool:next forKey:@"PZMenuBarGraphs"];
+    sender.state = next ? NSControlStateValueOn : NSControlStateValueOff;
+    [self updateStatusItem];
+}
+
+- (void)menuBarShowAll:(NSMenuItem *)sender {
+    (void)sender;
+    [[NSUserDefaults standardUserDefaults] setInteger:0xFF forKey:@"PZMenuBarModules"];
+    [self updateStatusItem];
+}
+
+- (void)menuBarReset:(NSMenuItem *)sender {
+    (void)sender;
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    [d setInteger:0x03 forKey:@"PZMenuBarModules"];
+    [d setBool:YES forKey:@"PZMenuBarLabels"];
+    [d setBool:YES forKey:@"PZMenuBarGraphs"];
     [self updateStatusItem];
 }
 
@@ -4183,6 +4316,202 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     return img;
 }
 
+// Builds the menu bar capsule from the enabled modules: compact label + value
+// pairs (and optional graphite sparklines for CPU, memory and GPU).
+- (NSImage *)statusItemImageForSnapshot:(NSDictionary *)snap dark:(BOOL)dark summary:(NSString **)outSummary {
+    NSDictionary *cpu = PZDict(snap, @"cpu");
+    NSDictionary *mem = PZDict(snap, @"memory");
+    NSDictionary *disk = PZDict(snap, @"disk");
+    NSDictionary *net = PZDict(snap, @"network");
+    NSDictionary *batt = PZDict(snap, @"battery");
+    NSDictionary *gpu = PZDict(snap, @"gpu");
+    NSDictionary *sensors = PZDict(snap, @"sensors");
+    NSDictionary *power = PZDict(snap, @"power");
+    BOOL showLabels = [self menuBarLabelsEnabled];
+    BOOL showGraphs = [self menuBarGraphsEnabled];
+    NSUInteger mask = [self menuBarModuleMask];
+    NSArray<NSString *> *abbr = @[@"CPU", @"MEM", @"SSD", @"NET", @"SEN", @"GPU", @"BAT", @"PWR"];
+    NSMutableArray<NSDictionary *> *raw = [NSMutableArray array];
+    NSMutableArray<NSString *> *summaryParts = [NSMutableArray array];
+    void (^add)(NSDictionary *) = ^(NSDictionary *item) {
+        [raw addObject:item];
+        [summaryParts addObject:item[@"summary"]];
+    };
+    if ((mask & (1u << 0)) != 0u) {
+        NSString *v = PZFormatPercent(PZNum(cpu, @"usage"));
+        add(@{ @"label": abbr[0], @"value": v, @"reserve": @"100%", @"history": PZArr(cpu, @"history"), @"stacked": @NO,
+               @"summary": [NSString stringWithFormat:@"%@ %@", abbr[0], v] });
+    }
+    if ((mask & (1u << 1)) != 0u) {
+        NSString *v = PZFormatPercent(PZNum(mem, @"percent"));
+        add(@{ @"label": abbr[1], @"value": v, @"reserve": @"100%", @"history": PZArr(mem, @"history"), @"stacked": @NO,
+               @"summary": [NSString stringWithFormat:@"%@ %@", abbr[1], v] });
+    }
+    if ((mask & (1u << 2)) != 0u) {
+        double total = PZNum(disk, @"total"), available = PZNum(disk, @"available");
+        NSString *v = total > 0.0 ? PZFormatPercent((total - available) * 100.0 / total) : @"—";
+        add(@{ @"label": abbr[2], @"value": v, @"reserve": @"100%", @"history": @[], @"stacked": @NO,
+               @"summary": [NSString stringWithFormat:@"%@ %@", abbr[2], v] });
+    }
+    if ((mask & (1u << 3)) != 0u) {
+        NSString *rx = [@"↓ " stringByAppendingString:PZFormatBytes(PZNum(net, @"rx_bps"), YES)];
+        NSString *tx = [@"↑ " stringByAppendingString:PZFormatBytes(PZNum(net, @"tx_bps"), YES)];
+        add(@{ @"label": abbr[3], @"value": rx, @"value2": tx, @"reserve": @"↓ 888.8 MB/s", @"reserve2": @"↑ 888.8 MB/s",
+               @"stacked": @YES, @"history": @[], @"summary": [NSString stringWithFormat:@"%@ %@ %@", abbr[3], rx, tx] });
+    }
+    if ((mask & (1u << 4)) != 0u) {
+        double cpuT = -999.0, anyT = -999.0;
+        for (NSDictionary *t in PZArr(sensors, @"temps")) {
+            if (![t isKindOfClass:NSDictionary.class]) continue;
+            double c = PZNum(t, @"celsius");
+            if (!isfinite(c)) continue;
+            if ([PZStr(t, @"label") isEqualToString:@"cpu"]) cpuT = c;
+            if (c > anyT) anyT = c;
+        }
+        double temp = cpuT > -100.0 ? cpuT : anyT;
+        NSString *v = @"—";
+        if (temp > -100.0) {
+            double shown = PZFahrenheit() ? temp * 9.0 / 5.0 + 32.0 : temp;
+            v = [NSString stringWithFormat:@"%.0f°", shown];
+        }
+        add(@{ @"label": abbr[4], @"value": v, @"reserve": @"888°", @"history": @[], @"stacked": @NO,
+               @"summary": [NSString stringWithFormat:@"%@ %@", abbr[4], v] });
+    }
+    if ((mask & (1u << 5)) != 0u) {
+        BOOL ok = PZBool(gpu, @"available");
+        NSString *v = ok ? PZFormatPercent(PZNum(gpu, @"device_util")) : @"—";
+        add(@{ @"label": abbr[5], @"value": v, @"reserve": @"100%", @"history": ok ? PZArr(gpu, @"history") : @[], @"stacked": @NO,
+               @"summary": [NSString stringWithFormat:@"%@ %@", abbr[5], v] });
+    }
+    if ((mask & (1u << 6)) != 0u) {
+        NSString *v = PZBool(batt, @"present") ? PZFormatPercent(PZNum(batt, @"percent")) : @"—";
+        add(@{ @"label": abbr[6], @"value": v, @"reserve": @"100%", @"history": @[], @"stacked": @NO,
+               @"summary": [NSString stringWithFormat:@"%@ %@", abbr[6], v] });
+    }
+    if ((mask & (1u << 7)) != 0u) {
+        BOOL ok = PZBool(power, @"available");
+        NSString *v = ok ? PZFormatWatts(PZNum(power, @"chip_mw")) : @"—";
+        add(@{ @"label": abbr[7], @"value": v, @"reserve": @"888.8 W", @"history": @[], @"stacked": @NO,
+               @"summary": [NSString stringWithFormat:@"%@ %@", abbr[7], v] });
+    }
+    if (raw.count == 0u) {
+        add(@{ @"label": @"Prism", @"value": @"", @"reserve": @"", @"history": @[], @"stacked": @NO, @"summary": @"Prism" });
+    }
+
+    NSFont *labelFont = PZText(8.5, NSFontWeightSemibold);
+    NSFont *valueFont = PZDigits(11.5, NSFontWeightSemibold);
+    NSFont *stackFont = PZDigits(8.6, NSFontWeightMedium);
+    NSColor *primary = dark ? PZRGB(0.96, 0.99, 0.98, 0.97) : PZRGB(0.05, 0.11, 0.10, 0.94);
+    NSColor *secondary = dark ? PZRGB(0.96, 0.99, 0.98, 0.68) : PZRGB(0.05, 0.11, 0.10, 0.58);
+    NSColor *separator = dark ? PZRGB(1, 1, 1, 0.18) : PZRGB(0, 0, 0, 0.14);
+    NSDictionary *labelAttrs = @{ NSFontAttributeName: labelFont, NSForegroundColorAttributeName: secondary, NSKernAttributeName: @0.4 };
+    NSDictionary *valueAttrs = @{ NSFontAttributeName: valueFont, NSForegroundColorAttributeName: primary };
+    NSDictionary *stackAttrs = @{ NSFontAttributeName: stackFont, NSForegroundColorAttributeName: primary };
+
+    NSMutableArray<NSDictionary *> *laid = [NSMutableArray array];
+    CGFloat contentW = 0.0;
+    for (NSDictionary *e in raw) {
+        NSString *label = showLabels ? e[@"label"] : @"";
+        CGFloat labelW = label.length > 0 ? ceil([label sizeWithAttributes:labelAttrs].width) : 0.0;
+        BOOL stacked = [e[@"stacked"] boolValue];
+        NSDictionary *vAttrs = stacked ? stackAttrs : valueAttrs;
+        CGFloat valueW = ceil([e[@"value"] sizeWithAttributes:vAttrs].width);
+        if (stacked) {
+            valueW = MAX(valueW, ceil([e[@"value2"] sizeWithAttributes:vAttrs].width));
+            valueW = MAX(valueW, ceil([e[@"reserve"] sizeWithAttributes:vAttrs].width));
+            valueW = MAX(valueW, ceil([e[@"reserve2"] sizeWithAttributes:vAttrs].width));
+        } else if ([(NSString *)e[@"reserve"] length] > 0) {
+            valueW = MAX(valueW, ceil([e[@"reserve"] sizeWithAttributes:vAttrs].width));
+        }
+        NSArray *history = e[@"history"];
+        CGFloat graphW = (showGraphs && [history isKindOfClass:NSArray.class] && history.count > 0u) ? 30.0 : 0.0;
+        CGFloat innerW = labelW + ((labelW > 0.0 && valueW > 0.0) ? 4.0 : 0.0) + valueW;
+        CGFloat moduleW = graphW + ((graphW > 0.0 && innerW > 0.0) ? 5.0 : 0.0) + innerW;
+        [laid addObject:@{ @"entry": e, @"label": label, @"labelW": @(labelW), @"valueW": @(valueW), @"graphW": @(graphW), @"innerW": @(innerW) }];
+        contentW += moduleW;
+    }
+    const CGFloat imgH = 22.0, capH = 20.0, padX = 9.0, sepGap = 13.0;
+    if (laid.count > 1u) contentW += (CGFloat)(laid.count - 1u) * sepGap;
+    CGFloat W = ceil(1.0 + 2.0 * padX + contentW);
+
+    NSImage *img = [NSImage imageWithSize:NSMakeSize(W, imgH) flipped:NO drawingHandler:^BOOL(NSRect rect) {
+        (void)rect;
+        NSRect cap = NSMakeRect(0.5, 1.0, W - 1.0, capH);
+        NSBezierPath *capsule = [NSBezierPath bezierPathWithRoundedRect:cap xRadius:7.0 yRadius:7.0];
+        NSColor *top = dark ? PZRGB(1, 1, 1, 0.16) : PZRGB(0, 0, 0, 0.075);
+        NSColor *bottom = dark ? PZRGB(1, 1, 1, 0.085) : PZRGB(0, 0, 0, 0.035);
+        [[[NSGradient alloc] initWithStartingColor:top endingColor:bottom] drawInBezierPath:capsule angle:-90.0];
+        NSColor *rim = dark ? PZRGB(1, 1, 1, 0.18) : PZRGB(0, 0, 0, 0.12);
+        [rim setStroke];
+        capsule.lineWidth = 1.0;
+        [capsule stroke];
+
+        CGFloat x = 1.0 + padX;
+        CGFloat midY = imgH / 2.0;
+        NSColor *barColor = dark ? PZRGB(1, 1, 1, 0.88) : PZRGB(0.05, 0.11, 0.10, 0.80);
+        for (NSUInteger i = 0; i < laid.count; i++) {
+            NSDictionary *l = laid[i];
+            NSDictionary *e = l[@"entry"];
+            CGFloat graphW = [l[@"graphW"] doubleValue];
+            CGFloat labelW = [l[@"labelW"] doubleValue];
+            CGFloat valueW = [l[@"valueW"] doubleValue];
+            CGFloat innerW = [l[@"innerW"] doubleValue];
+            if (graphW > 0.0) {
+                NSArray *hist = e[@"history"];
+                NSUInteger n = MIN(hist.count, (NSUInteger)10);
+                const CGFloat maxBars = 10.0, barW = 1.8, barHMax = 12.0, barMin = 2.0;
+                CGFloat baseY = (imgH - barHMax) / 2.0;
+                CGFloat step = graphW / maxBars;
+                [barColor setFill];
+                for (NSUInteger bi = 0; bi < n; bi++) {
+                    double v = [hist[hist.count - n + bi] doubleValue];
+                    if (!isfinite(v)) v = 0.0;
+                    v = MIN(100.0, MAX(0.0, v));
+                    CGFloat h = barMin + (CGFloat)(v / 100.0) * (barHMax - barMin);
+                    CGFloat bx = x + (CGFloat)bi * step + (step - barW) / 2.0;
+                    NSBezierPath *bar = [NSBezierPath bezierPathWithRoundedRect:NSMakeRect(bx, baseY, barW, h) xRadius:barW / 2.0 yRadius:barW / 2.0];
+                    [bar fill];
+                }
+                x += graphW;
+                if (innerW > 0.0) x += 5.0;
+            }
+            NSString *label = l[@"label"];
+            if (label.length > 0) {
+                NSSize ls = [label sizeWithAttributes:labelAttrs];
+                [label drawAtPoint:NSMakePoint(round(x), round((imgH - ls.height) / 2.0)) withAttributes:labelAttrs];
+                x += labelW;
+                if (valueW > 0.0) x += 4.0;
+            }
+            if ([e[@"stacked"] boolValue]) {
+                NSString *topLine = e[@"value"], *bottomLine = e[@"value2"];
+                NSSize ts = [topLine sizeWithAttributes:stackAttrs];
+                NSSize bs = [bottomLine sizeWithAttributes:stackAttrs];
+                CGFloat lineH = ceil(MAX(ts.height, bs.height));
+                CGFloat totalH = lineH * 2.0 + 0.5;
+                CGFloat bottomY = round((imgH - totalH) / 2.0);
+                CGFloat topY = round(bottomY + lineH + 0.5);
+                [topLine drawAtPoint:NSMakePoint(round(x), topY) withAttributes:stackAttrs];
+                [bottomLine drawAtPoint:NSMakePoint(round(x), bottomY) withAttributes:stackAttrs];
+            } else {
+                NSString *value = e[@"value"];
+                NSSize vs = [value sizeWithAttributes:valueAttrs];
+                [value drawAtPoint:NSMakePoint(round(x), round((imgH - vs.height) / 2.0)) withAttributes:valueAttrs];
+            }
+            x += valueW;
+            if (i + 1 < laid.count) {
+                CGFloat sepX = round(x + sepGap / 2.0);
+                [separator setFill];
+                NSRectFill(NSMakeRect(sepX, midY - 6.0, 1.0, 12.0));
+                x += sepGap;
+            }
+        }
+        return YES;
+    }];
+    img.template = NO;
+    if (outSummary != NULL) *outSummary = [summaryParts componentsJoinedByString:@"  "];
+    return img;
+}
+
 - (void)updateStatusItem {
     if (!_statusItem || !_snapshot) return;
     NSDictionary *app = PZDict(_snapshot, @"app");
@@ -4190,50 +4519,31 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     NSDictionary *mem = PZDict(_snapshot, @"memory");
     NSDictionary *batt = PZDict(_snapshot, @"battery");
     NSDictionary *net = PZDict(_snapshot, @"network");
+    NSDictionary *disk = PZDict(_snapshot, @"disk");
+    NSDictionary *gpu = PZDict(_snapshot, @"gpu");
+    NSDictionary *power = PZDict(_snapshot, @"power");
     double usage = PZNum(cpu, @"usage"), memPct = PZNum(mem, @"percent");
     NSStatusBarButton *button = _statusItem.button;
-    NSInteger mode = [[NSUserDefaults standardUserDefaults] integerForKey:@"PZMenuBarMode"];
-    NSArray *sparkHistory = PZArr(cpu, @"history");
-    NSString *newTitle = @"";
-    NSString *reserveText = @"";
-    if (mode == 1) {
-        newTitle = [NSString stringWithFormat:@"CPU %.0f%%", usage];
-        reserveText = @"CPU 88%";
-    } else if (mode == 2) {
-        sparkHistory = PZArr(mem, @"history");
-        newTitle = [NSString stringWithFormat:@"RAM %.0f%%", memPct];
-        reserveText = @"RAM 88%";
-    } else if (mode == 3) {
-        newTitle = [NSString stringWithFormat:@"%.0f%% · %.0f%% · ↓%@", usage, memPct, PZFormatBytes(PZNum(net, @"rx_bps"), YES)];
-        reserveText = @"88% · 88% · ↓888 KB/s";
-    } else {
-        newTitle = [NSString stringWithFormat:@"%.0f%%  RAM %.0f%%", usage, memPct];
-        reserveText = @"88%  RAM 88%";
-    }
     BOOL dark = [self statusIsDark];
-    CGFloat reserveW = ceil([reserveText sizeWithAttributes:@{ NSFontAttributeName: PZDigits(12.0, NSFontWeightMedium) }].width);
-    // The capsule image carries both sparkline and text, so the status item is
-    // redrawn on text changes and every 4th tick (1 Hz pump) for the sparkline.
+    NSString *newTitle = @"";
+    button.image = [self statusItemImageForSnapshot:_snapshot dark:dark summary:&newTitle];
+    button.title = @"";
+    _statusDark = dark;
+    _lastStatusTitle = [newTitle copy];
+    _statusPausedShown = _paused;
     _statusTick += 1;
-    BOOL titleChanged = ![newTitle isEqualToString:_lastStatusTitle];
-    BOOL pausedChanged = _statusPausedShown != _paused;
-    if (button.image == nil || titleChanged || pausedChanged || dark != _statusDark || (_statusTick % 4) == 0) {
-        button.image = [self statusItemImageWithText:newTitle history:sparkHistory dark:dark reserveTextWidth:reserveW];
-        button.title = @"";
-        _statusDark = dark;
-    }
-    if (titleChanged || pausedChanged) {
-        _lastStatusTitle = [newTitle copy];
-        _statusPausedShown = _paused;
-        button.accessibilityLabel = [NSString stringWithFormat:@"Prism, %@", newTitle];
-        NSMutableString *tip = [NSMutableString stringWithFormat:@"Prism — %@\nCPU %.1f%% · RAM %.1f%% (%@ / %@)",
-                                PZStr(app, @"hostname"), usage, memPct,
-                                PZFormatBytes(PZNum(mem, @"used"), NO), PZFormatBytes(PZNum(mem, @"total"), NO)];
-        if (PZBool(batt, @"present")) [tip appendFormat:@"\nBattery %.0f%%", PZNum(batt, @"percent")];
-        [tip appendFormat:@"\nNetwork ↓ %@  ↑ %@", PZFormatBytes(PZNum(net, @"rx_bps"), YES), PZFormatBytes(PZNum(net, @"tx_bps"), YES)];
-        if (_paused) [tip appendString:@"\nPaused"];
-        button.toolTip = tip;
-    }
+    button.accessibilityLabel = [NSString stringWithFormat:@"Prism, %@", newTitle];
+    NSMutableString *tip = [NSMutableString stringWithFormat:@"Prism — %@\nCPU %.1f%% · Memory %.1f%% (%@ / %@)",
+                            PZStr(app, @"hostname"), usage, memPct,
+                            PZFormatBytes(PZNum(mem, @"used"), NO), PZFormatBytes(PZNum(mem, @"total"), NO)];
+    double diskTotal = PZNum(disk, @"total"), diskAvail = PZNum(disk, @"available");
+    if (diskTotal > 0.0) [tip appendFormat:@"\nDisk %.0f%% used · %@ free", (diskTotal - diskAvail) * 100.0 / diskTotal, PZFormatBytes(diskAvail, NO)];
+    if (PZBool(batt, @"present")) [tip appendFormat:@"\nBattery %.0f%%", PZNum(batt, @"percent")];
+    [tip appendFormat:@"\nNetwork ↓ %@  ↑ %@", PZFormatBytes(PZNum(net, @"rx_bps"), YES), PZFormatBytes(PZNum(net, @"tx_bps"), YES)];
+    if (PZBool(power, @"available")) [tip appendFormat:@"\nChip power %@", PZFormatWatts(PZNum(power, @"chip_mw"))];
+    if (PZBool(gpu, @"available")) [tip appendFormat:@"\nGPU %.0f%%", PZNum(gpu, @"device_util")];
+    if (_paused) [tip appendString:@"\nPaused"];
+    button.toolTip = tip;
 }
 
 - (void)applyHeader:(NSDictionary *)snap {
@@ -4342,6 +4652,31 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
             [_hoverContainer cacheDisplayInRect:_hoverContainer.bounds toBitmapImageRep:rep];
             NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
             NSString *file = [_renderDir stringByAppendingPathComponent:[NSString stringWithFormat:@"hovercard-%@.png", [appName isEqualToString:NSAppearanceNameDarkAqua] ? @"dark" : @"light"]];
+            [png writeToFile:file atomically:YES];
+        }
+    }
+    if (getenv("PRISM_RENDER_STATUSBAR") != NULL && _snapshot) {
+        for (int i = 0; i < 2; i++) {
+            BOOL d = (i == 0);
+            NSString *summary = nil;
+            NSImage *cap = [self statusItemImageForSnapshot:_snapshot dark:d summary:&summary];
+            NSSize cs = cap.size;
+            CGFloat cw = MAX(24.0, ceil(cs.width)), ch = 26.0;
+            NSBitmapImageRep *rep = [[NSBitmapImageRep alloc]
+                initWithBitmapDataPlanes:NULL pixelsWide:(NSInteger)cw pixelsHigh:(NSInteger)ch
+                bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO
+                colorSpaceName:NSCalibratedRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+            rep.size = NSMakeSize(cw, ch);
+            [NSGraphicsContext saveGraphicsState];
+            NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep];
+            NSColor *bg = d ? PZRGB(0.13, 0.13, 0.15, 1.0) : PZRGB(0.93, 0.93, 0.95, 1.0);
+            [bg setFill];
+            NSRectFill(NSMakeRect(0, 0, cw, ch));
+            [cap drawInRect:NSMakeRect(0, (ch - cs.height) / 2.0, cs.width, cs.height) fromRect:NSZeroRect
+                  operation:NSCompositingOperationSourceOver fraction:1.0];
+            [NSGraphicsContext restoreGraphicsState];
+            NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+            NSString *file = [_renderDir stringByAppendingPathComponent:[NSString stringWithFormat:@"statusbar-%@.png", d ? @"dark" : @"light"]];
             [png writeToFile:file atomically:YES];
         }
     }
@@ -4530,18 +4865,61 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
         check(@"page visibility hides tabs, keeps one page and persists", weatherHidden && keptOne);
     }
 
-    NSInteger savedMode = [[NSUserDefaults standardUserDefaults] integerForKey:@"PZMenuBarMode"];
-    mi.tag = 2;
-    [self menuBarModeMenu:mi];
-    check(@"menu bar memory-only mode updates preference and title", [[NSUserDefaults standardUserDefaults] integerForKey:@"PZMenuBarMode"] == 2 && [_lastStatusTitle containsString:@"RAM"]);
-    mi.tag = 1;
-    [self menuBarModeMenu:mi];
-    check(@"menu bar CPU-only title", [_lastStatusTitle containsString:@"CPU"] && ![_lastStatusTitle containsString:@"RAM"]);
-    mi.tag = 0;
-    [self menuBarModeMenu:mi];
-    check(@"menu bar combined title", [_lastStatusTitle containsString:@"RAM"]);
-    [[NSUserDefaults standardUserDefaults] setInteger:savedMode forKey:@"PZMenuBarMode"];
-    [self updateStatusItem];
+    // Customizable menu bar: module mask, labels and graph toggles.
+    {
+        NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+        id oldModules = [ud objectForKey:@"PZMenuBarModules"];
+        id oldLabels = [ud objectForKey:@"PZMenuBarLabels"];
+        id oldGraphs = [ud objectForKey:@"PZMenuBarGraphs"];
+        id oldMode = [ud objectForKey:@"PZMenuBarMode"];
+        [ud removeObjectForKey:@"PZMenuBarModules"];
+        [ud removeObjectForKey:@"PZMenuBarLabels"];
+        [ud removeObjectForKey:@"PZMenuBarGraphs"];
+        [ud removeObjectForKey:@"PZMenuBarMode"];
+        [self updateStatusItem];
+        NSMenu *settingsNow = [self buildSettingsMenu];
+        NSMenu *menubarSub = settingsNow.itemArray[4].submenu;
+        BOOL defaultOK = [self menuBarModuleMask] == 3u && [_lastStatusTitle containsString:@"CPU"] &&
+            [_lastStatusTitle containsString:@"MEM"] && menubarSub != nil && menubarSub.numberOfItems == 14;
+        [self menuBarShowAll:nil];
+        BOOL allOK = [self menuBarModuleMask] == 0xFFu && [_lastStatusTitle containsString:@"SSD"] &&
+            [_lastStatusTitle containsString:@"NET"] && [_lastStatusTitle containsString:@"SEN"] &&
+            [_lastStatusTitle containsString:@"GPU"] && [_lastStatusTitle containsString:@"BAT"] &&
+            [_lastStatusTitle containsString:@"PWR"];
+        check(@"menu bar defaults and show-all preset update the capsule", defaultOK && allOK);
+
+        NSMenuItem *cpuItem = [[NSMenuItem alloc] init];
+        cpuItem.tag = 0;
+        [self toggleMenuBarModule:cpuItem];
+        BOOL offOK = ![self menuBarModuleEnabled:0] && [self menuBarModuleMask] == 0xFEu &&
+            ![_lastStatusTitle containsString:@"CPU"] && cpuItem.state == NSControlStateValueOff;
+        [ud setInteger:1 forKey:@"PZMenuBarModules"]; // only CPU
+        [self updateStatusItem];
+        NSMenuItem *lastModule = [[NSMenuItem alloc] init];
+        lastModule.tag = 0;
+        [self toggleMenuBarModule:lastModule];
+        BOOL keptOne = [self menuBarModuleMask] == 1u && lastModule.state == NSControlStateValueOn;
+        check(@"menu bar module toggles persist and keep one module", offOK && keptOne);
+
+        NSMenuItem *labelsItem = [[NSMenuItem alloc] init];
+        [self toggleMenuBarLabels:labelsItem];
+        NSMenuItem *graphsItem = [[NSMenuItem alloc] init];
+        [self toggleMenuBarGraphs:graphsItem];
+        BOOL toggledOff = labelsItem.state == NSControlStateValueOff && graphsItem.state == NSControlStateValueOff &&
+            ![self menuBarLabelsEnabled] && ![self menuBarGraphsEnabled];
+        [self toggleMenuBarLabels:labelsItem];
+        [self toggleMenuBarGraphs:graphsItem];
+        BOOL toggledOn = [self menuBarLabelsEnabled] && [self menuBarGraphsEnabled];
+        [self menuBarReset:nil];
+        BOOL resetOK = [self menuBarModuleMask] == 3u && [self menuBarLabelsEnabled] && [self menuBarGraphsEnabled];
+        check(@"menu bar label and graph toggles persist", toggledOff && toggledOn && resetOK);
+
+        if (oldModules) [ud setObject:oldModules forKey:@"PZMenuBarModules"]; else [ud removeObjectForKey:@"PZMenuBarModules"];
+        if (oldLabels) [ud setObject:oldLabels forKey:@"PZMenuBarLabels"]; else [ud removeObjectForKey:@"PZMenuBarLabels"];
+        if (oldGraphs) [ud setObject:oldGraphs forKey:@"PZMenuBarGraphs"]; else [ud removeObjectForKey:@"PZMenuBarGraphs"];
+        if (oldMode) [ud setObject:oldMode forKey:@"PZMenuBarMode"]; else [ud removeObjectForKey:@"PZMenuBarMode"];
+        [self updateStatusItem];
+    }
 
     NSInteger savedCpuRule = [[NSUserDefaults standardUserDefaults] objectForKey:@"PZRuleCpu"] ? [[NSUserDefaults standardUserDefaults] integerForKey:@"PZRuleCpu"] : 90;
     mi.tag = 95;

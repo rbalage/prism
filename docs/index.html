@@ -95,19 +95,19 @@
       <div class="wrap">
         <header class="section-head">
           <p class="kicker" data-i18n="mb.kicker">Menu bar</p>
-          <h2 id="mb-title" data-i18n="mb.title">One menu bar, four ways to read it.</h2>
-          <p class="lead" data-i18n="mb.lead">Pick what Prism shows beside the clock. The text refreshes once a second; the sparkline is redrawn every fourth tick so the status item stays cheap.</p>
+          <h2 id="mb-title" data-i18n="mb.title">One menu bar, your modules.</h2>
+          <p class="lead" data-i18n="mb.lead">Pick any mix of eight modules — CPU, memory, disk, network, temperature, GPU, battery and power — and toggle labels and small sparklines under Settings → Menu Bar. Show All Modules puts everything beside the clock.</p>
         </header>
 
         <div class="menubar-demo">
-          <div class="menubar-mock" role="img" aria-label="Preview of four menu bar modes" data-i18n-aria="mb.mock.aria">
+          <div class="menubar-mock" role="img" aria-label="Preview of menu bar module configurations" data-i18n-aria="mb.mock.aria">
             <div class="mock-menus" aria-hidden="true">
               <span class="mock-strong">Finder</span><span>File</span><span>Edit</span><span>View</span><span>Go</span><span>Window</span><span>Help</span>
             </div>
             <div class="mock-right" aria-hidden="true">
               <span class="mock-item" id="mockItem">
                 <span class="spark" id="mockSpark"></span>
-                <span class="mock-text" id="mockText">11%&nbsp;&nbsp;RAM 27%</span>
+                <span class="mock-text" id="mockText">CPU 11%&nbsp;&nbsp;MEM 27%</span>
               </span>
               <svg class="mock-icon" viewBox="0 0 20 14" width="17" height="12"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M1.5 4.5C6.3.6 13.7.6 18.5 4.5M4.3 7.4c3.3-2.6 8.1-2.6 11.4 0M7.2 10.2c1.7-1.3 3.9-1.3 5.6 0"/><circle cx="10" cy="12.4" r="1.1" fill="currentColor"/></svg>
               <svg class="mock-icon" viewBox="0 0 26 13" width="24" height="12"><rect x=".8" y=".8" width="21" height="11.4" rx="3.2" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".65"/><rect x="3" y="3" width="13" height="7" rx="1.6" fill="currentColor"/><path d="M23.6 4.5v4c1.2-.4 1.8-1.1 1.8-2s-.6-1.6-1.8-2Z" fill="currentColor" opacity=".65"/></svg>
@@ -121,13 +121,13 @@
             <button class="mode-btn" type="button" data-mode="2" aria-pressed="false" data-i18n="mb.mode2">Memory only</button>
             <button class="mode-btn" type="button" data-mode="3" aria-pressed="false" data-i18n="mb.mode3">CPU + Memory + Network</button>
           </div>
-          <p class="demo-note" data-i18n="mb.illustration">This is how the real item looks on macOS: Prism draws its status item as one frosted capsule, a live sparkline plus the reading, with light and dark menu bar variants. Hovering shows a detailed statistics card; clicking opens the full panel; right-click opens the menu. The preview uses fixed sample values.</p>
+          <p class="demo-note" data-i18n="mb.illustration">This is how the real item looks on macOS: Prism draws one frosted capsule divided into compact module segments, with live values and optional sparklines, in light and dark menu bar variants. Settings → Menu Bar toggles each of the eight modules, labels, graphs, Show All Modules and Reset to Default. Hovering shows a detailed statistics card; clicking opens the full panel; right-click opens the menu. The preview uses fixed sample values.</p>
         </div>
 
         <div class="mb-notes">
           <div>
             <h3 data-i18n="mb.note1.t">At a glance</h3>
-            <p data-i18n="mb.note1.b">Percentage text with a real CPU history sparkline, or a memory sparkline in memory-only mode.</p>
+            <p data-i18n="mb.note1.b">A label and live value per module with optional sparklines for CPU, memory and GPU; network stacks download and upload rates.</p>
           </div>
           <div>
             <h3 data-i18n="mb.note2.t">Out of the way</h3>
@@ -135,7 +135,7 @@
           </div>
           <div>
             <h3 data-i18n="mb.note3.t">Right-click</h3>
-            <p data-i18n="mb.note3.b">Refresh, pause monitoring, open settings or quit. Settings cover appearance, units, weather location, rule thresholds, menu bar mode and page visibility.</p>
+            <p data-i18n="mb.note3.b">Refresh, pause monitoring, open settings or quit. Settings cover appearance, units, weather location, rule thresholds, menu bar modules, page visibility and individual alert rules.</p>
           </div>
         </div>
       </div>

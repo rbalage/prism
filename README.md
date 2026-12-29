@@ -27,9 +27,9 @@ More screenshots live in [`docs/screenshots/`](docs/screenshots/): all 13 pages 
 ## Features
 
 **Menu bar**
-- One combined status item drawn as a single frosted capsule: a 15-bar history sparkline (the last 15 seconds of CPU, or memory in memory-only mode) and the live reading, with light and dark menu bar variants. It is redrawn when the text changes and every fourth tick for the sparkline, and carries a detailed tooltip (host, CPU, memory, battery, network).
+- One combined status item drawn as a single frosted capsule, composed from up to eight toggleable modules: CPU, memory, disk, network, temperature, GPU, battery and power. Each module shows a compact label, a live value and an optional 10-bar sparkline (CPU, memory, GPU); network stacks download and upload rates on two lines. Everything is drawn in light and dark menu bar variants and carries a detailed tooltip (host, CPU, memory, disk, battery, network, GPU, chip power).
 - Hovering over the item shows an iStat-style detailed statistics card after 150 ms: CPU user/system history, load and uptime, memory pressure + segmented composition + breakdown + swap, disk and network rates with sparklines, CPU/GPU temperatures and clocks, GPU usage, VRAM, fans, chip power and the top CPU / memory processes. Moving the pointer out of both the item and the card closes it after a 350 ms grace period. Clicking opens the full panel; right click (or Control-click) opens a menu with Refresh, Pause/Resume, Settings, About and Quit.
-- Four menu bar layouts under Settings → Menu Bar: CPU + memory, CPU only, memory only, or CPU + memory + network.
+- **Settings → Menu Bar** toggles each of the eight modules individually, plus Show Labels, Show Graphs, Show All Modules and Reset to Default. At least one module always stays visible; old menu bar presets migrate automatically. Module display sits in a fixed order (CPU, memory, disk, network, temperature, GPU, battery, power).
 
 **Panel — 13 pages**
 - **Overview:** 2×3 tiles for CPU, memory, network, disk, GPU and battery/power, with live micro-graphs and ring gauges.
@@ -47,7 +47,7 @@ More screenshots live in [`docs/screenshots/`](docs/screenshots/): all 13 pages 
 - **Alerts & rules:** five rules (CPU, memory pressure, free disk space, battery, temperature) with hold times and a cooldown. Every rule can be switched off individually with the checkbox on the Rules page or under Settings → Rules. Thresholds are editable under Settings → Rules (CPU 70/80/90/95%, free disk 5/8/10/15%, battery 10/15/20/25%, temperature 85/90/95/100 °C) and cooldown can be set to 1, 5 or 15 minutes. Notifications are delivered through `UNUserNotificationCenter` and can be switched off.
 
 **Interaction and customization**
-- Header: Pause/Resume, Refresh, Settings menu (appearance, °C/°F, weather location with Custom Location…, rule thresholds, menu bar mode, Pages visibility, Launch at Login via `SMAppService`, notification toggle). All preferences persist in `NSUserDefaults`.
+- Header: Pause/Resume, Refresh, Settings menu (appearance, °C/°F, weather location with Custom Location…, rule thresholds, menu bar modules and labels/graphs, Pages visibility, Launch at Login via `SMAppService`, notification toggle). All preferences persist in `NSUserDefaults`.
 - **Settings → Pages** shows or hides any of the 13 pages from the tab bar (at least one page always stays visible). Hiding Weather, Network, Disk or Battery also stops their background probes (weather, public IP/latency, S.M.A.R.T., Bluetooth).
 - On quit, SIGTERM, SIGINT or SIGHUP, Blood stops cleanly; if manual fan control was used, every fan is restored to automatic mode.
 - Bilingual interface (English/Hungarian) following the system language; `PRISM_LANG=hu|en` for development.
@@ -138,11 +138,11 @@ PRISM_RENDER_DIR=docs/screenshots-hi PRISM_RENDER_DELAY=22 PRISM_RENDER_SCALE=2 
 # -> 800×1200 retina renders used by the product page
 ```
 
-Developer switches: `PRISM_LANG=hu|en`, `PRISM_NO_MACMON=1`, `PRISM_LEGACY_UI=1`, `PRISM_AUTO_OPEN=1`, `PRISM_AUTO_TAB=<0..12>`, `PRISM_RENDER_HOVER=1` (adds `hovercard-{dark,light}.png` to the render dir), `PRISM_STATUSBAR_APPEARANCE=light|dark`, `PRISM_SELFTEST=1`.
+Developer switches: `PRISM_LANG=hu|en`, `PRISM_NO_MACMON=1`, `PRISM_LEGACY_UI=1`, `PRISM_AUTO_OPEN=1`, `PRISM_AUTO_TAB=<0..12>`, `PRISM_RENDER_HOVER=1` (adds `hovercard-{dark,light}.png` to the render dir), `PRISM_RENDER_STATUSBAR=1` (adds `statusbar-{dark,light}.png`), `PRISM_MENUBAR_MODULES=<bitmask>`, `PRISM_MENUBAR_LABELS=0|1`, `PRISM_MENUBAR_GRAPHS=0|1`, `PRISM_STATUSBAR_APPEARANCE=light|dark`, `PRISM_SELFTEST=1`.
 
 ## Product page
 
-The GitHub Pages site lives in [`docs/`](docs/) and is served from the `main` branch `/docs` folder. It is a static bilingual (English-first, Hungarian toggle) page with locally hosted Instrument Sans and JetBrains Mono, real 2x screenshots, an interactive 13-panel gallery, a working menu bar mode demo, performance bars and the architecture overview.
+The GitHub Pages site lives in [`docs/`](docs/) and is served from the `main` branch `/docs` folder. It is a static bilingual (English-first, Hungarian toggle) page with locally hosted Instrument Sans and JetBrains Mono, real 2x screenshots, an interactive 13-panel gallery, a working menu bar module demo, performance bars and the architecture overview.
 
 ## Known limitations
 
@@ -153,6 +153,7 @@ The GitHub Pages site lives in [`docs/`](docs/) and is served from the `main` br
 - S.M.A.R.T. reads the boot volume (`/`) only.
 - Bluetooth batteries only appear for connected accessories that expose IOKit battery properties; none was connected on the test machine, so only the empty state was verified live (collector and UI path are covered by compilation and unit-level checks).
 - Each rule has its own on/off toggle on the Rules page and in Settings → Rules; thresholds and cooldowns are presets and hold times and the memory-pressure threshold are fixed. Delivery through `UNUserNotificationCenter` could not be verified end-to-end automatically because it depends on a system permission prompt; the rule engine and alert states are unit- and UI-tested.
+- The menu bar draws all enabled modules inside one frosted status item in a fixed order; separate reorderable status items are not supported.
 - Further modules common in desktop system monitors (a separate Astronomy page, multi-day hourly detail, arbitrary world clocks, Bluetooth device lists, detailed S.M.A.R.T. attributes, a free-form rule editor) are not part of this project.
 - Ad-hoc signed for local use, not notarized.
 - The icon and interface are original work. The project is independent and not affiliated with or endorsed by Bjango.
