@@ -102,6 +102,10 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"temps": @"TEMPERATURES", @"cpu.avg": @"CPU average", @"gpu.avg": @"GPU average",
             @"sensor.cpue": @"CPU Efficiency Core %d", @"sensor.cpup": @"CPU Performance Core %d",
             @"sensor.gpu": @"Graphics", @"sensor.ssd": @"Apple SSD", @"sensor.ssd.external": @"External SSD", @"sensor.memory": @"Memory",
+            @"sensor.cat.cpu": @"CPU", @"sensor.cat.gpu": @"GPU", @"sensor.cat.storage": @"Storage",
+            @"sensor.cat.memory": @"Memory", @"sensor.cat.wifi": @"Wi-Fi", @"sensor.cat.airflow": @"Airflow",
+            @"sensor.cat.battery": @"Battery", @"sensor.cat.other": @"Other",
+            @"sensor.avg": @"avg", @"sensor.group.show": @"Show %@", @"sensor.group.hide": @"Hide %@",
             @"sensor.airflow": @"Airflow", @"sensor.wifi": @"Wi-Fi", @"sensor.battery": @"Battery",
             @"temps.need.macmon": @"Temperatures need macmon",
             @"fans": @"FAN %d", @"fan.actual": @"%d RPM", @"fan.target": @"Target %d RPM",
@@ -307,6 +311,10 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"temps": @"HŐMÉRSÉKLETEK", @"cpu.avg": @"CPU átlag", @"gpu.avg": @"GPU átlag",
             @"sensor.cpue": @"CPU E-mag %d", @"sensor.cpup": @"CPU P-mag %d",
             @"sensor.gpu": @"Grafika", @"sensor.ssd": @"Apple SSD", @"sensor.ssd.external": @"Külső SSD", @"sensor.memory": @"Memória",
+            @"sensor.cat.cpu": @"CPU", @"sensor.cat.gpu": @"GPU", @"sensor.cat.storage": @"Tároló",
+            @"sensor.cat.memory": @"Memória", @"sensor.cat.wifi": @"Wi-Fi", @"sensor.cat.airflow": @"Légáram",
+            @"sensor.cat.battery": @"Akkumulátor", @"sensor.cat.other": @"Egyéb",
+            @"sensor.avg": @"átl.", @"sensor.group.show": @"%@ megjelenítése", @"sensor.group.hide": @"%@ elrejtése",
             @"sensor.airflow": @"Légáram", @"sensor.wifi": @"Wi-Fi", @"sensor.battery": @"Akkumulátor",
             @"temps.need.macmon": @"A hőmérséklethez macmon kell",
             @"fans": @"%d. VENTILÁTOR", @"fan.actual": @"%d RPM", @"fan.target": @"Cél %d RPM",
@@ -4899,6 +4907,105 @@ static NSString *PZSensorRowName(NSDictionary *t) {
     return fallback.length > 0 ? [fallback uppercaseString] : @"—";
 }
 
+typedef NS_ENUM(NSInteger, PZTempCategory) {
+    PZTempCategoryCPU = 0, PZTempCategoryGPU, PZTempCategoryStorage, PZTempCategoryMemory,
+    PZTempCategoryWiFi, PZTempCategoryAirflow, PZTempCategoryBattery, PZTempCategoryOther,
+    PZTempCategoryCount
+};
+
+static const CGFloat PZTemperatureRowHeight = 19.0;
+static const CGFloat PZTemperatureHeaderHeight = 24.0;
+static const NSInteger PZTemperatureMaxRows = 64;
+
+static NSInteger PZTempCategoryForKind(NSString *kind) {
+    if ([kind isEqualToString:@"cpu.p"] || [kind isEqualToString:@"cpu.e"] || [kind isEqualToString:@"cpu"]) return PZTempCategoryCPU;
+    if ([kind isEqualToString:@"gpu"]) return PZTempCategoryGPU;
+    if ([kind isEqualToString:@"ssd"] || [kind isEqualToString:@"ssd.external"]) return PZTempCategoryStorage;
+    if ([kind isEqualToString:@"memory"]) return PZTempCategoryMemory;
+    if ([kind isEqualToString:@"wifi"]) return PZTempCategoryWiFi;
+    if ([kind isEqualToString:@"airflow"]) return PZTempCategoryAirflow;
+    if ([kind isEqualToString:@"battery"]) return PZTempCategoryBattery;
+    return PZTempCategoryOther;
+}
+
+static NSString *PZTempCategoryTitle(NSInteger cat) {
+    switch (cat) {
+        case PZTempCategoryCPU: return PZLoc(@"sensor.cat.cpu");
+        case PZTempCategoryGPU: return PZLoc(@"sensor.cat.gpu");
+        case PZTempCategoryStorage: return PZLoc(@"sensor.cat.storage");
+        case PZTempCategoryMemory: return PZLoc(@"sensor.cat.memory");
+        case PZTempCategoryWiFi: return PZLoc(@"sensor.cat.wifi");
+        case PZTempCategoryAirflow: return PZLoc(@"sensor.cat.airflow");
+        case PZTempCategoryBattery: return PZLoc(@"sensor.cat.battery");
+        default: return PZLoc(@"sensor.cat.other");
+    }
+}
+
+static NSString *PZTempCategorySymbol(NSInteger cat) {
+    switch (cat) {
+        case PZTempCategoryCPU: return @"cpu";
+        case PZTempCategoryGPU: return @"display";
+        case PZTempCategoryStorage: return @"internaldrive";
+        case PZTempCategoryMemory: return @"memorychip";
+        case PZTempCategoryWiFi: return @"wifi";
+        case PZTempCategoryAirflow: return @"wind";
+        case PZTempCategoryBattery: return @"battery.100";
+        default: return @"thermometer.medium";
+    }
+}
+
+static NSColor *PZTempCategoryColor(NSInteger cat) {
+    switch (cat) {
+        case PZTempCategoryCPU: return PZAccent(PZAccentCPU);
+        case PZTempCategoryGPU: return PZAccent(PZAccentGPU);
+        case PZTempCategoryStorage: return PZAccent(PZAccentDisk);
+        case PZTempCategoryMemory: return PZAccent(PZAccentMemory);
+        case PZTempCategoryWiFi: return PZAccent(PZAccentNetwork);
+        case PZTempCategoryAirflow: return PZSensorCoolColor();
+        case PZTempCategoryBattery: return PZAccent(PZAccentBattery);
+        default: return PZSecondaryText();
+    }
+}
+
+static NSColor *PZTemperatureRingColor(double celsius) {
+    if (!isfinite(celsius) || celsius <= -100.0) return PZSensorCoolColor();
+    if (celsius >= 88.0) return PZAccent(PZAccentTemperature);
+    if (celsius >= 78.0) return [NSColor systemOrangeColor];
+    return PZSensorCoolColor();
+}
+
+static NSInteger PZTemperatureExpandedMask(void) {
+    NSInteger mask = [[NSUserDefaults standardUserDefaults] integerForKey:@"PZTemperatureExpandedGroups"];
+    return mask & ((1LL << PZTempCategoryCount) - 1);
+}
+
+static void PZSetTemperatureExpandedMask(NSInteger mask) {
+    [[NSUserDefaults standardUserDefaults] setInteger:(mask & ((1LL << PZTempCategoryCount) - 1)) forKey:@"PZTemperatureExpandedGroups"];
+}
+
+static void PZTemperatureGroupStats(NSDictionary *snap, NSInteger *outHeaders, NSInteger *outVisibleRows) {
+    NSInteger counts[PZTempCategoryCount] = { 0 };
+    NSArray *rows = PZArr(PZDict(snap, @"sensors"), @"temp_rows");
+    for (id item in rows) {
+        if (![item isKindOfClass:NSDictionary.class]) continue;
+        NSInteger cat = PZTempCategoryForKind(PZStr(item, @"kind"));
+        if (cat >= 0 && cat < PZTempCategoryCount) counts[cat] += 1;
+    }
+    NSInteger expanded = PZTemperatureExpandedMask();
+    NSInteger headers = 0, visible = 0;
+    for (NSInteger c = 0; c < PZTempCategoryCount; c++) {
+        if (counts[c] <= 0) continue;
+        if (counts[c] == 1) {
+            visible += 1;
+        } else {
+            headers += 1;
+            if ((expanded & (1LL << c)) != 0) visible += counts[c];
+        }
+    }
+    if (outHeaders) *outHeaders = headers;
+    if (outVisibleRows) *outVisibleRows = visible;
+}
+
 @interface PZTinyRingView : NSView
 @property (nonatomic) double progress;
 @property (nonatomic, strong) NSColor *accent;
@@ -4944,15 +5051,111 @@ static NSString *PZSensorRowName(NSDictionary *t) {
 }
 @end
 
+@protocol PZSensorsGroupsTarget <NSObject>
+- (void)temperatureGroupsChanged;
+@end
+
+/// Collapsible category summary row for the temperature list: chevron, icon,
+/// name, sensor count, average temperature and a ring gauge. Clicking toggles
+/// expansion; when collapsed only this average row remains.
+@interface PZTemperatureCategoryHeaderView : NSView
+@property (nonatomic, copy) void (^onToggle)(void);
+- (void)configureTitle:(NSString *)title symbol:(NSString *)symbol color:(NSColor *)color
+                 count:(NSInteger)count avg:(double)avg expanded:(BOOL)expanded tooltip:(NSString *)tooltip;
+@end
+@implementation PZTemperatureCategoryHeaderView {
+    NSImageView *_chevron, *_icon;
+    NSTextField *_titleLabel, *_countLabel, *_avgLabel;
+    PZTinyRingView *_ring;
+    BOOL _hovered;
+    NSTrackingArea *_tracking;
+}
+- (BOOL)isFlipped { return YES; }
+- (instancetype)initWithFrame:(NSRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        _chevron = [[NSImageView alloc] initWithFrame:NSMakeRect(2, 7, 10, 10)];
+        _chevron.imageScaling = NSImageScaleProportionallyUpOrDown;
+        _chevron.accessibilityElement = NO;
+        [self addSubview:_chevron];
+        _icon = [[NSImageView alloc] initWithFrame:NSMakeRect(18, 5, 14, 14)];
+        _icon.imageScaling = NSImageScaleProportionallyUpOrDown;
+        _icon.accessibilityElement = NO;
+        [self addSubview:_icon];
+        _titleLabel = PZAddLabel(self, NSMakeRect(38, 4, 106, 16), @"", PZText(10.5, NSFontWeightSemibold), NSColor.labelColor);
+        _titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+        _countLabel = PZAddLabel(self, NSMakeRect(148, 5, 34, 15), @"", PZDigits(9.5, NSFontWeightMedium), PZTertiaryText());
+        _avgLabel = PZAddRightLabel(self, NSMakeRect(214, 4, 100, 16), @"", PZDigits(10.5, NSFontWeightSemibold), NSColor.labelColor);
+        _ring = [[PZTinyRingView alloc] initWithFrame:NSMakeRect(330, 5, 14, 14)];
+        [self addSubview:_ring];
+        self.accessibilityElement = YES;
+        self.accessibilityRole = NSAccessibilityButtonRole;
+        self.wantsLayer = YES;
+    }
+    return self;
+}
+- (void)configureTitle:(NSString *)title symbol:(NSString *)symbol color:(NSColor *)color
+                 count:(NSInteger)count avg:(double)avg expanded:(BOOL)expanded tooltip:(NSString *)tooltip {
+    _titleLabel.stringValue = title ?: @"";
+    _countLabel.stringValue = [NSString stringWithFormat:@"%ld", (long)count];
+    NSString *avgText = [NSString stringWithFormat:@"%@ %@", PZLoc(@"sensor.avg"), PZFormatTempShort(avg)];
+    _avgLabel.stringValue = avgText;
+    _chevron.image = PZSymbol(expanded ? @"chevron.down" : @"chevron.right", 8.5, NSFontWeightSemibold);
+    _chevron.contentTintColor = PZTertiaryText();
+    _icon.image = PZSymbol(symbol, 12.0, NSFontWeightMedium);
+    _icon.contentTintColor = color ?: PZSecondaryText();
+    _ring.progress = avg > -100.0 ? MAX(0.03, MIN(1.0, avg / 100.0)) : 0.0;
+    _ring.accent = PZTemperatureRingColor(avg);
+    _ring.accessibilityLabel = title;
+    _ring.accessibilityValue = PZFormatTemp(avg, YES);
+    self.toolTip = tooltip;
+    self.accessibilityLabel = tooltip;
+}
+- (void)updateTrackingAreas {
+    [super updateTrackingAreas];
+    if (_tracking) [self removeTrackingArea:_tracking];
+    _tracking = [[NSTrackingArea alloc] initWithRect:self.bounds
+                                             options:(NSTrackingMouseEnteredAndExited | NSTrackingActiveAlways | NSTrackingInVisibleRect)
+                                               owner:self userInfo:nil];
+    [self addTrackingArea:_tracking];
+}
+- (void)mouseEntered:(NSEvent *)event { (void)event; _hovered = YES; [self setNeedsDisplay:YES]; }
+- (void)mouseExited:(NSEvent *)event { (void)event; _hovered = NO; [self setNeedsDisplay:YES]; }
+- (void)viewDidHide { [super viewDidHide]; _hovered = NO; [self setNeedsDisplay:YES]; }
+- (BOOL)acceptsFirstMouse:(NSEvent *)event { (void)event; return YES; }
+- (NSView *)hitTest:(NSPoint)point { return NSPointInRect(point, self.bounds) ? self : nil; }
+- (void)mouseDown:(NSEvent *)event { (void)event; if (self.onToggle) self.onToggle(); }
+- (void)scrollWheel:(NSEvent *)event {
+    NSScrollView *scroll = [self enclosingScrollView];
+    if (scroll) [scroll scrollWheel:event];
+    else [super scrollWheel:event];
+}
+- (void)resetCursorRects { [self addCursorRect:self.bounds cursor:NSCursor.pointingHandCursor]; }
+- (BOOL)accessibilityPerformPress { if (self.onToggle) self.onToggle(); return YES; }
+- (void)viewDidChangeEffectiveAppearance { [super viewDidChangeEffectiveAppearance]; [self setNeedsDisplay:YES]; }
+- (void)drawRect:(NSRect)dirtyRect {
+    (void)dirtyRect;
+    if (!_hovered) return;
+    NSRect r = NSInsetRect(self.bounds, 0.0, 0.5);
+    NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect:r xRadius:6.0 yRadius:6.0];
+    NSColor *fill = PZDynamic(^NSColor *(BOOL dark) {
+        return dark ? PZRGB(1, 1, 1, 0.055) : PZRGB(0, 0, 0, 0.045);
+    });
+    [fill setFill];
+    [p fill];
+}
+@end
+
 static CGFloat PZSensorsPageHeightForSnapshot(NSDictionary *snap) {
-    NSDictionary *s = PZDict(snap, @"sensors");
-    NSInteger rows = (NSInteger)PZArr(s, @"temp_rows").count;
-    if (rows > 64) rows = 64;
-    CGFloat tempH = rows > 0 ? (36.0 + (CGFloat)rows * 19.0) : 64.0;
-    NSInteger fans = (NSInteger)PZArr(s, @"fans").count;
+    NSInteger headers = 0, visible = 0;
+    PZTemperatureGroupStats(snap, &headers, &visible);
+    CGFloat tempH = (headers > 0 || visible > 0)
+        ? (36.0 + (CGFloat)headers * PZTemperatureHeaderHeight + (CGFloat)visible * PZTemperatureRowHeight)
+        : 64.0;
+    NSInteger fans = (NSInteger)PZArr(PZDict(snap, @"sensors"), @"fans").count;
     if (fans > 2) fans = 2;
     CGFloat y = tempH + 10.0 + (CGFloat)fans * 96.0;
-    return MAX(632.0, y + 32.0);
+    return MAX(260.0, y + 32.0);
 }
 
 static CGFloat PZNetworkPageHeightForInterfaces(NSInteger count, BOOL detailed) {
@@ -4969,9 +5172,10 @@ static CGFloat PZDiskPageHeightForVolumes(NSInteger volumes, BOOL detailed) {
 
 static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
     PZPageView *page = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, 632)];
-    const NSInteger maxRows = 64;
-    const CGFloat rowH = 19.0;
-    PZCardView *tempCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 36.0 + 19.0 * rowH)];
+    const NSInteger maxRows = PZTemperatureMaxRows;
+    const CGFloat rowH = PZTemperatureRowHeight;
+    const CGFloat headerH = PZTemperatureHeaderHeight;
+    PZCardView *tempCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 36.0 + 4.0 * rowH)];
     [page addSubview:tempCard];
     NSTextField *tempCap = PZAddLabel(tempCard, NSMakeRect(14, 9, 300, 14), @"", PZText(10.0, NSFontWeightSemibold), PZSensorCoolColor());
     tempCap.attributedStringValue = [[NSAttributedString alloc] initWithString:[PZLoc(@"temps") uppercaseString] attributes:@{
@@ -4982,14 +5186,39 @@ static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
     NSMutableArray<NSTextField *> *rowNames = [NSMutableArray array];
     NSMutableArray<NSTextField *> *rowVals = [NSMutableArray array];
     NSMutableArray<PZTinyRingView *> *rowRings = [NSMutableArray array];
+    NSMutableArray<NSImageView *> *rowIcons = [NSMutableArray array];
     for (NSInteger i = 0; i < maxRows; i++) {
         CGFloat y = 28.0 + i * rowH;
-        NSTextField *nl = PZAddLabel(tempCard, NSMakeRect(14, y, 246, 16), @"", PZText(11.3, NSFontWeightRegular), NSColor.labelColor);
+        NSImageView *ri = [[NSImageView alloc] initWithFrame:NSMakeRect(14, y + 3.0, 13, 13)];
+        ri.imageScaling = NSImageScaleProportionallyUpOrDown;
+        ri.accessibilityElement = NO;
+        ri.hidden = YES;
+        [tempCard addSubview:ri];
+        NSTextField *nl = PZAddLabel(tempCard, NSMakeRect(32, y, 226, 16), @"", PZText(11.3, NSFontWeightRegular), NSColor.labelColor);
         nl.lineBreakMode = NSLineBreakByTruncatingTail;
+        nl.hidden = YES;
         NSTextField *vl = PZAddRightLabel(tempCard, NSMakeRect(262, y, 60, 16), @"", PZDigits(11.0, NSFontWeightSemibold), NSColor.labelColor);
+        vl.hidden = YES;
         PZTinyRingView *ring = [[PZTinyRingView alloc] initWithFrame:NSMakeRect(340, y + 1.5, 14, 14)];
+        ring.hidden = YES;
         [tempCard addSubview:nl]; [tempCard addSubview:vl]; [tempCard addSubview:ring];
-        [rowNames addObject:nl]; [rowVals addObject:vl]; [rowRings addObject:ring];
+        [rowNames addObject:nl]; [rowVals addObject:vl]; [rowRings addObject:ring]; [rowIcons addObject:ri];
+    }
+    NSMutableArray<PZTemperatureCategoryHeaderView *> *categoryHeaders = [NSMutableArray arrayWithCapacity:PZTempCategoryCount];
+    __weak id weakTarget = target;
+    for (NSInteger c = 0; c < PZTempCategoryCount; c++) {
+        PZTemperatureCategoryHeaderView *header = [[PZTemperatureCategoryHeaderView alloc] initWithFrame:NSMakeRect(10, 28, 348, headerH)];
+        header.hidden = YES;
+        NSInteger cat = c;
+        header.onToggle = ^{
+            NSInteger mask = PZTemperatureExpandedMask();
+            mask ^= (1LL << cat);
+            PZSetTemperatureExpandedMask(mask);
+            id<PZSensorsGroupsTarget> t = (id<PZSensorsGroupsTarget>)weakTarget;
+            if ([t respondsToSelector:@selector(temperatureGroupsChanged)]) [t temperatureGroupsChanged];
+        };
+        [tempCard addSubview:header];
+        [categoryHeaders addObject:header];
     }
     NSTextField *emptyLabel = PZAddLabel(tempCard, NSMakeRect(14, 26, 340, 18), PZLoc(@"no.data"), PZText(11.0, NSFontWeightMedium), PZSecondaryText());
     emptyLabel.hidden = YES;
@@ -5028,38 +5257,102 @@ static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
     *outApply = ^(NSDictionary *snap) {
         NSDictionary *s = PZDict(snap, @"sensors");
         NSArray *rows = PZArr(s, @"temp_rows");
-        NSInteger visible = MIN((NSInteger)rows.count, maxRows);
+        NSMutableArray<NSMutableArray<NSDictionary *> *> *byCat = [NSMutableArray arrayWithCapacity:PZTempCategoryCount];
+        for (NSInteger c = 0; c < PZTempCategoryCount; c++) [byCat addObject:[NSMutableArray array]];
+        for (id item in rows) {
+            if (![item isKindOfClass:NSDictionary.class]) continue;
+            NSInteger cat = PZTempCategoryForKind(PZStr(item, @"kind"));
+            if (cat >= 0 && cat < PZTempCategoryCount) [byCat[(NSUInteger)cat] addObject:item];
+        }
         for (NSInteger i = 0; i < maxRows; i++) {
-            BOOL show = i < visible && [rows[(NSUInteger)i] isKindOfClass:NSDictionary.class];
-            rowNames[(NSUInteger)i].hidden = !show;
-            rowVals[(NSUInteger)i].hidden = !show;
-            ((PZTinyRingView *)rowRings[(NSUInteger)i]).hidden = !show;
-            if (show) {
-                NSDictionary *t = rows[(NSUInteger)i];
-                double c = PZNum(t, @"celsius");
+            rowNames[(NSUInteger)i].hidden = YES;
+            rowVals[(NSUInteger)i].hidden = YES;
+            ((PZTinyRingView *)rowRings[(NSUInteger)i]).hidden = YES;
+            ((NSImageView *)rowIcons[(NSUInteger)i]).hidden = YES;
+        }
+        for (PZTemperatureCategoryHeaderView *h in categoryHeaders) h.hidden = YES;
+
+        NSInteger expanded = PZTemperatureExpandedMask();
+        CGFloat y = 28.0;
+        NSInteger rowIdx = 0, headerCount = 0, visibleRowCount = 0;
+        for (NSInteger c = 0; c < PZTempCategoryCount; c++) {
+            NSArray<NSDictionary *> *group = byCat[(NSUInteger)c];
+            NSInteger count = (NSInteger)group.count;
+            if (count <= 0) continue;
+            NSString *title = PZTempCategoryTitle(c);
+            NSString *symbol = PZTempCategorySymbol(c);
+            NSColor *color = PZTempCategoryColor(c);
+            if (count == 1) {
+                if (rowIdx >= maxRows) continue;
+                NSDictionary *t = group[0];
+                double celsius = PZNum(t, @"celsius");
                 NSString *name = PZSensorRowName(t);
-                rowNames[(NSUInteger)i].stringValue = name;
-                rowVals[(NSUInteger)i].stringValue = PZFormatTempShort(c);
-                PZTinyRingView *ring = rowRings[(NSUInteger)i];
-                ring.progress = c > -100.0 ? MAX(0.03, MIN(1.0, c / 100.0)) : 0.0;
-                ring.accent = c >= 88.0 ? PZAccent(PZAccentTemperature) : (c >= 78.0 ? [NSColor systemOrangeColor] : PZSensorCoolColor());
+                NSImageView *ri = rowIcons[(NSUInteger)rowIdx];
+                ri.hidden = NO;
+                ri.frame = NSMakeRect(14, y + 3.0, 13, 13);
+                ri.image = PZSymbol(symbol, 11.0, NSFontWeightMedium);
+                ri.contentTintColor = color;
+                NSTextField *nl = rowNames[(NSUInteger)rowIdx];
+                nl.hidden = NO; nl.frame = NSMakeRect(32, y, 226, 16); nl.stringValue = name;
+                NSTextField *vl = rowVals[(NSUInteger)rowIdx];
+                vl.hidden = NO; vl.frame = NSMakeRect(262, y, 60, 16); vl.stringValue = PZFormatTempShort(celsius);
+                PZTinyRingView *ring = rowRings[(NSUInteger)rowIdx];
+                ring.hidden = NO; ring.frame = NSMakeRect(340, y + 1.5, 14, 14);
+                ring.progress = celsius > -100.0 ? MAX(0.03, MIN(1.0, celsius / 100.0)) : 0.0;
+                ring.accent = PZTemperatureRingColor(celsius);
                 ring.accessibilityLabel = name;
-                ring.accessibilityValue = PZFormatTemp(c, YES);
+                ring.accessibilityValue = PZFormatTemp(celsius, YES);
+                rowIdx++; visibleRowCount++; y += rowH;
+                continue;
+            }
+            headerCount++;
+            BOOL isExpanded = (expanded & (1LL << c)) != 0;
+            double sum = 0.0;
+            NSInteger valid = 0;
+            for (NSDictionary *t in group) {
+                double celsius = PZNum(t, @"celsius");
+                if (celsius > -100.0) { sum += celsius; ++valid; }
+            }
+            double avg = valid > 0 ? sum / (double)valid : -1000.0;
+            PZTemperatureCategoryHeaderView *header = categoryHeaders[(NSUInteger)c];
+            header.hidden = NO;
+            header.frame = NSMakeRect(10, y, 348, headerH);
+            NSString *summary = [NSString stringWithFormat:@"%@ %@ · %@", title, PZFormatTempShort(avg), [NSString stringWithFormat:@"%ld", (long)count]];
+            NSString *tooltip = [NSString stringWithFormat:@"%@ — %@", summary, PZLocFormat(isExpanded ? @"sensor.group.hide" : @"sensor.group.show", title)];
+            [header configureTitle:title symbol:symbol color:color count:count avg:avg expanded:isExpanded tooltip:tooltip];
+            y += headerH;
+            if (!isExpanded) continue;
+            for (NSDictionary *t in group) {
+                if (rowIdx >= maxRows) break;
+                double celsius = PZNum(t, @"celsius");
+                NSString *name = PZSensorRowName(t);
+                NSTextField *nl = rowNames[(NSUInteger)rowIdx];
+                nl.hidden = NO; nl.frame = NSMakeRect(48, y, 210, 16); nl.stringValue = name;
+                NSTextField *vl = rowVals[(NSUInteger)rowIdx];
+                vl.hidden = NO; vl.frame = NSMakeRect(262, y, 60, 16); vl.stringValue = PZFormatTempShort(celsius);
+                PZTinyRingView *ring = rowRings[(NSUInteger)rowIdx];
+                ring.hidden = NO; ring.frame = NSMakeRect(340, y + 1.5, 14, 14);
+                ring.progress = celsius > -100.0 ? MAX(0.03, MIN(1.0, celsius / 100.0)) : 0.0;
+                ring.accent = PZTemperatureRingColor(celsius);
+                ring.accessibilityLabel = name;
+                ring.accessibilityValue = PZFormatTemp(celsius, YES);
+                rowIdx++; visibleRowCount++; y += rowH;
             }
         }
-        CGFloat tempH = visible > 0 ? (36.0 + visible * rowH) : 64.0;
+        BOOL hasTemps = headerCount > 0 || visibleRowCount > 0;
+        CGFloat tempH = hasTemps ? (36.0 + (CGFloat)headerCount * headerH + (CGFloat)visibleRowCount * rowH) : 64.0;
         tempCard.frame = NSMakeRect(0, 0, 368, tempH);
-        emptyLabel.hidden = visible > 0;
+        emptyLabel.hidden = hasTemps;
         NSArray *fans = PZArr(s, @"fans");
         BOOL canControl = PZBool(s, @"can_control");
-        CGFloat y = tempH + 10.0;
+        CGFloat fy = tempH + 10.0;
         for (int i = 0; i < 2; i++) {
             PZCardView *card = fanCards[i];
             if (i < (int)fans.count && [fans[i] isKindOfClass:NSDictionary.class]) {
                 NSDictionary *f = fans[i];
                 card.hidden = NO;
-                card.frame = NSMakeRect(0, y, 368, 88);
-                y += 96.0;
+                card.frame = NSMakeRect(0, fy, 368, 88);
+                fy += 96.0;
                 double actual = PZNum(f, @"actual"), target = PZNum(f, @"target"), mn = PZNum(f, @"min"), mx = PZNum(f, @"max");
                 fanActualLabels[i].stringValue = PZFormatRPM(actual);
                 fanSubLabels[i].stringValue = [NSString stringWithFormat:@"%@ · %@", PZLocFormat(@"fan.target", (int)round(target)), PZLocFormat(@"fan.range", (int)round(mn), (int)round(mx))];
@@ -5075,7 +5368,7 @@ static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
                 card.hidden = YES;
             }
         }
-        fanStatusLabel.frame = NSMakeRect(12, y + 4.0, 344, 14);
+        fanStatusLabel.frame = NSMakeRect(12, fy + 4.0, 344, 14);
         NSString *fanKey = PZStr(s, @"status_key");
         fanStatusLabel.stringValue = fanKey.length > 0 ? PZLoc(fanKey) : @"";
         BOOL warn = [fanKey isEqualToString:@"fan.auth_needed"] || [fanKey isEqualToString:@"fan.write_failed"];
@@ -5084,7 +5377,6 @@ static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
     };
     return page;
 }
-
 static PZPageView *PZBuildDetailedPower(PZApplyBlock *outApply) {
     PZPageView *page = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, 632)];
     NSMutableArray<NSView *> *content = [NSMutableArray array];
@@ -6248,6 +6540,7 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
 - (void)applyHeader:(NSDictionary *)snap;
 - (void)applyVisiblePage;
 - (void)syncContentHeightForVisiblePage;
+- (void)temperatureGroupsChanged;
 - (void)showPage:(NSInteger)index;
 - (void)showPage:(NSInteger)index animated:(BOOL)animated;
 - (BOOL)animationsDisabled;
@@ -6908,7 +7201,7 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
             NSInteger n = (NSInteger)PZArr(PZDict(snap, @"network"), @"ifaces").count;
             need = MAX(need, PZNetworkPageHeightForInterfaces(n, YES));
         } else if (page == 8) {
-            need = MAX(need, PZSensorsPageHeightForSnapshot(snap));
+            need = PZSensorsPageHeightForSnapshot(snap);
         }
     } else {
         if (page == 4) {
@@ -8390,6 +8683,10 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     [self syncContentHeightForVisiblePage];
 }
 
+- (void)temperatureGroupsChanged {
+    [self applyVisiblePage];
+}
+
 - (void)applySnapshot:(NSDictionary *)snap {
     if (![snap isKindOfClass:NSDictionary.class]) return;
     const char *mockBattery = getenv("PRISM_MOCK_BATTERY");
@@ -8894,6 +9191,9 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
         sensors[@"temp_rows"] = many;
         m[@"sensors"] = sensors;
         _snapshot = [m copy];
+        NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+        id oldExpanded = [ud objectForKey:@"PZTemperatureExpandedGroups"];
+        [ud setInteger:((1LL << PZTempCategoryCount) - 1) forKey:@"PZTemperatureExpandedGroups"];
         [self showPage:8];
         CGFloat expectedH = PZSensorsPageHeightForSnapshot(_snapshot);
         BOOL growOK = expectedH > 632.0 && fabs(NSHeight(_contentView.frame) - expectedH) < 0.5 &&
@@ -8901,9 +9201,31 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
         printf("SELFTEST INFO sensors pRows=%ld eRows=%ld pCores=%ld eCores=%ld detailed=%d expectedH=%.0f contentH=%.0f pageH=%.0f\n",
                (long)pRows, (long)eRows, (long)pCores, (long)eCores, [self detailedMode],
                expectedH, NSHeight(_contentView.frame), NSHeight(((NSView *)_pages[8]).frame));
+
+        // Collapsed categories: one averaged summary row per multi-sensor group;
+        // pressing a visible header expands it and grows the page live.
+        [ud setInteger:0 forKey:@"PZTemperatureExpandedGroups"];
+        [self showPage:8];
+        CGFloat collapsedH = PZSensorsPageHeightForSnapshot(_snapshot);
+        BOOL collapsedOK = collapsedH < expectedH && fabs(NSHeight(_contentView.frame) - collapsedH) < 0.5;
+        PZTemperatureCategoryHeaderView *header = nil;
+        for (NSView *v in ((NSView *)_pages[8]).subviews) {
+            for (NSView *sub in v.subviews) {
+                if ([sub isKindOfClass:PZTemperatureCategoryHeaderView.class] && !sub.hidden) { header = (PZTemperatureCategoryHeaderView *)sub; break; }
+            }
+            if (header) break;
+        }
+        [header accessibilityPerformPress];
+        CGFloat reopenedH = PZSensorsPageHeightForSnapshot(_snapshot);
+        BOOL expandOK = header != nil && reopenedH > collapsedH &&
+            fabs(NSHeight(_contentView.frame) - reopenedH) < 0.5 &&
+            (PZTemperatureExpandedMask() != 0);
+        if (oldExpanded) [ud setObject:oldExpanded forKey:@"PZTemperatureExpandedGroups"];
+        else [ud removeObjectForKey:@"PZTemperatureExpandedGroups"];
         _snapshot = savedSnap;
         [self showPage:0];
         check(@"temperature rows follow CPU core counts and grow the sensor page", topologyOK && growOK);
+        check(@"temperature categories collapse to averages and expand on click", collapsedOK && expandOK);
         BOOL extNameOK = [PZSensorRowName(@{@"kind": @"ssd.external", @"label": @"Samsung Portable SSD T5"}) isEqualToString:@"Samsung Portable SSD T5"];
         BOOL extRowsOK = YES;
         NSInteger extCount = 0;
