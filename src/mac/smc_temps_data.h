@@ -2,6 +2,9 @@
 // public iSMC sensor map (github.com/dkorunic/iSMC, MIT) with stats
 // (github.com/exelban/stats, MIT) for M2 E-cores. Each group lists the
 // SMC keys backing one logical sensor row; only live keys are read.
+// The runtime maps these groups onto the Mac's reported P/E logical core
+// counts, spreading groups across cores when hardware shares a sensor
+// between cores (e.g. M4 Pro/Max: two E-cluster groups for four E cores).
 #ifndef PRISM_SMC_TEMPS_DATA_H
 #define PRISM_SMC_TEMPS_DATA_H
 

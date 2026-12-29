@@ -104,19 +104,22 @@ pub fn smc_temp_family(brand: str) -> i32 {
 }
 
 /// Curated, friendly-name temperature rows from SMC (per-core CPU sensors,
-/// GPU average, internal SSD, memory, airflow, Wi-Fi). Falls back to the CPU
-/// average row when no curated core sensor is live (e.g. Intel or unknown SoCs).
+/// GPU average, internal SSD, memory, airflow, Wi-Fi). The native shim maps
+/// sensor groups onto the Mac's reported P/E core counts so every logical core
+/// has a row; falls back to the CPU average row when no curated core sensor is
+/// live (e.g. Intel or unknown SoCs).
 pub fn smc_read_temperature_rows(handle: u32, brand: str, cpu_avg: f32, gpu_avg: f32) -> Vec<SmcTempRow> needs { SmcSys } {
     let rows: Vec<SmcTempRow> = []
     if handle == 0u32 { return rows }
-    let kinds_vec: Vec<i32> = Vec.filled<i32>(32u64, 0i32)
-    let idx_vec: Vec<i32> = Vec.filled<i32>(32u64, 0i32)
-    let val_vec: Vec<f32> = Vec.filled<f32>(32u64, 0.0f32)
-    let kinds: [i32] = kinds_vec.slice_mut(0u64, 32u64)
-    let indices: [i32] = idx_vec.slice_mut(0u64, 32u64)
-    let values: [f32] = val_vec.slice_mut(0u64, 32u64)
-    let count: i32 = SmcSys.read_temp_rows(handle, smc_temp_family(brand), gpu_avg, mut kinds, mut indices, mut values, 32i32)
-    let n: u64 = if count <= 0i32 { 0u64 } else if count.to_u64() > 32u64 { 32u64 } else { count.to_u64() }
+    let max_rows: u64 = 64u64
+    let kinds_vec: Vec<i32> = Vec.filled<i32>(max_rows, 0i32)
+    let idx_vec: Vec<i32> = Vec.filled<i32>(max_rows, 0i32)
+    let val_vec: Vec<f32> = Vec.filled<f32>(max_rows, 0.0f32)
+    let kinds: [i32] = kinds_vec.slice_mut(0u64, max_rows)
+    let indices: [i32] = idx_vec.slice_mut(0u64, max_rows)
+    let values: [f32] = val_vec.slice_mut(0u64, max_rows)
+    let count: i32 = SmcSys.read_temp_rows(handle, smc_temp_family(brand), gpu_avg, mut kinds, mut indices, mut values, 64i32)
+    let n: u64 = if count <= 0i32 { 0u64 } else if count.to_u64() > max_rows { max_rows } else { count.to_u64() }
     let has_cpu: bool = false
     for i in 0..n {
         let k: i32 = kinds_vec[i]

@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/sysctl.h>
 #include "smc_temps_data.h"
 
 #define PRISM_SMC_MAX_FANS 8
@@ -389,9 +390,51 @@ static int prism_smc_read_temp_candidate(io_connect_t connection, const char key
 }
 
 // Curated temperature rows with friendly types: 1=Efficiency core, 2=Performance
-// core, 3=GPU, 4=SSD/NAND, 5=memory, 6=airflow, 7=Wi-Fi. Only live sensors on
-// this chip become rows, so a 12-core M4 Max yields 12 P-core rows while a
-// base M4 yields four. Returns the row count.
+// core, 3=GPU, 4=SSD/NAND, 5=memory, 6=airflow, 7=Wi-Fi. The per-core row
+// count follows the Mac's reported CPU topology (hw.perflevel0/1.logicalcpu):
+// each available P/E sensor group becomes a core row, and when fewer sensor
+// groups exist than cores (for example two E-cluster sensors sharing four E
+// cores on M4 Pro/Max) the live groups are spread across the reported core
+// count. Returns the row count.
+
+static int32_t prism_sysctl_core_count(const char *name) {
+    uint64_t v = 0;
+    size_t len = sizeof(v);
+    if (sysctlbyname(name, &v, &len, NULL, 0) != 0) return 0;
+    if (len == 4) {
+        uint32_t v32 = 0;
+        memcpy(&v32, &v, 4);
+        v = v32;
+    }
+    if (v > 64) v = 64;
+    return (int32_t)v;
+}
+
+static void prism_host_core_counts(int32_t *p_cores, int32_t *e_cores) {
+    int32_t p = prism_sysctl_core_count("hw.perflevel0.logicalcpu");
+    int32_t e = prism_sysctl_core_count("hw.perflevel1.logicalcpu");
+    if (p == 0 && e == 0) {
+        int32_t total = prism_sysctl_core_count("hw.logicalcpu");
+        if (total > 0) p = total;
+    }
+    *p_cores = p > 64 ? 64 : p;
+    *e_cores = e > 64 ? 64 : e;
+}
+
+static void prism_smc_emit_core_rows(int32_t *n, int32_t max_rows, int32_t kind,
+                                     int32_t cores, const float *vals, int live,
+                                     int32_t *kinds, int32_t *indices, float *values) {
+    if (cores <= 0 || live <= 0) return;
+    for (int32_t i = 0; i < cores && *n < max_rows; ++i) {
+        int src = live >= cores ? (int)i : (int)(((int64_t)i * live) / cores);
+        if (src >= live) src = live - 1;
+        kinds[*n] = kind;
+        indices[*n] = i + 1;
+        values[*n] = vals[src];
+        ++(*n);
+    }
+}
+
 int32_t prism_smc_read_temp_rows(uint32_t handle, int32_t family, float gpu_avg,
                                  int32_t *kinds, int32_t *indices, float *values, int32_t max_rows) {
     if (kinds == NULL || indices == NULL || values == NULL || max_rows <= 0)
@@ -399,6 +442,8 @@ int32_t prism_smc_read_temp_rows(uint32_t handle, int32_t family, float gpu_avg,
     if (handle == 0) return 0;
     io_connect_t connection = (io_connect_t)handle;
     int32_t n = 0;
+    int32_t p_cores = 0, e_cores = 0;
+    prism_host_core_counts(&p_cores, &e_cores);
 
     // Airflow front/rear left/right (Pro/Max and some desktops).
     static const char *airflow_keys[] = { "TaFL", "TaFR", "TaRL", "TaRR", "TaLR", "TaLP", "TaRF", "TaLW", "TaRW" };
@@ -425,7 +470,10 @@ int32_t prism_smc_read_temp_rows(uint32_t handle, int32_t family, float gpu_avg,
         case 5: groups = prism_temp_m5; group_count = sizeof(prism_temp_m5) / sizeof(prism_temp_m5[0]); break;
         default: break;
     }
-    for (size_t g = 0; g < group_count && n < max_rows; ++g) {
+    float e_vals[64];
+    float p_vals[64];
+    int e_live = 0, p_live = 0;
+    for (size_t g = 0; g < group_count; ++g) {
         const PrismTempGroup *grp = &groups[g];
         float best = -1000.0f;
         int live = 0;
@@ -436,12 +484,24 @@ int32_t prism_smc_read_temp_rows(uint32_t handle, int32_t family, float gpu_avg,
                 ++live;
             }
         }
-        if (live > 0) {
-            kinds[n] = (grp->kind == 'E') ? 1 : 2;
-            indices[n] = (int32_t)grp->index;
-            values[n] = best;
-            ++n;
+        if (live <= 0) continue;
+        if (grp->kind == 'E') {
+            if (e_live < 64) e_vals[e_live++] = best;
+        } else {
+            if (p_live < 64) p_vals[p_live++] = best;
         }
+    }
+    if (p_cores == 0 && e_cores == 0) {
+        // Unknown topology (for example an unusual VM): keep the live groups.
+        for (int i = 0; i < e_live && n < max_rows; ++i) {
+            kinds[n] = 1; indices[n] = i + 1; values[n] = e_vals[i]; ++n;
+        }
+        for (int i = 0; i < p_live && n < max_rows; ++i) {
+            kinds[n] = 2; indices[n] = i + 1; values[n] = p_vals[i]; ++n;
+        }
+    } else {
+        prism_smc_emit_core_rows(&n, max_rows, 1, e_cores, e_vals, e_live, kinds, indices, values);
+        prism_smc_emit_core_rows(&n, max_rows, 2, p_cores, p_vals, p_live, kinds, indices, values);
     }
     if (gpu_avg > -100.0f && gpu_avg <= 125.0f && n < max_rows) {
         kinds[n] = 3; indices[n] = 0; values[n] = gpu_avg; ++n;

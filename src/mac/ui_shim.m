@@ -4614,11 +4614,22 @@ static NSString *PZSensorRowName(NSDictionary *t) {
 }
 @end
 
+static CGFloat PZSensorsPageHeightForSnapshot(NSDictionary *snap) {
+    NSDictionary *s = PZDict(snap, @"sensors");
+    NSInteger rows = (NSInteger)PZArr(s, @"temp_rows").count;
+    if (rows > 64) rows = 64;
+    CGFloat tempH = rows > 0 ? (36.0 + (CGFloat)rows * 19.0) : 64.0;
+    NSInteger fans = (NSInteger)PZArr(s, @"fans").count;
+    if (fans > 2) fans = 2;
+    CGFloat y = tempH + 10.0 + (CGFloat)fans * 96.0;
+    return MAX(632.0, y + 32.0);
+}
+
 static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
     PZPageView *page = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, 632)];
-    const NSInteger maxRows = 19;
+    const NSInteger maxRows = 64;
     const CGFloat rowH = 19.0;
-    PZCardView *tempCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 36.0 + maxRows * rowH)];
+    PZCardView *tempCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 36.0 + 19.0 * rowH)];
     [page addSubview:tempCard];
     NSTextField *tempCap = PZAddLabel(tempCard, NSMakeRect(14, 9, 300, 14), @"", PZText(10.0, NSFontWeightSemibold), PZSensorCoolColor());
     tempCap.attributedStringValue = [[NSAttributedString alloc] initWithString:[PZLoc(@"temps") uppercaseString] attributes:@{
@@ -4722,7 +4733,7 @@ static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
                 card.hidden = YES;
             }
         }
-        fanStatusLabel.frame = NSMakeRect(12, MIN(616.0, y + 4.0), 344, 14);
+        fanStatusLabel.frame = NSMakeRect(12, y + 4.0, 344, 14);
         NSString *fanKey = PZStr(s, @"status_key");
         fanStatusLabel.stringValue = fanKey.length > 0 ? PZLoc(fanKey) : @"";
         BOOL warn = [fanKey isEqualToString:@"fan.auth_needed"] || [fanKey isEqualToString:@"fan.write_failed"];
@@ -6206,7 +6217,10 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
     if (!_contentView || _tabIndex < 0 || _tabIndex >= (NSInteger)_pages.count) return;
     CGFloat base = [self pageContentHeight];
     CGFloat extra = 0.0;
-    if (_tabIndex == 9 && ![self detailedMode] && _snapshot && PZBool(PZDict(_snapshot, @"ups"), @"present")) {
+    if (_snapshot && _tabIndex == 8 && [self detailedMode]) {
+        CGFloat need = PZSensorsPageHeightForSnapshot(_snapshot);
+        if (need > base) extra = need - base;
+    } else if (_tabIndex == 9 && ![self detailedMode] && _snapshot && PZBool(PZDict(_snapshot, @"ups"), @"present")) {
         extra = 178.0;
     }
     CGFloat h = base + extra;
@@ -8049,6 +8063,45 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
         [self rebuildPagesForDensity];
         [self showPage:0];
         check(@"UPS card appears on the Power page and expands the minimal layout", detailedUPS && minimalUPS);
+    }
+
+    // Dynamic temperature rows: core rows follow the reported P/E core counts
+    // and a tall sensor list grows the scrollable page.
+    {
+        NSDictionary *savedSnap = _snapshot ?: @{};
+        NSDictionary *app = PZDict(savedSnap, @"app");
+        NSArray *rows = PZArr(PZDict(savedSnap, @"sensors"), @"temp_rows");
+        NSInteger pRows = 0, eRows = 0;
+        for (id item in rows) {
+            if (![item isKindOfClass:NSDictionary.class]) continue;
+            NSString *k = PZStr(item, @"kind");
+            if ([k isEqualToString:@"cpu.p"]) pRows++;
+            else if ([k isEqualToString:@"cpu.e"]) eRows++;
+        }
+        NSInteger pCores = (NSInteger)PZNum(app, @"p_cores"), eCores = (NSInteger)PZNum(app, @"e_cores");
+        BOOL topologyOK = (pRows == 0 && eRows == 0) || (pRows == pCores && eRows == eCores);
+        NSMutableDictionary *m = [savedSnap mutableCopy];
+        NSMutableDictionary *sensors = [PZDict(savedSnap, @"sensors") mutableCopy];
+        NSMutableArray *many = [NSMutableArray arrayWithCapacity:28];
+        for (int i = 0; i < 28; i++) {
+            NSDictionary *row = rows.count > 0 && [rows[(NSUInteger)(i % rows.count)] isKindOfClass:NSDictionary.class]
+                ? rows[(NSUInteger)(i % rows.count)]
+                : @{@"kind": @"cpu.p", @"index": @(i + 1), @"celsius": @(40.0 + i)};
+            [many addObject:row];
+        }
+        sensors[@"temp_rows"] = many;
+        m[@"sensors"] = sensors;
+        _snapshot = [m copy];
+        [self showPage:8];
+        CGFloat expectedH = PZSensorsPageHeightForSnapshot(_snapshot);
+        BOOL growOK = expectedH > 632.0 && fabs(NSHeight(_contentView.frame) - expectedH) < 0.5 &&
+            fabs(NSHeight(((NSView *)_pages[8]).frame) - expectedH) < 0.5;
+        printf("SELFTEST INFO sensors pRows=%ld eRows=%ld pCores=%ld eCores=%ld detailed=%d expectedH=%.0f contentH=%.0f pageH=%.0f\n",
+               (long)pRows, (long)eRows, (long)pCores, (long)eCores, [self detailedMode],
+               expectedH, NSHeight(_contentView.frame), NSHeight(((NSView *)_pages[8]).frame));
+        _snapshot = savedSnap;
+        [self showPage:0];
+        check(@"temperature rows follow CPU core counts and grow the sensor page", topologyOK && growOK);
     }
 
     // Customizable menu bar: module mask, labels and graph toggles.
