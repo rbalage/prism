@@ -336,6 +336,7 @@ pub fn build_snapshot(
     ups: UpsData,
     power_source: str, smc_thermal: SmcThermal, smc_power: SmcPower,
     smc_temp_rows_arg: Vec<TempSnapshot>,
+    drive_temps_arg: Vec<DriveTemp>,
     fans: Vec<FanReading>, smc_open: bool, fan_status_key: str, fan_can_control: bool,
     power_status_key: str, weather: WeatherData, smart_key: str, bt: Vec<BtDevice>,
     rules: Vec<RuleStatus>, fired: Vec<RuleEvent>,
@@ -397,6 +398,16 @@ pub fn build_snapshot(
     }
     let cooked_temp_rows: Vec<TempSnapshot> = []
     for r in smc_temp_rows_arg.clone() { cooked_temp_rows.push(r.clone()) }
+    let drive_row_idx: u32 = 0u32
+    for d in drive_temps_arg.clone() {
+        if d.celsius > -100.0f32 && d.celsius < 130.0f32 && d.name.len() > 0u64 {
+            cooked_temp_rows.push(TempSnapshot {
+                label: d.name.clone(), celsius: d.celsius.to_f64(),
+                kind: "ssd.external".clone(), index: drive_row_idx,
+            })
+            drive_row_idx = drive_row_idx + 1u32
+        }
+    }
     if battery.present && battery.temperature_c > 0.0 {
         cooked_temp_rows.push(TempSnapshot {
             label: "battery".clone(), celsius: battery.temperature_c,
@@ -552,7 +563,8 @@ test "snapshot encodes to json with every section" {
     let snap: UiSnapshot = build_snapshot(
         sys, GpuData {}, .None, BatteryData { present: false, on_ac: true },
         UpsData { present: true, name: "Eaton 5E".clone(), percent: 100i32, on_ac: true, voltage_v: 235.0, transport: "USB".clone() },
-        "".clone(), SmcThermal {}, SmcPower {}, [], [], false,
+        "".clone(), SmcThermal {}, SmcPower {}, [],
+        [DriveTemp { name: "Samsung Portable SSD T5".clone(), celsius: 27.0f32 }], [], false,
         "fan.unsupported".clone(), false, "macmon.missing".clone(),
         WeatherData {}, "smart.verified".clone(), [], [], [], "203.0.113.5".clone(), 12.5, "net.online".clone(),
         [NetInterface { name: "Wi-Fi".clone(), bsd: "en0".clone(), kind: 1i32, ipv4: "192.168.1.20".clone(), ipv6: "".clone() }],
@@ -576,7 +588,10 @@ test "snapshot encodes to json with every section" {
     assert text.contains("\"gpu\":")
     assert text.contains("\"battery\":")
     assert text.contains("\"sensors\":")
-    assert text.contains("\"temp_rows\":[]")
+    assert text.contains("\"ssd.external\"")
+    assert text.contains("\"Samsung Portable SSD T5\"")
+    assert snap.sensors.temp_rows.len() == 1u64
+    assert snap.sensors.temp_rows[0].kind == "ssd.external"
     assert text.contains("\"power\":")
     assert text.contains("\"ups\":")
     assert text.contains("\"name\":\"Eaton 5E\"")

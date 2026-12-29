@@ -121,6 +121,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
         let smc_power: SmcPower = smc_read_power(smc)
         let smc_temp_rows: Vec<TempSnapshot> = smc_temp_snapshots(smc_read_temperature_rows(
             smc, sys.host.cpu_brand.clone(), smc_thermal.cpu_avg, smc_thermal.gpu_avg))
+        let drive_temps_list: Vec<DriveTemp> = drive_temps()
         let smc_last_ns: u64 = 0u64
         let power: Option<PowerSample> = .None
         let fan_touched: bool = false
@@ -201,6 +202,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                     battery = next_battery
                     ups = ups_sample()
                     ifaces = net_interfaces()
+                    drive_temps_list = drive_temps()
                     dirty = true
                 }
                 if refresh_due(now, state.last_fan_ns, FAN_INTERVAL_NS) {
@@ -280,6 +282,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                     sys.clone(), gpu.clone(), snapshot_power, battery.clone(),
                     ups.clone(),
                     power_source, smc_thermal.clone(), smc_power.clone(), smc_temp_rows.clone(),
+                    drive_temps_list.clone(),
                     fans.clone(), smc != 0u32, fan_key.clone(), fan_can_control,
                     probe.status_key.clone(), weather_probe.data.clone(), smart_key.clone(), bt.clone(),
                     rule_rows.clone(), fired_alerts.clone(),

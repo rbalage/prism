@@ -101,7 +101,7 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"battery.charge.ring": @"Charge",
             @"temps": @"TEMPERATURES", @"cpu.avg": @"CPU average", @"gpu.avg": @"GPU average",
             @"sensor.cpue": @"CPU Efficiency Core %d", @"sensor.cpup": @"CPU Performance Core %d",
-            @"sensor.gpu": @"Graphics", @"sensor.ssd": @"Apple SSD", @"sensor.memory": @"Memory",
+            @"sensor.gpu": @"Graphics", @"sensor.ssd": @"Apple SSD", @"sensor.ssd.external": @"External SSD", @"sensor.memory": @"Memory",
             @"sensor.airflow": @"Airflow", @"sensor.wifi": @"Wi-Fi", @"sensor.battery": @"Battery",
             @"temps.need.macmon": @"Temperatures need macmon",
             @"fans": @"FAN %d", @"fan.actual": @"%d RPM", @"fan.target": @"Target %d RPM",
@@ -306,7 +306,7 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"battery.charge.ring": @"Töltés",
             @"temps": @"HŐMÉRSÉKLETEK", @"cpu.avg": @"CPU átlag", @"gpu.avg": @"GPU átlag",
             @"sensor.cpue": @"CPU E-mag %d", @"sensor.cpup": @"CPU P-mag %d",
-            @"sensor.gpu": @"Grafika", @"sensor.ssd": @"Apple SSD", @"sensor.memory": @"Memória",
+            @"sensor.gpu": @"Grafika", @"sensor.ssd": @"Apple SSD", @"sensor.ssd.external": @"Külső SSD", @"sensor.memory": @"Memória",
             @"sensor.airflow": @"Légáram", @"sensor.wifi": @"Wi-Fi", @"sensor.battery": @"Akkumulátor",
             @"temps.need.macmon": @"A hőmérséklethez macmon kell",
             @"fans": @"%d. VENTILÁTOR", @"fan.actual": @"%d RPM", @"fan.target": @"Cél %d RPM",
@@ -4886,6 +4886,10 @@ static NSString *PZSensorRowName(NSDictionary *t) {
     if ([kind isEqualToString:@"cpu.p"]) return PZLocFormat(@"sensor.cpup", (int)index);
     if ([kind isEqualToString:@"gpu"]) return PZLoc(@"sensor.gpu");
     if ([kind isEqualToString:@"ssd"]) return PZLoc(@"sensor.ssd");
+    if ([kind isEqualToString:@"ssd.external"]) {
+        NSString *label = PZStr(t, @"label");
+        return label.length > 0 ? label : PZLoc(@"sensor.ssd.external");
+    }
     if ([kind isEqualToString:@"memory"]) return PZLoc(@"sensor.memory");
     if ([kind isEqualToString:@"airflow"]) return PZLoc(@"sensor.airflow");
     if ([kind isEqualToString:@"wifi"]) return PZLoc(@"sensor.wifi");
@@ -8900,6 +8904,17 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
         _snapshot = savedSnap;
         [self showPage:0];
         check(@"temperature rows follow CPU core counts and grow the sensor page", topologyOK && growOK);
+        BOOL extNameOK = [PZSensorRowName(@{@"kind": @"ssd.external", @"label": @"Samsung Portable SSD T5"}) isEqualToString:@"Samsung Portable SSD T5"];
+        BOOL extRowsOK = YES;
+        NSInteger extCount = 0;
+        for (id item in rows) {
+            if (![item isKindOfClass:NSDictionary.class]) continue;
+            if (![PZStr(item, @"kind") isEqualToString:@"ssd.external"]) continue;
+            extCount++;
+            double c = PZNum(item, @"celsius");
+            if (c <= 0.0 || c >= 120.0 || PZStr(item, @"label").length == 0) extRowsOK = NO;
+        }
+        check(@"external SMART SSD temperature rows are valid when present", extNameOK && extRowsOK && extCount >= 0);
     }
 
     // Flexible panel: many mounted volumes grow the window (up to the screen),

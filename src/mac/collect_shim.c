@@ -6,6 +6,9 @@
 #include <limits.h>
 #include <mach-o/dyld.h>
 #include <IOKit/IOKitLib.h>
+#include <IOKit/IOCFPlugIn.h>
+#include <IOKit/storage/ata/ATASMARTLib.h>
+#include <IOKit/storage/nvme/NVMeSMARTLibExternal.h>
 #include <IOKit/ps/IOPowerSources.h>
 #include <IOKit/ps/IOPSKeys.h>
 #include <SystemConfiguration/SystemConfiguration.h>
@@ -20,6 +23,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/socket.h>
@@ -596,6 +600,143 @@ int32_t prism_disk_volumes(char *names, char *mounts, char *fstypes,
     }
     free(buf);
     return (int32_t)n;
+}
+
+static void prism_drive_char(CFDictionaryRef props, CFStringRef dict_key, CFStringRef key, char *out, size_t cap) {
+    if (out == NULL || cap == 0) return;
+    out[0] = '\0';
+    CFTypeRef d = CFDictionaryGetValue(props, dict_key);
+    if (d == NULL || CFGetTypeID(d) != CFDictionaryGetTypeID()) return;
+    CFTypeRef v = CFDictionaryGetValue((CFDictionaryRef)d, key);
+    if (v != NULL && CFGetTypeID(v) == CFStringGetTypeID()) prism_copy_cfstring((CFStringRef)v, out, cap);
+}
+
+// ATA SMART attributes live in the first 362 bytes of ATASMARTData: a 2-byte
+// revision followed by 30 12-byte entries (id, flags[2], value, worst, raw[6]).
+// Attribute 194 is Temperature; 190 (Airflow Temperature) is a common fallback
+// (the Samsung T5, for example, exposes its temperature there).
+static int prism_smart_ata_temperature(io_object_t svc, double *out_c) {
+    IOCFPlugInInterface **plugin = NULL;
+    SInt32 score = 0;
+    if (IOCreatePlugInInterfaceForService(svc, kIOATASMARTUserClientTypeID, kIOCFPlugInInterfaceID, &plugin, &score) != KERN_SUCCESS ||
+        plugin == NULL) return 0;
+    int ok = 0;
+    IOATASMARTInterface **smart = NULL;
+    HRESULT hr = (*plugin)->QueryInterface(plugin, CFUUIDGetUUIDBytes(kIOATASMARTInterfaceID), (LPVOID *)&smart);
+    if (hr == S_OK && smart != NULL) {
+        ATASMARTData data;
+        memset(&data, 0, sizeof(data));
+        if ((*smart)->SMARTReadData(smart, &data) == kIOReturnSuccess) {
+            int t194 = -1, t190 = -1;
+            for (int i = 0; i < 30; i++) {
+                const unsigned char *e = (const unsigned char *)data.vendorSpecific1 + 2 + i * 12;
+                int id = e[0];
+                int raw0 = e[5];
+                if (raw0 < 5 || raw0 > 100) continue;
+                if (id == 194) t194 = raw0;
+                else if (id == 190) t190 = raw0;
+            }
+            int t = t194 >= 0 ? t194 : t190;
+            if (t >= 0) { *out_c = (double)t; ok = 1; }
+        }
+        (*smart)->Release(smart);
+    }
+    IODestroyPlugInInterface(plugin);
+    return ok;
+}
+
+// NVMe SMART temperature is reported in Kelvin (some bridges report Celsius).
+static int prism_smart_nvme_temperature(io_object_t svc, double *out_c) {
+    IOCFPlugInInterface **plugin = NULL;
+    SInt32 score = 0;
+    if (IOCreatePlugInInterfaceForService(svc, kIONVMeSMARTUserClientTypeID, kIOCFPlugInInterfaceID, &plugin, &score) != KERN_SUCCESS ||
+        plugin == NULL) return 0;
+    int ok = 0;
+    IONVMeSMARTInterface **smart = NULL;
+    HRESULT hr = (*plugin)->QueryInterface(plugin, CFUUIDGetUUIDBytes(kIONVMeSMARTInterfaceID), (LPVOID *)&smart);
+    if (hr == S_OK && smart != NULL) {
+        NVMeSMARTData data;
+        memset(&data, 0, sizeof(data));
+        if ((*smart)->SMARTReadData(smart, &data) == kIOReturnSuccess) {
+            double c = -1.0;
+            if (data.TEMPERATURE >= 273 && data.TEMPERATURE <= 400) c = (double)data.TEMPERATURE - 273.0;
+            else if (data.TEMPERATURE >= 5 && data.TEMPERATURE <= 100) c = (double)data.TEMPERATURE;
+            if (c >= 0.0 && c <= 125.0) { *out_c = c; ok = 1; }
+        }
+        (*smart)->Release(smart);
+    }
+    IODestroyPlugInInterface(plugin);
+    return ok;
+}
+
+typedef struct {
+    char name[64];
+    float celsius;
+} PrismDriveTempRow;
+
+static int prism_drive_temp_cmp(const void *a, const void *b) {
+    return strcmp(((const PrismDriveTempRow *)a)->name, ((const PrismDriveTempRow *)b)->name);
+}
+
+// SMART temperatures for external solid-state drives (SMART-capable ATA/USB
+// bridges and external NVMe). Uses the public IOKit SMART plugin interfaces,
+// in-process and without subprocesses. names stride 64 bytes.
+int32_t prism_disk_temps(char *names, float *temps, int32_t max) {
+    if (names == NULL || temps == NULL || max <= 0) return -1;
+    if (max > 8) max = 8;
+    PrismDriveTempRow rows[8];
+    int count = 0;
+    io_iterator_t it = 0;
+    if (IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOBlockStorageDevice"), &it) != KERN_SUCCESS) return 0;
+    io_object_t svc;
+    while ((svc = IOIteratorNext(it)) != 0) {
+        if (count >= max) { IOObjectRelease(svc); continue; }
+        CFMutableDictionaryRef props = NULL;
+        if (IORegistryEntryCreateCFProperties(svc, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS && props != NULL) {
+            char medium[32], location[32], product[64], vendor[64];
+            prism_drive_char(props, CFSTR("Device Characteristics"), CFSTR("Medium Type"), medium, sizeof(medium));
+            prism_drive_char(props, CFSTR("Protocol Characteristics"), CFSTR("Physical Interconnect Location"), location, sizeof(location));
+            prism_drive_char(props, CFSTR("Device Characteristics"), CFSTR("Product Name"), product, sizeof(product));
+            prism_drive_char(props, CFSTR("Device Characteristics"), CFSTR("Vendor Name"), vendor, sizeof(vendor));
+            if (strcmp(medium, "Solid State") == 0 && strcmp(location, "External") == 0) {
+                CFTypeRef ata_ref = CFDictionaryGetValue(props, CFSTR("SMART Capable"));
+                CFTypeRef nvme_ref = CFDictionaryGetValue(props, CFSTR("NVMe SMART Capable"));
+                int ata_capable = ata_ref != NULL && CFGetTypeID(ata_ref) == CFBooleanGetTypeID() && CFBooleanGetValue((CFBooleanRef)ata_ref);
+                int nvme_capable = nvme_ref != NULL && CFGetTypeID(nvme_ref) == CFBooleanGetTypeID() && CFBooleanGetValue((CFBooleanRef)nvme_ref);
+                double temp = -1.0;
+                int got = 0;
+                if (ata_capable) got = prism_smart_ata_temperature(svc, &temp);
+                if (!got && nvme_capable) got = prism_smart_nvme_temperature(svc, &temp);
+                if (got && temp > -100.0 && temp < 130.0) {
+                    PrismDriveTempRow *r = &rows[count];
+                    memset(r, 0, sizeof(*r));
+                    if (vendor[0] != '\0' && product[0] != '\0') {
+                        size_t vl = strlen(vendor);
+                        if (strncasecmp(product, vendor, vl) == 0) snprintf(r->name, sizeof(r->name), "%s", product);
+                        else snprintf(r->name, sizeof(r->name), "%s %s", vendor, product);
+                    } else if (product[0] != '\0') {
+                        snprintf(r->name, sizeof(r->name), "%s", product);
+                    } else if (vendor[0] != '\0') {
+                        snprintf(r->name, sizeof(r->name), "%s", vendor);
+                    } else {
+                        snprintf(r->name, sizeof(r->name), "External SSD");
+                    }
+                    r->celsius = (float)temp;
+                    ++count;
+                }
+            }
+            CFRelease(props);
+        }
+        IOObjectRelease(svc);
+    }
+    IOObjectRelease(it);
+    qsort(rows, (size_t)count, sizeof(rows[0]), prism_drive_temp_cmp);
+    for (int i = 0; i < count; i++) {
+        memset(names + (size_t)i * 64u, 0, 64);
+        strncpy(names + (size_t)i * 64u, rows[i].name, 63);
+        temps[i] = rows[i].celsius;
+    }
+    return (int32_t)count;
 }
 
 static io_object_t prism_gpu_service = 0;

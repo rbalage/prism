@@ -96,6 +96,8 @@ pub shareable extern service HostStats {
     @target(os: "macos")
     priv fn disk_volumes(@ptr mut names: [u8], @ptr mut mounts: [u8], @ptr mut fstypes: [u8], @ptr mut kinds: [i32], @ptr mut totals: [u64], @ptr mut available: [u64], max: i32) -> i32 = "prism_disk_volumes";
     @target(os: "macos")
+    priv fn disk_temps(@ptr mut names: [u8], @ptr mut temps: [f32], max: i32) -> i32 = "prism_disk_temps";
+    @target(os: "macos")
     priv fn gpu_info(mut out: GpuInfoRaw) -> i32 = "prism_gpu_info";
     @target(os: "macos")
     priv fn battery_info(mut out: BatteryInfoRaw) -> i32 = "prism_battery_info";
