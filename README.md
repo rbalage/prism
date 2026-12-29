@@ -32,6 +32,7 @@ More screenshots live in [`docs/screenshots/`](docs/screenshots/): all 13 pages 
 - **Settings → Menu Bar** toggles each of the eight modules individually, plus Show Labels, Show Graphs, Show All Modules and Reset to Default. At least one module always stays visible; old menu bar presets migrate automatically. Module display sits in a fixed order (CPU, memory, disk, network, temperature, GPU, battery, power).
 
 **Panel — 13 pages**
+- **Detail level:** Settings → Detail level switches the panel instantly between **Detailed** (default) and **Minimal**. Detailed adds a dense 8-metric footer card to every one of the 13 pages and opens the panel at 400×724; on shorter screens the height is clamped to the visible frame and the page scrolls instead of hanging off-screen. Minimal keeps the original compact 13 pages at 400×600. The hover card and menu bar are unaffected.
 - **Overview:** 2×3 tiles for CPU, memory, network, disk, GPU and battery/power, with live micro-graphs and ring gauges.
 - **Dashboard:** compact combined view: a CPU card with current frequency and temperature, a stacked User / System 60-second histogram and legend; memory-pressure and segmented memory-composition rings; a disk row with usage ring, volume name, available space and read/write activity dots; upload / download rates with a dual sparkline; CPU, GPU and battery mini rings; and a battery bar with remaining time.
 - **CPU:** usage ring, 1/5/15-minute load averages, core counts (P+E), a 60-second history, per-core bars and the top five CPU processes.
@@ -51,7 +52,7 @@ More screenshots live in [`docs/screenshots/`](docs/screenshots/): all 13 pages 
 - **Settings → Pages** shows or hides any of the 13 pages from the tab bar (at least one page always stays visible). Hiding Weather, Network, Disk or Battery also stops their background probes (weather, public IP/latency, S.M.A.R.T., Bluetooth).
 - On quit, SIGTERM, SIGINT or SIGHUP, Blood stops cleanly; if manual fan control was used, every fan is restored to automatic mode.
 - Bilingual interface (English/Hungarian) following the system language; `PRISM_LANG=hu|en` for development.
-- The panel is a borderless, non-activating `NSPanel` (`NSGlassEffectView` on macOS 26+, `NSVisualEffectView` fallback) that closes on an outside click, Esc, or app deactivation. The hover statistics card is a separate non-activating rounded glass panel that updates live from the snapshot and never steals focus; clicking the menu bar item hides it and opens the full panel.
+- The panel is a borderless, non-activating `NSPanel` (`NSGlassEffectView` on macOS 26+, `NSVisualEffectView` fallback) that closes on an outside click, Esc, or app deactivation. Its height adapts to the detail level and is clamped to the screen's visible frame (with vertical scrolling in Detailed mode when space is tight). The hover statistics card is a separate non-activating rounded glass panel that updates live from the snapshot and never steals focus; clicking the menu bar item hides it and opens the full panel.
 
 ## Architecture
 
@@ -100,7 +101,7 @@ The hot path spawns no helper processes; there is no `ioreg`/`df`/`netstat`/`pms
 
 ## Compatibility
 
-- **Universal release:** `build/Prism.app` is an `x86_64 arm64` universal binary; both slices target `minos 15.0` (verified with `otool -l`). The x86_64 slice also passed the 24-check native self-test under Rosetta 2 and rendered all 26 screenshots. Intel Macs (up to macOS 26 Tahoe) run the x86_64 slice natively; Apple Silicon runs the arm64 slice natively.
+- **Universal release:** `build/Prism.app` is an `x86_64 arm64` universal binary; both slices target `minos 15.0` (verified with `otool -l`). The x86_64 slice also passed the 25-check native self-test under Rosetta 2 and rendered all 26 screenshots. Intel Macs (up to macOS 26 Tahoe) run the x86_64 slice natively; Apple Silicon runs the arm64 slice natively.
 - **Local install is arm64-only by default:** `./scripts/build.sh --install` strips the Intel slice from `~/Applications/Prism.app`. macOS 27 warns after an x86_64 slice is launched under Rosetta (“App Update Required … will not open in macOS 28”); an arm64-only local install avoids that. Use `--install-universal` for a universal local install.
 - **Liquid Glass:** `NSGlassEffectView` on macOS 26+, `NSVisualEffectView` + toolbar buttons as fallback, for both the main panel and the hover statistics card. Both paths pass `PRISM_LEGACY_UI=1` self-test.
 - **Desktop Mac:** no battery → empty state; the power tile appears on Overview and the Bluetooth card stays visible.
@@ -126,7 +127,7 @@ BLOOD=~/.blood/toolchains/v0.0.25/blood
 $BLOOD check
 $BLOOD test                     # 37 tests (formatting, rules, weather + geocoding, moon, CPU breakdown, fan clamp, battery state history, …)
 PRISM_SELFTEST=1 ~/Applications/Prism.app/Contents/MacOS/prism
-# -> SELFTEST RESULT pass=24 fail=0 (panel toggle, hover card open/close, 13 pages, menus, custom location, hidden pages, rule toggles, settings)
+# -> SELFTEST RESULT pass=25 fail=0 (panel toggle, hover card open/close, 13 pages, menus, custom location, hidden pages, rule toggles, detail level, settings)
 ```
 
 **Off-screen render harness:**

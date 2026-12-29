@@ -15,7 +15,7 @@
       "panel.overview": "Overview", "panel.dashboard": "Dashboard", "panel.cpu": "CPU", "panel.memory": "Memory", "panel.disk": "Disk",
       "panel.network": "Network", "panel.gpu": "GPU", "panel.battery": "Battery", "panel.sensors": "Sensors",
       "panel.power": "Power", "panel.weather": "Weather", "panel.clock": "Clock", "panel.rules": "Rules",
-      "cap.overview": "Six live tiles: CPU and memory rings, mirrored network and disk history, GPU and power.",
+      "cap.overview": "Six live tiles plus a detailed system strip: CPU and memory rings, mirrored network and disk history, GPU, battery and power.",
       "cap.dashboard": "Compact combined view: CPU user/system histogram, pressure and memory rings, disk, network sparkline, mini rings and battery.",
       "cap.cpu": "Per-core usage, load averages, a 60-second graph and the top five CPU processes.",
       "cap.memory": "Pressure, swap, a four-way breakdown and the apps using the most memory.",
@@ -35,7 +35,7 @@
       "mb.mode0": "CPU + Memory", "mb.mode1": "CPU only", "mb.mode2": "Memory only", "mb.mode3": "CPU + Memory + Network",
       "mb.note1.t": "At a glance", "mb.note1.b": "A label and live value per module with optional sparklines for CPU, memory and GPU; network stacks download and upload rates.",
       "mb.note2.t": "Out of the way", "mb.note2.b": "Hovering shows a detailed stats card after 150 ms and leaving it closes it after a short grace period. Click opens the full panel; Esc or clicking elsewhere dismisses it.",
-      "mb.note3.t": "Right-click", "mb.note3.b": "Refresh, pause monitoring, open settings or quit. Settings cover appearance, units, weather location, rule thresholds, menu bar modules, page visibility and individual alert rules.",
+      "mb.note3.t": "Right-click", "mb.note3.b": "Refresh, pause monitoring, open settings or quit. Settings cover appearance, detail level (Detailed or Minimal), units, weather location, rule thresholds, menu bar modules, page visibility and individual alert rules.",
       "mb.illustration": "This is how the real item looks on macOS: Prism draws one frosted capsule divided into compact module segments, with live values and optional sparklines, in light and dark menu bar variants. Settings → Menu Bar toggles each of the eight modules, labels, graphs, Show All Modules and Reset to Default. Hovering shows a detailed statistics card; clicking opens the full panel; right-click opens the menu. The preview uses fixed sample values.",
 
       "f1.kicker": "Weather & sky",
@@ -75,7 +75,7 @@
       "pf.bar1": "First version", "pf.bar2": "Prism 1.0",
       "pf.stat1.l": "CPU · panel closed", "pf.stat2.l": "CPU · panel open", "pf.stat3.l": "Resident memory",
       "pf.stat4.l": "Helper processes on the hot path",
-      "pf.foot": "37 unit tests · 24 native self-check items on arm64 and x86_64 · 1 Hz snapshot",
+      "pf.foot": "37 unit tests · 25 native self-check items on arm64 and x86_64 · 1 Hz snapshot",
 
       "in.kicker": "Inside", "in.title": "A Blood core, a thin AppKit shell.",
       "in.body": "Collection, history, scheduling, fan limits, rules and the snapshot encoder live in Blood. Once a second the core encodes one JSON document for the native layer; the native side answers with a single integer action code. Nothing else crosses the bridge.",
@@ -88,7 +88,7 @@
       "in.spec3.t": "Bridge", "in.spec3.b": "Callback-free: UiSys.pump returns one integer action",
       "in.spec4.t": "Probes", "in.spec4.b": "macmon 15 s · weather 10 min · public IP 5 min · SMART 5 min — all non-blocking",
       "in.spec5.t": "Build", "in.spec5.b": "Universal arm64 + x86_64, minimum macOS 15.0, Liquid Glass on macOS 26+",
-      "in.spec6.t": "Verification", "in.spec6.b": "37 unit tests, 24 native self-check items on arm64 and x86_64",
+      "in.spec6.t": "Verification", "in.spec6.b": "37 unit tests, 25 native self-check items on arm64 and x86_64",
       "in.github": "Browse the source",
 
       "inst.kicker": "Install", "inst.title": "Download it, or build it in four commands.",
@@ -116,7 +116,7 @@
       "panel.overview": "Áttekintés", "panel.dashboard": "Műszerfal", "panel.cpu": "CPU", "panel.memory": "Memória", "panel.disk": "Lemez",
       "panel.network": "Hálózat", "panel.gpu": "GPU", "panel.battery": "Akku", "panel.sensors": "Érzékelők",
       "panel.power": "Energia", "panel.weather": "Időjárás", "panel.clock": "Óra", "panel.rules": "Szabályok",
-      "cap.overview": "Hat élő csempe: CPU- és memória-ring, tükrözött hálózat- és lemez-előzmény, GPU és energia.",
+      "cap.overview": "Hat élő csempe és egy részletes rendszer-sáv: CPU- és memória-ring, tükrözött hálózat- és lemez-előzmény, GPU, akkumulátor és energia.",
       "cap.dashboard": "Kompakt egyesített nézet: CPU felhasználó/rendszer hisztogram, terhelés- és memória-ringek, lemez, hálózati sparkline, mini ringek és akkumulátor.",
       "cap.cpu": "Magonkénti használat, terhelési átlagok, 60 másodperces grafikon és a top öt CPU-folyamat.",
       "cap.memory": "Nyomás, swap, négyszínű bontás és a legtöbb memóriát fogyasztó alkalmazások.",
@@ -136,7 +136,7 @@
       "mb.mode0": "CPU + memória", "mb.mode1": "Csak CPU", "mb.mode2": "Csak memória", "mb.mode3": "CPU + memória + hálózat",
       "mb.note1.t": "Egy pillantás", "mb.note1.b": "Címke és élő érték modulonként, opcionális sparkline-nal CPU-hoz, memóriához és GPU-hoz; a hálózat két sorban mutatja a le- és feltöltést.",
       "mb.note2.t": "Nem zavar", "mb.note2.b": "A kapszulára mutatva 150 ms után részletes statisztika-kártya jelenik meg, elhagyva rövid türelmi idő után bezárul. Kattintásra a teljes panel nyílik meg; Esc-cel vagy máshová kattintva bezárható.",
-      "mb.note3.t": "Jobb klikk", "mb.note3.b": "Frissítés, megfigyelés szüneteltetése, beállítások vagy kilépés. A beállításokban állítható a megjelenés, a mértékegység, az időjárás helye, a szabály-küszöbök, a menüsáv moduljai, az oldalak láthatósága és az egyes szabályok.",
+      "mb.note3.t": "Jobb klikk", "mb.note3.b": "Frissítés, megfigyelés szüneteltetése, beállítások vagy kilépés. A beállításokban állítható a megjelenés, a részletesség (Részletes vagy Minimalista), a mértékegység, az időjárás helye, a szabály-küszöbök, a menüsáv moduljai, az oldalak láthatósága és az egyes szabályok.",
       "mb.illustration": "Így néz ki a valódi elem macOS-en: a Prism egyetlen áttetsző kapszulát rajzol, kompakt modulszegmensekkel, élő értékekkel és opcionális sparkline-okkal, világos és sötét menüsáv-változattal. A Beállítások → Menüsáv alatt mind a nyolc modul, a címkék, a grafikonok, a Minden modul megjelenítése és az Alapértelmezés visszaállítása kapcsolható. A kapszulára mutatva részletes statisztika-kártya jelenik meg, kattintásra a teljes panel nyílik meg, jobb klikkre a menü jön elő. Az előnézet rögzített mintaértékeket mutat.",
 
       "f1.kicker": "Időjárás és égbolt",
@@ -176,7 +176,7 @@
       "pf.bar1": "Első verzió", "pf.bar2": "Prism 1.0",
       "pf.stat1.l": "CPU · panel zárva", "pf.stat2.l": "CPU · panel nyitva", "pf.stat3.l": "Memóriahasználat",
       "pf.stat4.l": "Segédfolyamat a meleg úton",
-      "pf.foot": "37 unit teszt · 24 natív önteszt arm64-en és x86_64-en · 1 Hz-es pillanatkép",
+      "pf.foot": "37 unit teszt · 25 natív önteszt arm64-en és x86_64-en · 1 Hz-es pillanatkép",
 
       "in.kicker": "Működés", "in.title": "Blood mag, vékony AppKit héj.",
       "in.body": "A gyűjtés, az előzmények, az ütemezés, a ventilátorhatárok, a szabályok és a pillanatkép-kódoló Bloodban élnek. A mag másodpercenként egy JSON dokumentumot kódol a natív rétegnek; a natív oldal egyetlen egész akciókóddal válaszol. Semmi más nem kel át a hídon.",
@@ -189,7 +189,7 @@
       "in.spec3.t": "Híd", "in.spec3.b": "Callback nélküli: a UiSys.pump egy egész akciókódot ad vissza",
       "in.spec4.t": "Próbák", "in.spec4.b": "macmon 15 mp · időjárás 10 perc · nyilvános IP 5 perc · SMART 5 perc — mind nem blokkoló",
       "in.spec5.t": "Build", "in.spec5.b": "Univerzális arm64 + x86_64, minimum macOS 15.0, Liquid Glass macOS 26-tól",
-      "in.spec6.t": "Ellenőrzés", "in.spec6.b": "37 unit teszt, 24 natív önteszt arm64-en és x86_64-en",
+      "in.spec6.t": "Ellenőrzés", "in.spec6.b": "37 unit teszt, 25 natív önteszt arm64-en és x86_64-en",
       "in.github": "Forráskód a GitHubon",
 
       "inst.kicker": "Telepítés", "inst.title": "Töltsd le, vagy fordítsd négy paranccsal.",

@@ -158,6 +158,26 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"sensors.extra": @"POWER & CLOCKS", @"sensors.pcores": @"P-cores", @"sensors.ecores": @"E-cores",
             @"sensors.gpuclock": @"GPU clock", @"sensors.cpuactive": @"CPU active", @"sensors.gpuactive": @"GPU active",
             @"sensors.allpower": @"All power", @"all": @"All", @"ram": @"RAM",
+            @"detail.mode": @"Detail level", @"detail.detailed": @"Detailed", @"detail.minimal": @"Minimal",
+            @"detail.cap.overview": @"SYSTEM DETAILS", @"detail.cap.dashboard": @"SENSORS & PROCESSES",
+            @"detail.cap.cpu": @"CPU DETAILS", @"detail.cap.memory": @"MEMORY DETAILS",
+            @"detail.cap.disk": @"STORAGE DETAILS", @"detail.cap.network": @"NETWORK DETAILS",
+            @"detail.cap.gpu": @"GPU DETAILS", @"detail.cap.battery": @"BATTERY TREND",
+            @"detail.cap.sensors": @"THERMAL & POWER", @"detail.cap.power": @"POWER DETAILS",
+            @"detail.cap.weather": @"WEATHER DETAILS", @"detail.cap.clock": @"TIME DETAILS",
+            @"detail.cap.rules": @"RULE SUMMARY",
+            @"detail.topcpu": @"Top CPU", @"detail.topmem": @"Top memory", @"detail.uptime": @"Uptime",
+            @"detail.peakread": @"Read peak", @"detail.peakwrite": @"Write peak",
+            @"detail.peakdown": @"Peak down", @"detail.peakup": @"Peak up",
+            @"detail.device": @"Device", @"detail.metal": @"Metal", @"detail.min60": @"Min 60 s",
+            @"detail.max60": @"Max 60 s", @"detail.avg60": @"Avg 60 s", @"detail.fan1": @"Fan 1", @"detail.fan2": @"Fan 2",
+            @"detail.syspower": @"System power", @"detail.allpower": @"All power",
+            @"detail.feels": @"Feels like", @"detail.sunrise": @"Sunrise", @"detail.sunset": @"Sunset",
+            @"detail.timezone": @"Time zone", @"detail.utcoffset": @"UTC offset", @"detail.utctime": @"UTC time",
+            @"detail.week": @"Week", @"detail.dayyear": @"Day of year", @"detail.locale": @"Locale",
+            @"detail.epoch": @"Unix time", @"detail.weekday": @"Weekday",
+            @"detail.active": @"Active", @"detail.enabled": @"Enabled", @"detail.alerts": @"Alerts",
+            @"detail.on": @"On", @"detail.off": @"Off",
         };
         hu = @{
             @"overview": @"Áttekintés", @"dashboard": @"Műszerfal", @"cpu": @"CPU", @"memory": @"Memória", @"disk": @"Lemez",
@@ -292,6 +312,26 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"sensors.extra": @"ENERGIA ÉS ÓRAJELEK", @"sensors.pcores": @"P-magok", @"sensors.ecores": @"E-magok",
             @"sensors.gpuclock": @"GPU órajel", @"sensors.cpuactive": @"CPU aktív", @"sensors.gpuactive": @"GPU aktív",
             @"sensors.allpower": @"Összes energia", @"all": @"Összes", @"ram": @"RAM",
+            @"detail.mode": @"Részletesség", @"detail.detailed": @"Részletes", @"detail.minimal": @"Minimalista",
+            @"detail.cap.overview": @"RENDSZER RÉSZLETEK", @"detail.cap.dashboard": @"ÉRZÉKELŐK ÉS FOLYAMATOK",
+            @"detail.cap.cpu": @"CPU RÉSZLETEK", @"detail.cap.memory": @"MEMÓRIA RÉSZLETEK",
+            @"detail.cap.disk": @"TÁROLÓ RÉSZLETEK", @"detail.cap.network": @"HÁLÓZAT RÉSZLETEK",
+            @"detail.cap.gpu": @"GPU RÉSZLETEK", @"detail.cap.battery": @"AKKUMULÁTOR TREND",
+            @"detail.cap.sensors": @"HŐ ÉS ENERGIA", @"detail.cap.power": @"ENERGIA RÉSZLETEK",
+            @"detail.cap.weather": @"IDŐJÁRÁS RÉSZLETEK", @"detail.cap.clock": @"IDŐ RÉSZLETEK",
+            @"detail.cap.rules": @"SZABÁLY ÖSSZEGZÉS",
+            @"detail.topcpu": @"Top CPU", @"detail.topmem": @"Top memória", @"detail.uptime": @"Üzemidő",
+            @"detail.peakread": @"Olv. csúcs", @"detail.peakwrite": @"Ír. csúcs",
+            @"detail.peakdown": @"Csúcs le", @"detail.peakup": @"Csúcs fel",
+            @"detail.device": @"Eszköz", @"detail.metal": @"Metal", @"detail.min60": @"Min 60 s",
+            @"detail.max60": @"Max 60 s", @"detail.avg60": @"Átlag 60 s", @"detail.fan1": @"Vent. 1", @"detail.fan2": @"Vent. 2",
+            @"detail.syspower": @"Rendszer energia", @"detail.allpower": @"Összes energia",
+            @"detail.feels": @"Hőérzet", @"detail.sunrise": @"Napkelte", @"detail.sunset": @"Napnyugta",
+            @"detail.timezone": @"Időzóna", @"detail.utcoffset": @"UTC eltolás", @"detail.utctime": @"UTC idő",
+            @"detail.week": @"Hét", @"detail.dayyear": @"Az év napja", @"detail.locale": @"Nyelv",
+            @"detail.epoch": @"Unix idő", @"detail.weekday": @"Hétnapja",
+            @"detail.active": @"Aktív", @"detail.enabled": @"Bekapcsolva", @"detail.alerts": @"Értesítések",
+            @"detail.on": @"Be", @"detail.off": @"Ki",
         };
     });
     return PZIsHungarian() ? hu : en;
@@ -1162,6 +1202,326 @@ static NSView *PZMakeEmptyState(NSRect frame, NSString *symbol, NSString *title,
 }
 
 typedef void (^PZApplyBlock)(NSDictionary *snap);
+
+#pragma mark - Detailed page footer
+
+static NSString *PZCompass(double deg);
+static NSLocale *PZLocale(void);
+
+static double PZDetailTemp(NSDictionary *snap, NSString *label) {
+    for (id t in PZArr(PZDict(snap, @"sensors"), @"temps")) {
+        if (![t isKindOfClass:NSDictionary.class]) continue;
+        if ([PZStr(t, @"label") isEqualToString:label]) return PZNum(t, @"celsius");
+    }
+    return -1.0;
+}
+
+static NSString *PZDetailTempText(NSDictionary *snap, NSString *label) {
+    double t = PZDetailTemp(snap, label);
+    return t > -100.0 ? PZFormatTemp(t, YES) : @"—";
+}
+
+static NSString *PZDetailFanText(NSDictionary *snap, NSUInteger index) {
+    NSArray *fans = PZArr(PZDict(snap, @"sensors"), @"fans");
+    if (index >= fans.count || ![fans[index] isKindOfClass:NSDictionary.class]) return @"—";
+    double actual = PZNum(fans[index], @"actual");
+    return actual > 0.0 ? PZFormatRPM(actual) : @"—";
+}
+
+static NSString *PZDetailPowerText(NSDictionary *snap, NSString *key) {
+    NSDictionary *p = PZDict(snap, @"power");
+    if (!PZBool(p, @"available")) return @"—";
+    double v = PZNum(p, key);
+    return v > 0.0 ? PZFormatWatts(v) : @"—";
+}
+
+static NSString *PZDetailTopProc(NSDictionary *snap, NSString *section, NSString *field) {
+    NSArray *top = PZArr(PZDict(snap, section), @"top");
+    if (top.count == 0 || ![top[0] isKindOfClass:NSDictionary.class]) return @"—";
+    NSString *name = PZStr(top[0], @"name");
+    if (name.length == 0) return @"—";
+    if (name.length > 14) name = [[name substringToIndex:14] stringByAppendingString:@"…"];
+    return [NSString stringWithFormat:@"%@ %@", name, PZFormatPercent(PZNum(top[0], field))];
+}
+
+static NSString *PZDetailSwapText(NSDictionary *snap) {
+    NSDictionary *m = PZDict(snap, @"memory");
+    double used = PZNum(m, @"swap_used"), total = PZNum(m, @"swap_total");
+    if (total <= 0.0 && used <= 0.0) return @"—";
+    return [NSString stringWithFormat:@"%@ / %@", PZFormatBytes(used, NO), PZFormatBytes(total, NO)];
+}
+
+static double PZDetailArrExtreme(NSArray *arr, BOOL wantMax) {
+    BOOL any = NO;
+    double best = 0.0;
+    for (id v in arr) {
+        if (![v isKindOfClass:NSNumber.class]) continue;
+        double d = [v doubleValue];
+        if (!isfinite(d)) continue;
+        if (!any) { best = d; any = YES; }
+        else best = wantMax ? MAX(best, d) : MIN(best, d);
+    }
+    return any ? best : 0.0;
+}
+
+static double PZDetailArrAvg(NSArray *arr) {
+    double sum = 0.0; NSUInteger n = 0;
+    for (id v in arr) {
+        if (![v isKindOfClass:NSNumber.class]) continue;
+        double d = [v doubleValue];
+        if (!isfinite(d)) continue;
+        sum += d; n += 1;
+    }
+    return n > 0 ? sum / (double)n : 0.0;
+}
+
+static NSString *PZDetailBatteryPower(NSDictionary *snap) {
+    NSDictionary *b = PZDict(snap, @"battery");
+    if (!PZBool(b, @"present")) return @"—";
+    return PZFormatBatteryPower(PZNum(b, @"power_mw"));
+}
+
+static NSString *PZDetailBatteryTemp(NSDictionary *snap) {
+    NSDictionary *b = PZDict(snap, @"battery");
+    if (!PZBool(b, @"present")) return @"—";
+    double c = PZNum(b, @"temperature_c");
+    return c > -100.0 ? PZFormatTemp(c, YES) : @"—";
+}
+
+static NSArray<NSString *> *PZDetailFooterLabelKeys(NSInteger index) {
+    switch (index) {
+        case 0: return @[@"hover.cpu.temp", @"hover.gpu.temp", @"hover.fans", @"hover.chip",
+                         @"detail.topcpu", @"detail.topmem", @"swap", @"detail.uptime"];
+        case 1: return @[@"hover.cpu.temp", @"hover.gpu.temp", @"detail.fan1", @"hover.chip",
+                         @"detail.topcpu", @"detail.topmem", @"swap", @"pressure"];
+        case 2: return @[@"user", @"system", @"sensors.pcores", @"sensors.ecores",
+                         @"hover.gpu.freq", @"hover.cpu.temp", @"hover.chip", @"detail.topcpu"];
+        case 3: return @[@"app", @"wired", @"compressed", @"cached",
+                         @"free", @"swap.used", @"swap", @"detail.topmem"];
+        case 4: return @[@"capacity.total", @"used", @"available", @"smart",
+                         @"read.total", @"write.total", @"detail.peakread", @"detail.peakwrite"];
+        case 5: return @[@"ip.address", @"public.ip", @"ping", @"connection",
+                         @"detail.peakdown", @"detail.peakup", @"received.total", @"sent.total"];
+        case 6: return @[@"detail.device", @"detail.metal", @"cores", @"gpu.renderer",
+                         @"gpu.tiler", @"gpu.temp", @"gpu.freq", @"hover.vram"];
+        case 7: return @[@"health", @"cycles", @"battery.temperature", @"battery.power",
+                         @"detail.min60", @"detail.max60", @"detail.avg60", @"battery.energy"];
+        case 8: return @[@"hover.cpu.temp", @"hover.gpu.temp", @"detail.fan1", @"detail.fan2",
+                         @"hover.chip", @"detail.syspower", @"detail.allpower", @"battery.temperature"];
+        case 9: return @[@"cpu", @"gpu", @"ane", @"system",
+                         @"ram", @"total", @"battery.power", @"battery.temperature"];
+        case 10: return @[@"detail.feels", @"wind", @"humidity", @"weather.pressure",
+                          @"cloud.cover", @"precipitation", @"detail.sunrise", @"detail.sunset"];
+        case 11: return @[@"detail.timezone", @"detail.utcoffset", @"detail.utctime", @"detail.locale",
+                          @"detail.week", @"detail.dayyear", @"detail.epoch", @"detail.weekday"];
+        case 12: return @[@"rule.thr.cpu", @"rule.thr.disk", @"rule.thr.battery", @"rule.thr.temp",
+                          @"rule.thr.cooldown", @"detail.enabled", @"detail.active", @"detail.alerts"];
+        default: return @[@"", @"", @"", @"", @"", @"", @"", @""];
+    }
+}
+
+static NSArray<NSString *> *PZDetailFooterValues(NSInteger index, NSDictionary *snap) {
+    NSDictionary *cpu = PZDict(snap, @"cpu");
+    NSDictionary *mem = PZDict(snap, @"memory");
+    NSDictionary *disk = PZDict(snap, @"disk");
+    NSDictionary *net = PZDict(snap, @"network");
+    NSDictionary *gpu = PZDict(snap, @"gpu");
+    NSDictionary *batt = PZDict(snap, @"battery");
+    NSDictionary *power = PZDict(snap, @"power");
+    NSString *dash = @"—";
+    switch (index) {
+        case 0:
+            return @[PZDetailTempText(snap, @"cpu"), PZDetailTempText(snap, @"gpu"), PZDetailFanText(snap, 0),
+                     PZDetailPowerText(snap, @"chip_mw"), PZDetailTopProc(snap, @"cpu", @"cpu"),
+                     PZDetailTopProc(snap, @"memory", @"mem"), PZDetailSwapText(snap),
+                     PZFormatUptime(PZU64(PZDict(snap, @"app"), @"uptime"))];
+        case 1:
+            return @[PZDetailTempText(snap, @"cpu"), PZDetailTempText(snap, @"gpu"), PZDetailFanText(snap, 0),
+                     PZDetailPowerText(snap, @"chip_mw"), PZDetailTopProc(snap, @"cpu", @"cpu"),
+                     PZDetailTopProc(snap, @"memory", @"mem"), PZDetailSwapText(snap),
+                     PZFormatPercent(PZNum(mem, @"pressure_pct"))];
+        case 2:
+            return @[PZFormatPercent(PZNum(cpu, @"user")), PZFormatPercent(PZNum(cpu, @"system")),
+                     PZFormatFreq(PZNum(power, @"p_mhz")), PZFormatFreq(PZNum(power, @"e_mhz")),
+                     PZFormatFreq(PZNum(power, @"gpu_mhz")), PZDetailTempText(snap, @"cpu"),
+                     PZDetailPowerText(snap, @"chip_mw"), PZDetailTopProc(snap, @"cpu", @"cpu")];
+        case 3:
+            return @[PZFormatBytes(PZNum(mem, @"app"), NO), PZFormatBytes(PZNum(mem, @"wired"), NO),
+                     PZFormatBytes(PZNum(mem, @"compressed"), NO), PZFormatBytes(PZNum(mem, @"cached"), NO),
+                     PZFormatBytes(PZNum(mem, @"free"), NO), PZFormatBytes(PZNum(mem, @"swap_used"), NO),
+                     PZFormatBytes(PZNum(mem, @"swap_total"), NO), PZDetailTopProc(snap, @"memory", @"mem")];
+        case 4:
+            return @[PZFormatBytes(PZNum(disk, @"total"), NO), PZFormatBytes(MAX(0.0, PZNum(disk, @"total") - PZNum(disk, @"available")), NO),
+                     PZFormatBytes(PZNum(disk, @"available"), NO), PZLoc(PZStr(disk, @"smart_key")),
+                     PZFormatBytes(PZNum(disk, @"read_total"), NO), PZFormatBytes(PZNum(disk, @"write_total"), NO),
+                     PZFormatBytes(PZDetailArrExtreme(PZArr(disk, @"read_history"), YES), YES),
+                     PZFormatBytes(PZDetailArrExtreme(PZArr(disk, @"write_history"), YES), YES)];
+        case 5: {
+            NSString *status = PZStr(net, @"status_key");
+            if (status.length == 0) status = @"net.checking";
+            BOOL online = [status isEqualToString:@"net.online"];
+            NSString *ip = PZStr(net, @"ip"), *pub = PZStr(net, @"public_ip");
+            return @[ip.length > 0 ? ip : dash, pub.length > 0 ? pub : dash,
+                     online ? [NSString stringWithFormat:@"%.1f ms", PZNum(net, @"ping_ms")] : dash,
+                     PZLoc(status),
+                     PZFormatBytes(PZDetailArrExtreme(PZArr(net, @"rx_history"), YES), YES),
+                     PZFormatBytes(PZDetailArrExtreme(PZArr(net, @"tx_history"), YES), YES),
+                     PZFormatBytes(PZNum(net, @"rx_total"), NO), PZFormatBytes(PZNum(net, @"tx_total"), NO)];
+        }
+        case 6: {
+            BOOL ok = PZBool(gpu, @"available");
+            NSString *name = PZStr(gpu, @"name"), *metal = PZStr(gpu, @"metal");
+            double cores = PZNum(gpu, @"cores");
+            return @[ok && name.length > 0 ? name : dash, ok && metal.length > 0 ? metal : dash,
+                     ok && cores > 0.0 ? [NSString stringWithFormat:@"%.0f", cores] : dash,
+                     ok ? PZFormatPercent(PZNum(gpu, @"renderer_util")) : dash,
+                     ok ? PZFormatPercent(PZNum(gpu, @"tiler_util")) : dash,
+                     ok ? PZFormatTemp(PZNum(gpu, @"temp_c"), YES) : dash,
+                     ok ? PZFormatFreq(PZNum(gpu, @"freq_mhz")) : dash,
+                     ok ? PZFormatBytes(PZNum(gpu, @"mem_in_use"), NO) : dash];
+        }
+        case 7: {
+            BOOL present = PZBool(batt, @"present");
+            double health = PZNum(batt, @"health"), cycles = PZNum(batt, @"cycles");
+            NSArray *hist = PZArr(batt, @"history");
+            BOOL low = PZBool(batt, @"low_power");
+            if (!present) return @[dash, dash, dash, dash, dash, dash, dash, dash];
+            return @[health > 0.0 ? PZFormatPercent(health) : dash,
+                     cycles > 0.0 ? [NSString stringWithFormat:@"%.0f", cycles] : dash,
+                     PZDetailBatteryTemp(snap), PZDetailBatteryPower(snap),
+                     hist.count > 0 ? PZFormatPercent(PZDetailArrExtreme(hist, NO)) : dash,
+                     hist.count > 0 ? PZFormatPercent(PZDetailArrExtreme(hist, YES)) : dash,
+                     hist.count > 0 ? PZFormatPercent(PZDetailArrAvg(hist)) : dash,
+                     low ? PZLoc(@"battery.energy.low") : PZLoc(@"battery.energy.auto")];
+        }
+        case 8:
+            return @[PZDetailTempText(snap, @"cpu"), PZDetailTempText(snap, @"gpu"), PZDetailFanText(snap, 0),
+                     PZDetailFanText(snap, 1), PZDetailPowerText(snap, @"chip_mw"),
+                     PZDetailPowerText(snap, @"sys_mw"), PZDetailPowerText(snap, @"all_mw"),
+                     PZDetailBatteryTemp(snap)];
+        case 9:
+            return @[PZDetailPowerText(snap, @"cpu_mw"), PZDetailPowerText(snap, @"gpu_mw"),
+                     PZDetailPowerText(snap, @"ane_mw"), PZDetailPowerText(snap, @"sys_mw"),
+                     PZDetailPowerText(snap, @"ram_mw"), PZDetailPowerText(snap, @"all_mw"),
+                     PZDetailBatteryPower(snap), PZDetailBatteryTemp(snap)];
+        case 10: {
+            NSDictionary *w = PZDict(snap, @"weather");
+            if (!PZBool(w, @"available")) return @[dash, dash, dash, dash, dash, dash, dash, dash];
+            return @[PZFormatTemp(PZNum(w, @"feels_c"), YES),
+                     [NSString stringWithFormat:@"%.0f km/h %@", PZNum(w, @"wind_kmh"), PZCompass(PZNum(w, @"wind_deg"))],
+                     PZFormatPercent(PZNum(w, @"humidity")),
+                     [NSString stringWithFormat:@"%.0f hPa", PZNum(w, @"pressure_hpa")],
+                     PZFormatPercent(PZNum(w, @"cloud_pct")),
+                     [NSString stringWithFormat:@"%.1f mm", PZNum(w, @"precip_mm")],
+                     PZStr(w, @"sunrise").length > 0 ? PZStr(w, @"sunrise") : dash,
+                     PZStr(w, @"sunset").length > 0 ? PZStr(w, @"sunset") : dash];
+        }
+        case 11: {
+            NSDate *now = [NSDate date];
+            NSTimeZone *local = [NSTimeZone localTimeZone];
+            NSInteger off = [local secondsFromGMTForDate:now];
+            NSDateFormatter *utcFmt = [[NSDateFormatter alloc] init];
+            utcFmt.timeZone = [NSTimeZone timeZoneWithAbbreviation:@"UTC"];
+            utcFmt.dateFormat = @"HH:mm:ss";
+            NSCalendar *cal = [[NSCalendar alloc] initWithCalendarIdentifier:NSCalendarIdentifierGregorian];
+            cal.locale = PZLocale();
+            NSInteger week = [cal component:NSCalendarUnitWeekOfYear fromDate:now];
+            NSInteger dayOfYear = [cal ordinalityOfUnit:NSCalendarUnitDay inUnit:NSCalendarUnitYear forDate:now];
+            NSDateFormatter *weekdayFmt = [[NSDateFormatter alloc] init];
+            weekdayFmt.locale = PZLocale();
+            weekdayFmt.dateFormat = [NSDateFormatter dateFormatFromTemplate:@"EEEE" options:0 locale:PZLocale()];
+            NSString *localeId = [PZLocale().localeIdentifier stringByReplacingOccurrencesOfString:@"_" withString:@"-"];
+            NSRange atRange = [localeId rangeOfString:@"@"];
+            if (atRange.location != NSNotFound) localeId = [localeId substringToIndex:atRange.location];
+            return @[local.name ?: dash,
+                     [NSString stringWithFormat:@"UTC%@%02ld:%02ld", off >= 0 ? @"+" : @"-", (long)(labs(off) / 3600), (long)((labs(off) % 3600) / 60)],
+                     [utcFmt stringFromDate:now],
+                     localeId.length > 0 ? localeId : dash,
+                     [NSString stringWithFormat:@"W%02ld", (long)week],
+                     [NSString stringWithFormat:@"%ld", (long)dayOfYear],
+                     [NSString stringWithFormat:@"%.0f", floor(now.timeIntervalSince1970)],
+                     [weekdayFmt stringFromDate:now]];
+        }
+        case 12: {
+            NSArray *rules = PZArr(snap, @"rules");
+            double cpuT = 90.0, diskT = 8.0, batT = 20.0, tempT = 95.0, coolS = 300.0;
+            NSInteger enabled = 0, active = 0;
+            for (id item in rules) {
+                if (![item isKindOfClass:NSDictionary.class]) continue;
+                NSDictionary *r = item;
+                int kind = (int)PZNum(r, @"kind");
+                double th = PZNum(r, @"threshold");
+                if (kind == 1) { cpuT = th; coolS = PZNum(r, @"cooldown_s"); }
+                else if (kind == 3) diskT = th;
+                else if (kind == 4) batT = th;
+                else if (kind == 5) tempT = th;
+                id ev = r[@"enabled"];
+                BOOL en = [ev isKindOfClass:NSNumber.class] ? [ev boolValue] : YES;
+                if (en) enabled += 1;
+                if (en && PZBool(r, @"active")) active += 1;
+            }
+            NSInteger total = (NSInteger)rules.count;
+            NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+            id alertsValue = [ud objectForKey:@"PZAlertsEnabled"];
+            BOOL alerts = alertsValue == nil ? YES : [alertsValue boolValue];
+            if (total == 0) return @[dash, dash, dash, dash, dash, dash, dash, alerts ? PZLoc(@"detail.on") : PZLoc(@"detail.off")];
+            return @[PZFormatPercent(cpuT), PZFormatPercent(diskT), PZFormatPercent(batT), PZFormatTemp(tempT, YES),
+                     PZLocFormat(@"rule.minutes", (int)llround(coolS / 60.0)),
+                     [NSString stringWithFormat:@"%ld / %ld", (long)enabled, (long)total],
+                     [NSString stringWithFormat:@"%ld", (long)active],
+                     alerts ? PZLoc(@"detail.on") : PZLoc(@"detail.off")];
+        }
+        default:
+            return @[dash, dash, dash, dash, dash, dash, dash, dash];
+    }
+}
+
+static PZApplyBlock PZAddDetailFooter(PZPageView *page, NSInteger index) {
+    static NSArray<NSString *> *captionKeys = nil;
+    if (!captionKeys) {
+        captionKeys = @[@"detail.cap.overview", @"detail.cap.dashboard", @"detail.cap.cpu", @"detail.cap.memory",
+                        @"detail.cap.disk", @"detail.cap.network", @"detail.cap.gpu", @"detail.cap.battery",
+                        @"detail.cap.sensors", @"detail.cap.power", @"detail.cap.weather", @"detail.cap.clock",
+                        @"detail.cap.rules"];
+    }
+    PZCardView *card = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 481, 368, 119)];
+    [page addSubview:card];
+    NSTextField *cap = PZCaptionLabel(PZLoc(captionKeys[index]), nil);
+    cap.frame = NSMakeRect(14, 4, 300, 14);
+    [card addSubview:cap];
+    NSArray<NSString *> *labelKeys = PZDetailFooterLabelKeys(index);
+    NSMutableArray<NSTextField *> *vals = [NSMutableArray arrayWithCapacity:8];
+    for (int i = 0; i < 8; i++) {
+        CGFloat x = 14 + (i % 2) * 176;
+        CGFloat y = 20 + (i / 2) * 23;
+        PZAddLabel(card, NSMakeRect(x, y, 162, 10), [PZLoc(labelKeys[i]) uppercaseString],
+                   PZText(7.8, NSFontWeightSemibold), PZTertiaryText());
+        NSTextField *v = PZAddLabel(card, NSMakeRect(x, y + 10, 162, 15), @"—",
+                                    PZDigits(10.8, NSFontWeightSemibold), NSColor.labelColor);
+        [vals addObject:v];
+    }
+    return ^(NSDictionary *snap) {
+        BOOL hide = NO;
+        if (index == 7) hide = !PZBool(PZDict(snap, @"battery"), @"present");
+        if (index == 9) hide = !PZBool(PZDict(snap, @"power"), @"available");
+        if (index == 10) hide = !PZBool(PZDict(snap, @"weather"), @"available");
+        card.hidden = hide;
+        NSArray<NSString *> *values = PZDetailFooterValues(index, snap);
+        for (NSUInteger i = 0; i < vals.count && i < values.count; i++) {
+            vals[i].stringValue = values[i];
+        }
+    };
+}
+
+static PZPageView *PZMakeDetailedPage(PZPageView *page, PZApplyBlock base, NSInteger index, PZApplyBlock *outApply) {
+    page.frame = NSMakeRect(0, 0, 368, 600);
+    PZApplyBlock footer = PZAddDetailFooter(page, index);
+    *outApply = ^(NSDictionary *snap) {
+        base(snap);
+        footer(snap);
+    };
+    return page;
+}
 
 #pragma mark - Overview page
 
@@ -3250,6 +3610,13 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 - (void)toggleMenuBarGraphs:(NSMenuItem *)sender;
 - (void)menuBarShowAll:(NSMenuItem *)sender;
 - (void)menuBarReset:(NSMenuItem *)sender;
+- (BOOL)detailedMode;
+- (CGFloat)pageContentHeight;
+- (CGFloat)desiredPanelHeight;
+- (void)detailMenu:(NSMenuItem *)sender;
+- (void)buildPagesInView:(PZPageView *)content detailed:(BOOL)detailed;
+- (void)rebuildPagesForDensity;
+- (void)layoutContentForPanelHeight:(CGFloat)panelH;
 - (void)applyHeader:(NSDictionary *)snap;
 - (void)applyVisiblePage;
 - (void)showPage:(NSInteger)index;
@@ -3281,9 +3648,12 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     PZApplyBlock _hoverApplier;
     BOOL _hoverCardShown;
     NSView *_panelContainer;
+    NSView *_panelBacking;
     PZRootView *_rootView;
     PZBackdropView *_backdrop;
     PZPageView *_contentView;
+    NSScrollView *_contentScroll;
+    CGFloat _contentPageHeight;
     NSSegmentedControl *_tabs;
     NSButton *_pauseButton, *_refreshButton, *_settingsButton;
     NSTextField *_titleLabel, *_subtitleLabel;
@@ -3415,6 +3785,19 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     }
     appItem.submenu = appMenu;
     [menu addItem:appItem];
+
+    NSMenuItem *detailItem = [[NSMenuItem alloc] initWithTitle:PZLoc(@"detail.mode") action:nil keyEquivalent:@""];
+    NSMenu *detailMenu = [[NSMenu alloc] initWithTitle:PZLoc(@"detail.mode")];
+    NSInteger detailSel = [[NSUserDefaults standardUserDefaults] integerForKey:@"PZUIMode"];
+    NSArray<NSString *> *detailTitles = @[PZLoc(@"detail.detailed"), PZLoc(@"detail.minimal")];
+    for (NSInteger i = 0; i < 2; i++) {
+        NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:detailTitles[(NSUInteger)i] action:@selector(detailMenu:) keyEquivalent:@""];
+        item.target = self; item.tag = i;
+        item.state = (i == detailSel) ? NSControlStateValueOn : NSControlStateValueOff;
+        [detailMenu addItem:item];
+    }
+    detailItem.submenu = detailMenu;
+    [menu addItem:detailItem];
 
     NSMenuItem *tempItem = [[NSMenuItem alloc] initWithTitle:PZLoc(@"temperature") action:nil keyEquivalent:@""];
     NSMenu *tempMenu = [[NSMenu alloc] initWithTitle:PZLoc(@"temperature")];
@@ -3742,6 +4125,95 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     [self updateStatusItem];
 }
 
+- (BOOL)detailedMode {
+    if (getenv("PRISM_MINIMAL_UI") != NULL) return NO;
+    return [[NSUserDefaults standardUserDefaults] integerForKey:@"PZUIMode"] != 1;
+}
+
+- (CGFloat)pageContentHeight {
+    return [self detailedMode] ? 600.0 : 476.0;
+}
+
+- (CGFloat)desiredPanelHeight {
+    return [self pageContentHeight] + 124.0;
+}
+
+- (void)layoutContentForPanelHeight:(CGFloat)panelH {
+    if (!_rootView) return;
+    _rootView.frame = NSMakeRect(0, 0, 400, panelH);
+    if (_panelBacking) _panelBacking.frame = _rootView.bounds;
+    CGFloat scrollH = MAX(120.0, panelH - 124.0);
+    _contentScroll.frame = NSMakeRect(16, 106, 368, scrollH);
+    [_contentScroll.contentView scrollToPoint:NSMakePoint(0, 0)];
+    [_contentScroll reflectScrolledClipView:_contentScroll.contentView];
+}
+
+- (void)buildPagesInView:(PZPageView *)content detailed:(BOOL)detailed {
+    NSMutableArray<NSView *> *pages = [NSMutableArray array];
+    NSMutableArray<PZApplyBlock> *appliers = [NSMutableArray array];
+    PZApplyBlock apply = nil;
+    PZPageView *p = nil;
+#define PZ_ADD_PAGE(index, builder) \
+    apply = nil; p = builder; \
+    if (detailed) p = PZMakeDetailedPage(p, [apply copy], index, &apply); \
+    p.hidden = YES; [content addSubview:p]; \
+    [pages addObject:p]; [appliers addObject:[apply copy]];
+    PZ_ADD_PAGE(0, PZBuildOverview(&apply))
+    PZ_ADD_PAGE(1, PZBuildDashboard(&apply))
+    PZ_ADD_PAGE(2, PZBuildCPU(&apply))
+    PZ_ADD_PAGE(3, PZBuildMemory(&apply))
+    PZ_ADD_PAGE(4, PZBuildDisk(&apply))
+    PZ_ADD_PAGE(5, PZBuildNetwork(&apply))
+    PZ_ADD_PAGE(6, PZBuildGPU(&apply))
+    PZ_ADD_PAGE(7, PZBuildBattery(&apply))
+    PZ_ADD_PAGE(8, PZBuildSensors(self, &apply))
+    PZ_ADD_PAGE(9, PZBuildPower(&apply))
+    PZ_ADD_PAGE(10, PZBuildWeather(&apply))
+    PZ_ADD_PAGE(11, PZBuildClock(&apply))
+    PZ_ADD_PAGE(12, PZBuildRules(&apply, self))
+#undef PZ_ADD_PAGE
+    _pages = [pages copy];
+    _appliers = [appliers copy];
+}
+
+- (void)rebuildPagesForDensity {
+    CGFloat pageH = [self pageContentHeight];
+    PZPageView *content = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, pageH)];
+    [self buildPagesInView:content detailed:[self detailedMode]];
+    _contentView = content;
+    _contentPageHeight = pageH;
+    _contentScroll.documentView = _contentView;
+    [self showPage:_tabIndex];
+}
+
+- (void)detailMenu:(NSMenuItem *)sender {
+    [[NSUserDefaults standardUserDefaults] setInteger:sender.tag forKey:@"PZUIMode"];
+    BOOL wasShown = _panel != nil && _panel.isVisible;
+    [self rebuildPagesForDensity];
+    if (_snapshot) [self applyHeader:_snapshot];
+    if (_panel) {
+        if (wasShown) {
+            NSRect f = _panel.frame;
+            NSScreen *screen = _panel.screen ?: NSScreen.mainScreen;
+            NSRect vf = screen ? screen.visibleFrame : NSMakeRect(0, 0, 1440, 900);
+            NSRect sr = [self statusButtonScreenRect];
+            CGFloat maxH = NSMinY(sr) - 6.0 - (NSMinY(vf) + 8.0);
+            CGFloat newH = MIN([self desiredPanelHeight], MAX(420.0, maxH));
+            CGFloat top = NSMaxY(f);
+            f.size.height = newH;
+            f.origin.y = top - newH;
+            if (f.origin.y < NSMinY(vf) + 8.0) f.origin.y = NSMinY(vf) + 8.0;
+            if (NSMaxY(f) > NSMaxY(vf) - 4.0) f.origin.y = NSMaxY(vf) - newH - 4.0;
+            [_panel setFrame:f display:YES];
+            [self layoutContentForPanelHeight:newH];
+        } else {
+            [self layoutContentForPanelHeight:[self desiredPanelHeight]];
+        }
+    }
+    if (_snapshot) [self applyVisiblePage];
+    [self updateStatusItem];
+}
+
 - (BOOL)alertsEnabled {
     id value = [[NSUserDefaults standardUserDefaults] objectForKey:@"PZAlertsEnabled"];
     return value == nil ? YES : [value boolValue];
@@ -3862,7 +4334,9 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 }
 
 - (void)buildInterface {
-    _rootView = [[PZRootView alloc] initWithFrame:NSMakeRect(0, 0, 400, 600)];
+    CGFloat pageH = [self pageContentHeight];
+    CGFloat panelH = [self desiredPanelHeight];
+    _rootView = [[PZRootView alloc] initWithFrame:NSMakeRect(0, 0, 400, panelH)];
     _backdrop = [[PZBackdropView alloc] initWithFrame:_rootView.bounds];
     _backdrop.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     _backdrop.hidden = YES;
@@ -3896,30 +4370,19 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     PZHairlineView *line = [[PZHairlineView alloc] initWithFrame:NSMakeRect(16, 96, 368, 1)];
     [_rootView addSubview:line];
 
-    _contentView = [[PZPageView alloc] initWithFrame:NSMakeRect(16, 106, 368, 476)];
-    [_rootView addSubview:_contentView];
+    _contentPageHeight = pageH;
+    _contentView = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, pageH)];
+    _contentScroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(16, 106, 368, pageH)];
+    _contentScroll.drawsBackground = NO;
+    _contentScroll.hasHorizontalScroller = NO;
+    _contentScroll.hasVerticalScroller = YES;
+    _contentScroll.autohidesScrollers = YES;
+    _contentScroll.borderType = NSNoBorder;
+    _contentScroll.scrollerStyle = NSScrollerStyleOverlay;
+    _contentScroll.documentView = _contentView;
+    [_rootView addSubview:_contentScroll];
+    [self buildPagesInView:_contentView detailed:[self detailedMode]];
 
-    NSMutableArray<NSView *> *pages = [NSMutableArray array];
-    NSMutableArray<PZApplyBlock> *appliers = [NSMutableArray array];
-    PZApplyBlock apply = nil;
-    PZPageView *p = nil;
-
-    apply = nil; p = PZBuildOverview(&apply); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
-    apply = nil; p = PZBuildDashboard(&apply); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
-    apply = nil; p = PZBuildCPU(&apply); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
-    apply = nil; p = PZBuildMemory(&apply); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
-    apply = nil; p = PZBuildDisk(&apply); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
-    apply = nil; p = PZBuildNetwork(&apply); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
-    apply = nil; p = PZBuildGPU(&apply); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
-    apply = nil; p = PZBuildBattery(&apply); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
-    apply = nil; p = PZBuildSensors(self, &apply); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
-    apply = nil; p = PZBuildPower(&apply); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
-    apply = nil; p = PZBuildWeather(&apply); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
-    apply = nil; p = PZBuildClock(&apply); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
-    apply = nil; p = PZBuildRules(&apply, self); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
-
-    _pages = [pages copy];
-    _appliers = [appliers copy];
     _tabIndex = 0;
     [self rebuildTabs];
     [self showPage:0];
@@ -3991,7 +4454,8 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 }
 
 - (void)buildPanel {
-    _panel = [[PZPanel alloc] initWithContentRect:NSMakeRect(0, 0, 400, 600)
+    CGFloat panelH = [self desiredPanelHeight];
+    _panel = [[PZPanel alloc] initWithContentRect:NSMakeRect(0, 0, 400, panelH)
                                          styleMask:(NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel)
                                            backing:NSBackingStoreBuffered
                                              defer:NO];
@@ -4002,12 +4466,12 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     _panel.releasedWhenClosed = NO;
     _panel.hidesOnDeactivate = NO;
     _panel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorTransient;
-    _panelContainer = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 400, 600)];
+    _panelContainer = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 400, panelH)];
     _panelContainer.wantsLayer = YES;
     _panelContainer.layer.cornerRadius = 18.0;
     _panelContainer.layer.masksToBounds = YES;
     _panel.contentView = _panelContainer;
-    _rootView.frame = NSMakeRect(0, 0, 400, 600);
+    _rootView.frame = NSMakeRect(0, 0, 400, panelH);
     _rootView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     BOOL usedGlass = NO;
     if (@available(macOS 26.0, *)) {
@@ -4018,6 +4482,7 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
             glass.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
             glass.contentView = _rootView;
             [_panelContainer addSubview:glass];
+            _panelBacking = glass;
             usedGlass = YES;
         }
     }
@@ -4032,6 +4497,7 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
         ve.layer.masksToBounds = YES;
         [_panelContainer addSubview:ve];
         [_panelContainer addSubview:_rootView];
+        _panelBacking = ve;
     }
     [self buildHoverPanel];
 }
@@ -4093,7 +4559,8 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 }
 
 - (void)setupRenderWindow {
-    _renderWindow = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 400, 600)
+    CGFloat renderH = [self desiredPanelHeight];
+    _renderWindow = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 400, renderH)
                                                 styleMask:NSWindowStyleMaskBorderless
                                                   backing:NSBackingStoreBuffered
                                                     defer:NO];
@@ -4256,12 +4723,16 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     NSRect screenRect = [self statusButtonScreenRect];
     NSScreen *screen = _statusItem.button.window.screen ?: NSScreen.mainScreen;
     NSRect vf = screen ? screen.visibleFrame : NSMakeRect(0, 0, 1440, 900);
-    CGFloat w = 400.0, h = 600.0;
+    CGFloat w = 400.0;
+    CGFloat maxH = NSMinY(screenRect) - 6.0 - (NSMinY(vf) + 8.0);
+    CGFloat h = MIN([self desiredPanelHeight], MAX(420.0, maxH));
     CGFloat x = round(NSMidX(screenRect) - w / 2.0);
     x = MAX(NSMinX(vf) + 8.0, MIN(x, NSMaxX(vf) - w - 8.0));
     CGFloat y = NSMinY(screenRect) - h - 6.0;
     if (y < NSMinY(vf) + 8.0) y = NSMinY(vf) + 8.0;
+    if (y + h > NSMaxY(vf) - 4.0) y = NSMaxY(vf) - h - 4.0;
     [_panel setFrame:NSMakeRect(x, y, w, h) display:YES];
+    [self layoutContentForPanelHeight:h];
     [NSApp activateIgnoringOtherApps:YES];
     [_panel makeKeyAndOrderFront:nil];
     _popoverShown = _panel.isVisible;
@@ -4349,6 +4820,10 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
         }
     }
     if (_snapshot) _appliers[(NSUInteger)target](_snapshot);
+    if (_contentScroll) {
+        [_contentScroll.contentView scrollToPoint:NSMakePoint(0, 0)];
+        [_contentScroll reflectScrolledClipView:_contentScroll.contentView];
+    }
 }
 
 #pragma mark Actions
@@ -4871,7 +5346,8 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     BOOL openedShownLater = _panel.isVisible;
     NSRect rf = _rootView.frame;
     printf("SELFTEST INFO buttonWindow=%d panelLevel=%ld rootFrame=%.0fx%.0f rootWindow=%d super=%s\n", _statusItem.button.window != nil, (long)_panel.level, rf.size.width, rf.size.height, _rootView.window != nil, _rootView.superview ? [NSStringFromClass([_rootView.superview class]) UTF8String] : "nil");
-    check(@"panel content keeps 400x600 layout and is in a window", fabs(rf.size.width - 400.0) < 0.5 && fabs(rf.size.height - 600.0) < 0.5 && _rootView.window != nil);
+    CGFloat expectedPanelH = NSHeight(_panel.contentView.bounds);
+    check(@"panel content follows adaptive height and is in a window", fabs(rf.size.width - 400.0) < 0.5 && fabs(rf.size.height - expectedPanelH) < 0.5 && rf.size.height >= 420.0 && _rootView.window != nil);
     [self statusItemClicked:nil];
     BOOL closedFlag = !_popoverShown;
     BOOL closedShown = !_panel.isVisible;
@@ -4928,8 +5404,9 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     NSMenu *statusMenu = [self buildStatusMenu];
     check(@"status menu builds", statusMenu.numberOfItems >= 7);
     NSMenu *settings = [self buildSettingsMenu];
-    NSMenu *rulesSub = settings.itemArray[3].submenu;
-    check(@"settings menu has appearance, temperature, weather, rules, menu bar, pages, login, alerts", settings.numberOfItems == 9 && settings.itemArray[0].submenu != nil && settings.itemArray[1].submenu != nil && settings.itemArray[2].submenu != nil && rulesSub != nil && rulesSub.numberOfItems == 11 && [rulesSub.itemArray[0].title isEqualToString:PZLoc(@"rule.cpu")] && settings.itemArray[4].submenu != nil && settings.itemArray[5].submenu != nil && [settings.itemArray[5].title isEqualToString:PZLoc(@"pages")] && [settings.itemArray[8].title isEqualToString:PZLoc(@"alerts.enable")]);
+    NSMenu *rulesSub = settings.itemArray[4].submenu;
+    NSMenu *detailSub = settings.itemArray[1].submenu;
+    check(@"settings menu has appearance, detail, temperature, weather, rules, menu bar, pages, login, alerts", settings.numberOfItems == 10 && settings.itemArray[0].submenu != nil && [settings.itemArray[1].title isEqualToString:PZLoc(@"detail.mode")] && detailSub.numberOfItems == 2 && settings.itemArray[2].submenu != nil && settings.itemArray[3].submenu != nil && rulesSub != nil && rulesSub.numberOfItems == 11 && [rulesSub.itemArray[0].title isEqualToString:PZLoc(@"rule.cpu")] && settings.itemArray[5].submenu != nil && settings.itemArray[6].submenu != nil && [settings.itemArray[6].title isEqualToString:PZLoc(@"pages")] && [settings.itemArray[9].title isEqualToString:PZLoc(@"alerts.enable")]);
 
     [self refreshNow:nil];
     check(@"refresh action code", _pendingAction == (int)((1u << 8) | 7u));
@@ -5034,6 +5511,32 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
         check(@"page visibility hides tabs, keeps one page and persists", weatherHidden && keptOne);
     }
 
+    // Detail level: detailed is the default, minimal restores the compact pages.
+    {
+        NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+        id oldUiMode = [ud objectForKey:@"PZUIMode"];
+        [ud removeObjectForKey:@"PZUIMode"];
+        [self rebuildPagesForDensity];
+        BOOL detailedOK = [self detailedMode] && fabs([self pageContentHeight] - 600.0) < 0.1 &&
+            fabs([self desiredPanelHeight] - 724.0) < 0.1 && _pages.count == 13 &&
+            fabs(NSHeight(_contentView.frame) - 600.0) < 0.1 && fabs(NSHeight(((NSView *)_pages[0]).frame) - 600.0) < 0.1;
+        NSMenuItem *minimalItem = [[NSMenuItem alloc] init];
+        minimalItem.tag = 1;
+        [self detailMenu:minimalItem];
+        BOOL minimalOK = ![self detailedMode] && fabs([self pageContentHeight] - 476.0) < 0.1 &&
+            fabs([self desiredPanelHeight] - 600.0) < 0.1 &&
+            fabs(NSHeight(_contentView.frame) - 476.0) < 0.1 && fabs(NSHeight(((NSView *)_pages[0]).frame) - 476.0) < 0.1;
+        NSMenuItem *detailedItem = [[NSMenuItem alloc] init];
+        detailedItem.tag = 0;
+        [self detailMenu:detailedItem];
+        BOOL backOK = [self detailedMode] && fabs(NSHeight(_contentView.frame) - 600.0) < 0.1 &&
+            fabs(NSHeight(((NSView *)_pages[0]).frame) - 600.0) < 0.1;
+        if (oldUiMode) [ud setObject:oldUiMode forKey:@"PZUIMode"]; else [ud removeObjectForKey:@"PZUIMode"];
+        [self rebuildPagesForDensity];
+        [self showPage:0];
+        check(@"detail level switches between detailed and minimal pages", detailedOK && minimalOK && backOK);
+    }
+
     // Customizable menu bar: module mask, labels and graph toggles.
     {
         NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
@@ -5047,7 +5550,7 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
         [ud removeObjectForKey:@"PZMenuBarMode"];
         [self updateStatusItem];
         NSMenu *settingsNow = [self buildSettingsMenu];
-        NSMenu *menubarSub = settingsNow.itemArray[4].submenu;
+        NSMenu *menubarSub = settingsNow.itemArray[5].submenu;
         BOOL defaultOK = [self menuBarModuleMask] == 3u && [_lastStatusTitle containsString:@"CPU"] &&
             [_lastStatusTitle containsString:@"MEM"] && menubarSub != nil && menubarSub.numberOfItems == 14;
         [self menuBarShowAll:nil];
