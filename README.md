@@ -21,7 +21,7 @@ More screenshots live in [`docs/screenshots/`](docs/screenshots/): all 12 pages 
 ## Features
 
 **Menu bar**
-- One combined status item with a real CPU history sparkline and a `15%  RAM 82%` summary, plus a detailed tooltip (host, CPU, memory, battery, network).
+- One combined status item drawn as a single frosted capsule: a 15-bar history sparkline (the last 15 seconds of CPU, or memory in memory-only mode) and the live reading, with light and dark menu bar variants. It is redrawn when the text changes and every fourth tick for the sparkline, and carries a detailed tooltip (host, CPU, memory, battery, network).
 - Left click opens the panel; right click (or Control-click) opens a menu with Refresh, Pause/Resume, Settings, About and Quit.
 - Four menu bar layouts under Settings → Menu Bar: CPU + memory, CPU only, memory only, or CPU + memory + network.
 
@@ -130,7 +130,7 @@ PRISM_RENDER_DIR=docs/screenshots-hi PRISM_RENDER_DELAY=22 PRISM_RENDER_SCALE=2 
 # -> 800×1200 retina renders used by the product page
 ```
 
-Developer switches: `PRISM_LANG=hu|en`, `PRISM_NO_MACMON=1`, `PRISM_LEGACY_UI=1`, `PRISM_AUTO_OPEN=1`, `PRISM_AUTO_TAB=<0..11>`, `PRISM_SELFTEST=1`.
+Developer switches: `PRISM_LANG=hu|en`, `PRISM_NO_MACMON=1`, `PRISM_LEGACY_UI=1`, `PRISM_AUTO_OPEN=1`, `PRISM_AUTO_TAB=<0..11>`, `PRISM_STATUSBAR_APPEARANCE=light|dark`, `PRISM_SELFTEST=1`.
 
 ## Product page
 

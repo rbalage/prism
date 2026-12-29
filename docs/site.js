@@ -30,11 +30,12 @@
 
       "mb.kicker": "Menu bar", "mb.title": "One menu bar, four ways to read it.",
       "mb.lead": "Pick what Prism shows beside the clock. The text refreshes once a second; the sparkline is redrawn every fourth tick so the status item stays cheap.",
-      "mb.mock.aria": "Illustration of four menu bar modes", "mb.modes.aria": "Menu bar mode",
+      "mb.mock.aria": "Preview of four menu bar modes", "mb.modes.aria": "Menu bar mode",
       "mb.mode0": "CPU + Memory", "mb.mode1": "CPU only", "mb.mode2": "Memory only", "mb.mode3": "CPU + Memory + Network",
-      "mb.note1.t": "At a glance", "mb.note1.b": "Percentage text with a real CPU history sparkline, or a memory sparkline in memory-only mode.",
+      "mb.note1.t": "At a glance", "mb.note1.b": "A frosted capsule with percentage text and a real CPU history sparkline, or a memory sparkline in memory-only mode.",
       "mb.note2.t": "Out of the way", "mb.note2.b": "The panel is a borderless, non-activating window. Click the item again, press Esc, or click elsewhere to dismiss it.",
       "mb.note3.t": "Right-click", "mb.note3.b": "Refresh, pause monitoring, open settings or quit. Settings cover appearance, units, weather city, rule thresholds and menu bar mode.",
+      "mb.illustration": "This is how the real item looks on macOS: Prism draws its status item as one frosted capsule, a live sparkline plus the reading, with light and dark menu bar variants. Click it to open the panel; right-click for the menu. The preview uses fixed sample values.",
 
       "f1.kicker": "Weather & sky",
       "f1.title": "Forecast, sun and moon without opening a browser.",
@@ -129,11 +130,12 @@
 
       "mb.kicker": "Menüsáv", "mb.title": "Egy menüsáv, négy olvasata.",
       "mb.lead": "Válaszd ki, mit mutasson a Prism az óra mellett. A szöveg másodpercenként frissül, a sparkline minden negyedik ciklusban rajzolódik újra, hogy a menüsáv-elem olcsó maradjon.",
-      "mb.mock.aria": "A négy menüsáv-mód illusztrációja", "mb.modes.aria": "Menüsáv mód",
+      "mb.mock.aria": "A négy menüsáv-mód előnézete", "mb.modes.aria": "Menüsáv mód",
       "mb.mode0": "CPU + memória", "mb.mode1": "Csak CPU", "mb.mode2": "Csak memória", "mb.mode3": "CPU + memória + hálózat",
-      "mb.note1.t": "Egy pillantás", "mb.note1.b": "Százalék szövegként, valódi CPU-előzmény sparkline-nal, vagy memória-sparkline-nal memória módban.",
+      "mb.note1.t": "Egy pillantás", "mb.note1.b": "Áttetsző kapszula százalék szöveggel és valódi CPU-előzmény sparkline-nal, vagy memória-sparkline-nal memória módban.",
       "mb.note2.t": "Nem zavar", "mb.note2.b": "A panel keret nélküli, nem aktiváló ablak. Kattints újra a menüsáv-elemre, nyomj Esc-et vagy kattints máshová, és eltűnik.",
       "mb.note3.t": "Jobb klikk", "mb.note3.b": "Frissítés, megfigyelés szüneteltetése, beállítások vagy kilépés. A beállításokban állítható a megjelenés, a mértékegység, az időjárás városa, a szabály-küszöbök és a menüsáv módja.",
+      "mb.illustration": "Így néz ki a valódi elem macOS-en: a Prism egyetlen áttetsző kapszulaként rajzolja a menüsáv-elemét, élő sparkline-nal és az értékkel, világos és sötét menüsáv-változattal. Kattints rá a panel megnyitásához, jobb klikkre a menü jön elő. Az előnézet rögzített mintaértékeket mutat.",
 
       "f1.kicker": "Időjárás és égbolt",
       "f1.title": "Előrejelzés, nap és hold böngésző nélkül.",
@@ -208,7 +210,7 @@
     { text: "11%\u00a0\u00a0RAM 27%", spark: "cpu" },
     { text: "CPU 11%", spark: "cpu" },
     { text: "RAM 27%", spark: "mem" },
-    { text: "11% · 27% · ↓ 12 KB/s", spark: "cpu" }
+    { text: "11% · 27% · ↓12 KB/s", spark: "cpu" }
   ];
   const SPARKS = {
     cpu: [0.2, 0.34, 0.27, 0.48, 0.4, 0.29, 0.6, 0.45, 0.54, 0.37, 0.44, 0.68, 0.5, 0.38, 0.31, 0.56, 0.43, 0.35],

@@ -2369,6 +2369,7 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     NSInteger _lastSparkBucket;
     NSString *_lastStatusTitle;
     BOOL _statusPausedShown;
+    BOOL _statusDark;
     NSInteger _statusTick;
     BOOL _autoOpened;
     BOOL _selfTested;
@@ -2646,13 +2647,13 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     button.target = self;
     button.action = @selector(statusItemClicked:);
     [button sendActionOn:(NSEventMaskLeftMouseUp | NSEventMaskRightMouseUp)];
-    button.imagePosition = NSImageLeading;
-    button.imageHugsTitle = YES;
-    button.title = @"Prism";
-    button.font = PZDigits(11.5, NSFontWeightMedium);
-    button.imagePosition = NSImageLeading;
+    button.imagePosition = NSImageOnly;
+    button.imageScaling = NSImageScaleNone;
+    button.title = @"";
     button.toolTip = @"Prism";
     button.accessibilityLabel = @"Prism";
+    _statusDark = [self statusIsDark];
+    button.image = [self statusItemImageWithText:@"Prism" history:@[] dark:_statusDark reserveTextWidth:0];
 }
 
 - (NSButton *)headerButton:(NSString *)symbol tooltip:(NSString *)tip action:(SEL)action frame:(NSRect)frame {
@@ -2917,24 +2918,83 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 
 #pragma mark Snapshot application
 
-- (NSImage *)sparkImage:(NSArray *)history {
+- (BOOL)statusIsDark {
+    const char *forced = getenv("PRISM_STATUSBAR_APPEARANCE");
+    if (forced != NULL) {
+        if (strcmp(forced, "dark") == 0) return YES;
+        if (strcmp(forced, "light") == 0) return NO;
+    }
+    NSAppearance *appearance = _statusItem.button.effectiveAppearance ?: NSApp.effectiveAppearance;
+    NSString *match = [appearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]];
+    return [match isEqualToString:NSAppearanceNameDarkAqua];
+}
+
+// The status item is one frosted capsule: a sparkline plus the live reading,
+// drawn as a single non-template image so it matches the product page mock.
+- (NSImage *)statusItemImageWithText:(NSString *)text history:(NSArray *)history dark:(BOOL)dark reserveTextWidth:(CGFloat)reserveTextWidth {
+    NSFont *font = PZDigits(12.0, NSFontWeightMedium);
+    NSColor *textColor = dark ? PZRGB(0.96, 0.99, 0.98, 0.97) : PZRGB(0.05, 0.11, 0.10, 0.94);
+    NSDictionary *attrs = @{ NSFontAttributeName: font, NSForegroundColorAttributeName: textColor };
+    CGFloat textW = MAX(ceil([text sizeWithAttributes:attrs].width), reserveTextWidth);
+    const CGFloat imgH = 22.0, capH = 20.0, padX = 9.5, sparkW = 41.0, sparkGap = 7.5;
+    const NSUInteger maxBars = 15;
+    CGFloat W = ceil(1.0 + 2.0 * padX + sparkW + sparkGap + textW);
+
     NSArray *hist = [history isKindOfClass:NSArray.class] ? history : @[];
-    NSUInteger n = MIN(hist.count, (NSUInteger)24);
-    if (n == 0) return nil;
-    NSImage *img = [NSImage imageWithSize:NSMakeSize(26, 14) flipped:NO drawingHandler:^BOOL(NSRect rect) {
+    NSUInteger n = MIN(hist.count, maxBars);
+    NSMutableArray<NSNumber *> *values = [NSMutableArray arrayWithCapacity:maxBars];
+    double vmin = 101.0, vmax = -1.0;
+    for (NSUInteger i = 0; i < n; i++) {
+        double v = [hist[hist.count - n + i] doubleValue];
+        if (!isfinite(v)) v = 0.0;
+        v = MIN(100.0, MAX(0.0, v));
+        [values addObject:@(v)];
+        if (v < vmin) vmin = v;
+        if (v > vmax) vmax = v;
+    }
+    if (n == 0) { vmin = 0.0; vmax = 0.0; }
+    if (vmax - vmin < 8.0) {
+        double mid = (vmin + vmax) / 2.0;
+        vmin = MAX(0.0, mid - 4.0);
+        vmax = vmin + 8.0;
+    }
+
+    NSImage *img = [NSImage imageWithSize:NSMakeSize(W, imgH) flipped:NO drawingHandler:^BOOL(NSRect rect) {
         (void)rect;
-        [NSColor.blackColor setFill];
-        double step = 26.0 / 24.0;
-        double bw = MAX(1.4, step - 0.7);
-        for (NSUInteger i = 0; i < n; i++) {
-            double v = [hist[hist.count - n + i] doubleValue];
-            v = MIN(100.0, MAX(0.0, v));
-            double h = MAX(1.5, v / 100.0 * 12.0);
-            NSRectFill(NSMakeRect(i * step, 1.0, bw, h));
+        NSRect cap = NSMakeRect(0.5, 1.0, W - 1.0, capH);
+        NSBezierPath *capsule = [NSBezierPath bezierPathWithRoundedRect:cap xRadius:7.0 yRadius:7.0];
+        NSColor *top = dark ? PZRGB(1, 1, 1, 0.16) : PZRGB(0, 0, 0, 0.075);
+        NSColor *bottom = dark ? PZRGB(1, 1, 1, 0.085) : PZRGB(0, 0, 0, 0.035);
+        [[[NSGradient alloc] initWithStartingColor:top endingColor:bottom] drawInBezierPath:capsule angle:-90.0];
+        NSColor *rim = dark ? PZRGB(1, 1, 1, 0.18) : PZRGB(0, 0, 0, 0.12);
+        [rim setStroke];
+        capsule.lineWidth = 1.0;
+        [capsule stroke];
+
+        CGFloat sparkX = 0.5 + padX;
+        CGFloat step = sparkW / (CGFloat)maxBars;
+        const CGFloat barW = 1.55, barHMax = 13.0, barMin = 2.0;
+        CGFloat baseY = (imgH - barHMax) / 2.0;
+        NSColor *barColor = dark ? PZRGB(1, 1, 1, 0.90) : PZRGB(0.05, 0.11, 0.10, 0.82);
+        [barColor setFill];
+        NSUInteger bars = MAX(n, (NSUInteger)1);
+        for (NSUInteger i = 0; i < bars; i++) {
+            CGFloat h = barMin;
+            if (n > 0) {
+                double t = (values[i].doubleValue - vmin) / (vmax - vmin);
+                h = barMin + (CGFloat)t * (barHMax - barMin);
+            }
+            CGFloat x = sparkX + (CGFloat)i * step + (step - barW) / 2.0;
+            NSBezierPath *bar = [NSBezierPath bezierPathWithRoundedRect:NSMakeRect(x, baseY, barW, h) xRadius:barW / 2.0 yRadius:barW / 2.0];
+            [bar fill];
         }
+
+        CGFloat textX = sparkX + sparkW + sparkGap;
+        NSSize ts = [text sizeWithAttributes:attrs];
+        [text drawAtPoint:NSMakePoint(textX, round((imgH - ts.height) / 2.0)) withAttributes:attrs];
         return YES;
     }];
-    img.template = YES;
+    img.template = NO;
     return img;
 }
 
@@ -2950,26 +3010,37 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     NSInteger mode = [[NSUserDefaults standardUserDefaults] integerForKey:@"PZMenuBarMode"];
     NSArray *sparkHistory = PZArr(cpu, @"history");
     NSString *newTitle = @"";
+    NSString *reserveText = @"";
     if (mode == 1) {
-        newTitle = [NSString stringWithFormat:@" CPU %.0f%%", usage];
+        newTitle = [NSString stringWithFormat:@"CPU %.0f%%", usage];
+        reserveText = @"CPU 88%";
     } else if (mode == 2) {
         sparkHistory = PZArr(mem, @"history");
-        newTitle = [NSString stringWithFormat:@" RAM %.0f%%", memPct];
+        newTitle = [NSString stringWithFormat:@"RAM %.0f%%", memPct];
+        reserveText = @"RAM 88%";
     } else if (mode == 3) {
-        newTitle = [NSString stringWithFormat:@" %.0f%% · %.0f%% · ↓%@", usage, memPct, PZFormatBytes(PZNum(PZDict(_snapshot, @"network"), @"rx_bps"), YES)];
+        newTitle = [NSString stringWithFormat:@"%.0f%% · %.0f%% · ↓%@", usage, memPct, PZFormatBytes(PZNum(net, @"rx_bps"), YES)];
+        reserveText = @"88% · 88% · ↓888 KB/s";
     } else {
-        newTitle = [NSString stringWithFormat:@" %.0f%%  RAM %.0f%%", usage, memPct];
+        newTitle = [NSString stringWithFormat:@"%.0f%%  RAM %.0f%%", usage, memPct];
+        reserveText = @"88%  RAM 88%";
     }
-    // The template sparkline changes every second but re-rendering the status
-    // item replica on macOS is comparatively costly; refresh it every 4th tick.
+    BOOL dark = [self statusIsDark];
+    CGFloat reserveW = ceil([reserveText sizeWithAttributes:@{ NSFontAttributeName: PZDigits(12.0, NSFontWeightMedium) }].width);
+    // The capsule image carries both sparkline and text, so the status item is
+    // redrawn on text changes and every 4th tick (1 Hz pump) for the sparkline.
     _statusTick += 1;
-    if (button.image == nil || (_statusTick % 4) == 0) {
-        button.image = [self sparkImage:sparkHistory];
+    BOOL titleChanged = ![newTitle isEqualToString:_lastStatusTitle];
+    BOOL pausedChanged = _statusPausedShown != _paused;
+    if (button.image == nil || titleChanged || pausedChanged || dark != _statusDark || (_statusTick % 4) == 0) {
+        button.image = [self statusItemImageWithText:newTitle history:sparkHistory dark:dark reserveTextWidth:reserveW];
+        button.title = @"";
+        _statusDark = dark;
     }
-    if (![newTitle isEqualToString:_lastStatusTitle] || _statusPausedShown != _paused) {
+    if (titleChanged || pausedChanged) {
         _lastStatusTitle = [newTitle copy];
         _statusPausedShown = _paused;
-        button.title = newTitle;
+        button.accessibilityLabel = [NSString stringWithFormat:@"Prism, %@", newTitle];
         NSMutableString *tip = [NSMutableString stringWithFormat:@"Prism — %@\nCPU %.1f%% · RAM %.1f%% (%@ / %@)",
                                 PZStr(app, @"hostname"), usage, memPct,
                                 PZFormatBytes(PZNum(mem, @"used"), NO), PZFormatBytes(PZNum(mem, @"total"), NO)];
