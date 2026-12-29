@@ -1,0 +1,103 @@
+/// External UPS state from IOPowerSources, covering every USB HID Power
+/// Device Class UPS macOS supports (including Eaton, APC, CyberPower, etc.).
+namespace prism
+
+@derive(std.Json)
+pub struct UpsData {
+    pub present: bool = false,
+    pub name: str = "",
+    pub percent: i32 = -1i32,
+    pub charging: bool = false,
+    pub on_ac: bool = true,
+    pub minutes_remaining: i64 = -1i64,
+    pub minutes_to_full: i64 = -1i64,
+    pub voltage_v: f64 = 0.0,
+    pub current_a: f64 = 0.0,
+    pub transport: str = "",
+}
+
+pub fn ups_sample() -> UpsData needs { HostStats } {
+    let raw: UpsInfoRaw = UpsInfoRaw {}
+    let rc: i32 = HostStats.ups_info(mut raw)
+    ups_from_raw(raw, rc)
+}
+
+pub fn ups_from_raw(raw: UpsInfoRaw, rc: i32) -> UpsData {
+    if rc != 0 || raw.present == 0 {
+        return UpsData {
+            present: false, name: "".clone(), percent: -1i32, charging: false, on_ac: true,
+            minutes_remaining: -1i64, minutes_to_full: -1i64, voltage_v: 0.0, current_a: 0.0,
+            transport: "".clone(),
+        }
+    }
+    let pct: i32 = if raw.percent > 100i32 { 100i32 } else { raw.percent }
+    let name: str = c_bytes_to_str(raw.name).clone()
+    let transport: str = c_bytes_to_str(raw.transport).clone()
+    let mv: f64 = if raw.voltage_mv > 0i32 { raw.voltage_mv.to_f64() / 1000.0 } else { 0.0 }
+    let ma: f64 = if raw.current_ma > 0i32 { raw.current_ma.to_f64() / 1000.0 } else { 0.0 }
+    UpsData {
+        present: true,
+        name: if name.len() > 0u64 { name } else { "UPS".clone() },
+        percent: if pct < 0i32 { -1i32 } else { pct },
+        charging: raw.charging != 0i32,
+        on_ac: raw.on_ac != 0i32,
+        minutes_remaining: raw.minutes_remaining.to_i64(),
+        minutes_to_full: raw.minutes_to_full.to_i64(),
+        voltage_v: mv,
+        current_a: ma,
+        transport: transport,
+    }
+}
+
+test "no ups reports absent" {
+    let raw: UpsInfoRaw = UpsInfoRaw {}
+    let u: UpsData = ups_from_raw(raw, -1)
+    assert !u.present
+    assert u.percent == -1i32
+    assert u.voltage_v == 0.0
+    assert u.minutes_remaining == -1i64
+}
+
+test "ups decodes voltage current capacity and runtime" {
+    let raw: UpsInfoRaw = UpsInfoRaw {
+        present: 1i32, percent: 100i32, charging: 0i32, on_ac: 1i32,
+        minutes_remaining: 37i32, minutes_to_full: -1i32,
+        voltage_mv: 235000i32, current_ma: 1200i32,
+    }
+    let u: UpsData = ups_from_raw(raw, 0)
+    assert u.present
+    assert u.name == "UPS"
+    assert u.percent == 100i32
+    assert u.on_ac
+    assert !u.charging
+    assert u.minutes_remaining == 37i64
+    assert u.minutes_to_full == -1i64
+    assert u.voltage_v > 234.99 && u.voltage_v < 235.01
+    assert u.current_a > 1.19 && u.current_a < 1.21
+}
+
+test "ups clamps capacity and detects battery mode" {
+    let raw: UpsInfoRaw = UpsInfoRaw {
+        present: 1i32, percent: 140i32, charging: 0i32, on_ac: 0i32,
+        minutes_remaining: 22i32, voltage_mv: 0i32, current_ma: 0i32,
+    }
+    let u: UpsData = ups_from_raw(raw, 0)
+    assert u.present
+    assert u.percent == 100i32
+    assert !u.on_ac
+    assert u.voltage_v == 0.0
+    assert u.current_a == 0.0
+}
+
+test "ups charging and negative capacity decode" {
+    let raw: UpsInfoRaw = UpsInfoRaw {
+        present: 1i32, percent: -1i32, charging: 1i32, on_ac: 1i32,
+        minutes_remaining: 5i32, minutes_to_full: 42i32,
+    }
+    let u: UpsData = ups_from_raw(raw, 0)
+    assert u.present
+    assert u.charging
+    assert u.percent == -1i32
+    assert u.minutes_remaining == 5i64
+    assert u.minutes_to_full == 42i64
+}

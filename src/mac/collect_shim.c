@@ -67,6 +67,20 @@ typedef struct {
     char source[32];
 } PrismBatteryInfo;
 
+typedef struct {
+    int32_t present;
+    int32_t percent;
+    int32_t charging;
+    int32_t on_ac;
+    int32_t minutes_remaining;
+    int32_t minutes_to_full;
+    int32_t voltage_mv;
+    int32_t current_ma;
+    int32_t reserved;
+    char name[64];
+    char transport[16];
+} PrismUpsInfo;
+
 static void prism_copy_cfstring(CFStringRef s, char *out, size_t cap) {
     if (out == NULL || cap == 0) return;
     out[0] = '\0';
@@ -88,6 +102,24 @@ static int prism_cf_bool(CFDictionaryRef d, CFStringRef key, int *out) {
     if (v == NULL || CFGetTypeID(v) != CFBooleanGetTypeID()) return 0;
     *out = CFBooleanGetValue((CFBooleanRef)v) ? 1 : 0;
     return 1;
+}
+
+// Accepts both CFBoolean and numeric 0/1 properties.
+static int prism_cf_truthy(CFDictionaryRef d, CFStringRef key, int *out) {
+    CFTypeRef v = CFDictionaryGetValue(d, key);
+    if (v == NULL) return 0;
+    if (CFGetTypeID(v) == CFBooleanGetTypeID()) {
+        *out = CFBooleanGetValue((CFBooleanRef)v) ? 1 : 0;
+        return 1;
+    }
+    if (CFGetTypeID(v) == CFNumberGetTypeID()) {
+        int n = 0;
+        if (CFNumberGetValue((CFNumberRef)v, kCFNumberIntType, &n)) {
+            *out = n != 0 ? 1 : 0;
+            return 1;
+        }
+    }
+    return 0;
 }
 
 // Tunnel-like and virtual interfaces replicate traffic that is already counted
@@ -491,6 +523,73 @@ int prism_battery_info(PrismBatteryInfo *out) {
             else if (out->on_ac) snprintf(out->state, sizeof(out->state), "AC attached");
             else snprintf(out->state, sizeof(out->state), "Discharging");
             prism_battery_smart(out);
+            found = 1;
+        }
+        CFRelease(list);
+    }
+    CFRelease(blob);
+    return found ? 0 : -1;
+}
+
+// USB/serial/network UPS devices exposed by macOS's built-in HID power-device
+// support through IOPowerSources. These are the same devices shown in System
+// Settings → Energy; no vendor driver or helper process is needed. Returns 0
+// when a present UPS was described (first one wins), -1 otherwise.
+int prism_ups_info(PrismUpsInfo *out) {
+    if (out == NULL) return -1;
+    memset(out, 0, sizeof(*out));
+    out->percent = -1;
+    out->minutes_remaining = -1;
+    out->minutes_to_full = -1;
+    CFTypeRef blob = IOPSCopyPowerSourcesInfo();
+    if (blob == NULL) return -1;
+    CFArrayRef list = IOPSCopyPowerSourcesList(blob);
+    int found = 0;
+    if (list != NULL) {
+        CFIndex count = CFArrayGetCount(list);
+        for (CFIndex i = 0; i < count && !found; ++i) {
+            CFTypeRef ps = CFArrayGetValueAtIndex(list, i);
+            CFDictionaryRef d = IOPSGetPowerSourceDescription(blob, ps);
+            if (d == NULL) continue;
+            CFTypeRef type = CFDictionaryGetValue(d, CFSTR(kIOPSTypeKey));
+            if (type == NULL || CFGetTypeID(type) != CFStringGetTypeID()) continue;
+            if (!CFEqual(type, CFSTR(kIOPSUPSType))) continue;
+            int present = 1;
+            prism_cf_truthy(d, CFSTR(kIOPSIsPresentKey), &present);
+            if (!present) continue;
+            int cur = -1, max = -1, chg = 0, tte = -1, ttf = -1, mv = 0, ma = 0;
+            prism_cf_int(d, CFSTR(kIOPSCurrentCapacityKey), &cur);
+            prism_cf_int(d, CFSTR(kIOPSMaxCapacityKey), &max);
+            if (cur >= 0 && max > 0) {
+                int pct = (int)(((int64_t)cur * 100 + max / 2) / max);
+                if (pct < 0) pct = 0;
+                if (pct > 100) pct = 100;
+                out->percent = pct;
+            } else if (cur >= 0) {
+                out->percent = cur > 100 ? 100 : cur;
+            }
+            prism_cf_truthy(d, CFSTR(kIOPSIsChargingKey), &chg);
+            prism_cf_int(d, CFSTR(kIOPSTimeToEmptyKey), &tte);
+            prism_cf_int(d, CFSTR(kIOPSTimeToFullChargeKey), &ttf);
+            prism_cf_int(d, CFSTR(kIOPSVoltageKey), &mv);
+            prism_cf_int(d, CFSTR(kIOPSCurrentKey), &ma);
+            out->charging = chg;
+            if (tte >= 0 && tte < 100000) out->minutes_remaining = tte;
+            if (ttf >= 0 && ttf < 100000) out->minutes_to_full = ttf;
+            if (mv > 0 && mv < 1000000) out->voltage_mv = mv;
+            if (ma > 0 && ma < 1000000) out->current_ma = ma;
+            CFTypeRef st = CFDictionaryGetValue(d, CFSTR(kIOPSPowerSourceStateKey));
+            out->on_ac = (st != NULL && CFGetTypeID(st) == CFStringGetTypeID() &&
+                          CFEqual(st, CFSTR(kIOPSACPowerValue))) ? 1 : 0;
+            CFTypeRef name = CFDictionaryGetValue(d, CFSTR(kIOPSNameKey));
+            prism_copy_cfstring(name, out->name, sizeof(out->name));
+            for (size_t n = strlen(out->name); n > 0 && (out->name[n - 1] == ' ' || out->name[n - 1] == '\t'); --n) {
+                out->name[n - 1] = '\0';
+            }
+            if (out->name[0] == '\0') snprintf(out->name, sizeof(out->name), "UPS");
+            CFTypeRef tr = CFDictionaryGetValue(d, CFSTR(kIOPSTransportTypeKey));
+            prism_copy_cfstring(tr, out->transport, sizeof(out->transport));
+            out->present = 1;
             found = 1;
         }
         CFRelease(list);

@@ -4,6 +4,7 @@
 
 - **Stuck tooltip fixed:** removed the dynamically reassigned native status-item tooltip that could stay attached to and follow the pointer. The hover statistics card remains the detailed readout, and the status item's accessibility label still carries the live summary.
 - **Fast interface motion:** the main panel fades and settles 6 px from the menu bar in 180 ms (closing in 120 ms), the hover card appears in 140 ms / leaves in 100 ms, and page switches crossfade in 140 ms using a strong ease-out curve (`0.23, 1, 0.32, 1`). Reduce Motion keeps the fades and drops the slide.
+- **UPS support on the Power page:** macOS-compatible USB/HID UPS devices (Eaton, APC, CyberPower, etc.) reported through IOPowerSources now appear in a dedicated UPS card with the device name, line voltage (e.g. 235 V), charge bar and status (On AC / Charging / On battery), runtime, current and the Mac’s DC-in/adapter readings. Sampled in-process every 10 s with no helper process; the minimal Power page expands and scrolls to include the card when a UPS is attached.
 
 ## Prism 1.4.1 — 2026-12-29
 

@@ -112,6 +112,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
         hist.push_gpu(gpu.clone())
         let battery: BatteryData = battery_sample()
         if battery.present { hist.push_battery(battery.clone()) }
+        let ups: UpsData = ups_sample()
         let fans: Vec<FanReading> = read_fans(smc)
         let fan_key: str = fan_status_key(smc, fans.clone())
         let fan_can_control: bool = smc != 0u32 && fans.len() > 0u64
@@ -194,6 +195,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                     let next_battery: BatteryData = battery_sample()
                     state.last_battery_ns = now
                     battery = next_battery
+                    ups = ups_sample()
                     dirty = true
                 }
                 if refresh_due(now, state.last_fan_ns, FAN_INTERVAL_NS) {
@@ -271,6 +273,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                 }
                 let snap: UiSnapshot = build_snapshot(
                     sys.clone(), gpu.clone(), snapshot_power, battery.clone(),
+                    ups.clone(),
                     power_source, smc_thermal.clone(), smc_power.clone(), smc_temp_rows.clone(),
                     fans.clone(), smc != 0u32, fan_key.clone(), fan_can_control,
                     probe.status_key.clone(), weather_probe.data.clone(), smart_key.clone(), bt.clone(),

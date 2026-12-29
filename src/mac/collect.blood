@@ -55,6 +55,22 @@ pub struct BatteryInfoRaw {
     pub source: [u8; 32] = [0u8; 32],
 }
 
+@repr(C)
+@derive(Copy)
+pub struct UpsInfoRaw {
+    pub present: i32 = 0i32,
+    pub percent: i32 = -1i32,
+    pub charging: i32 = 0i32,
+    pub on_ac: i32 = 0i32,
+    pub minutes_remaining: i32 = -1i32,
+    pub minutes_to_full: i32 = -1i32,
+    pub voltage_mv: i32 = 0i32,
+    pub current_ma: i32 = 0i32,
+    pub reserved: i32 = 0i32,
+    pub name: [u8; 64] = [0u8; 64],
+    pub transport: [u8; 16] = [0u8; 16],
+}
+
 pub shareable extern service HostStats {
     @target(os: "macos")
     priv fn net_totals(mut out: NetTotalsRaw) -> i32 = "prism_net_totals";
@@ -68,6 +84,8 @@ pub shareable extern service HostStats {
     priv fn gpu_info(mut out: GpuInfoRaw) -> i32 = "prism_gpu_info";
     @target(os: "macos")
     priv fn battery_info(mut out: BatteryInfoRaw) -> i32 = "prism_battery_info";
+    @target(os: "macos")
+    priv fn ups_info(mut out: UpsInfoRaw) -> i32 = "prism_ups_info";
     @target(os: "macos")
     priv fn macmon_path(mut out: [u8]) -> i32 = "prism_macmon_path";
     @target(os: "macos")

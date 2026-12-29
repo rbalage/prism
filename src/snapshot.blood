@@ -170,6 +170,20 @@ pub struct SensorsSnapshot {
 }
 
 @derive(std.Json)
+pub struct UpsSnapshot {
+    pub present: bool = false,
+    pub name: str = "",
+    pub percent: i32 = -1i32,
+    pub charging: bool = false,
+    pub on_ac: bool = true,
+    pub minutes: i64 = -1i64,
+    pub minutes_full: i64 = -1i64,
+    pub voltage_v: f64 = 0.0,
+    pub current_a: f64 = 0.0,
+    pub transport: str = "",
+}
+
+@derive(std.Json)
 pub struct PowerSnapshot {
     pub available: bool = false,
     pub status_key: str = "",
@@ -214,6 +228,7 @@ pub struct UiSnapshot {
     pub battery: BatterySnapshot,
     pub sensors: SensorsSnapshot,
     pub power: PowerSnapshot,
+    pub ups: UpsSnapshot,
     pub weather: WeatherData,
     pub rules: Vec<RuleStatus>,
     pub fired: Vec<FiredAlert>,
@@ -295,6 +310,7 @@ fn f64_list(v: Vec<f32>) -> Vec<f64> {
 /// Assembles the complete snapshot document.
 pub fn build_snapshot(
     sys: SystemData, gpu: GpuData, power: Option<PowerSample>, battery: BatteryData,
+    ups: UpsData,
     power_source: str, smc_thermal: SmcThermal, smc_power: SmcPower,
     smc_temp_rows_arg: Vec<TempSnapshot>,
     fans: Vec<FanReading>, smc_open: bool, fan_status_key: str, fan_can_control: bool,
@@ -458,6 +474,13 @@ pub fn build_snapshot(
             smc_heat_mw: smc_power.heat_w.to_f64() * 1000.0,
             history: h.power.to_f64(),
         },
+        ups: UpsSnapshot {
+            present: ups.present, name: ups.name.clone(), percent: ups.percent,
+            charging: ups.charging, on_ac: ups.on_ac,
+            minutes: ups.minutes_remaining, minutes_full: ups.minutes_to_full,
+            voltage_v: ups.voltage_v, current_a: ups.current_a,
+            transport: ups.transport.clone(),
+        },
         weather: weather.clone(),
         rules: rules.clone(),
         fired: fired_rows,
@@ -490,6 +513,7 @@ test "snapshot encodes to json with every section" {
     h.push_system(sys.clone())
     let snap: UiSnapshot = build_snapshot(
         sys, GpuData {}, .None, BatteryData { present: false, on_ac: true },
+        UpsData { present: true, name: "Eaton 5E".clone(), percent: 100i32, on_ac: true, voltage_v: 235.0, transport: "USB".clone() },
         "".clone(), SmcThermal {}, SmcPower {}, [], [], false,
         "fan.unsupported".clone(), false, "macmon.missing".clone(),
         WeatherData {}, "smart.verified".clone(), [], [], [], "203.0.113.5".clone(), 12.5, "net.online".clone(), h, false,
@@ -511,6 +535,10 @@ test "snapshot encodes to json with every section" {
     assert text.contains("\"sensors\":")
     assert text.contains("\"temp_rows\":[]")
     assert text.contains("\"power\":")
+    assert text.contains("\"ups\":")
+    assert text.contains("\"name\":\"Eaton 5E\"")
+    assert text.contains("\"voltage_v\":235.0")
+    assert snap.ups.present
     assert text.contains("\"weather\":")
     assert text.contains("\"smart_key\":\"smart.verified\"")
     assert text.contains("\"public_ip\":\"203.0.113.5\"")

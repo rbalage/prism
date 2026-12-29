@@ -97,6 +97,10 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"power.install": @"Install with: brew install macmon",
             @"power.chip": @"CHIP POWER", @"power.clock": @"CLOCK & ACTIVITY", @"sys.short": @"Sys", @"total": @"Total",
             @"power.history": @"CHIP POWER — LAST 60 s", @"system": @"System",
+            @"ups": @"UPS", @"ups.voltage": @"Voltage", @"ups.charge": @"Charge",
+            @"ups.runtime": @"Runtime", @"ups.current": @"Current",
+            @"ups.status.online": @"On AC", @"ups.status.charging": @"Charging",
+            @"ups.status.battery": @"On battery",
             @"cpu.active": @"CPU active", @"gpu.active": @"GPU active",
             @"uptime": @"Up %@", @"updated": @"Updated", @"paused": @"Paused",
             @"loading": @"Waiting for first sample…",
@@ -277,6 +281,10 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"power.install": @"Telepítés: brew install macmon",
             @"power.chip": @"CHIP-ENERGIA", @"power.clock": @"ÓRAJEL ÉS AKTIVITÁS", @"sys.short": @"Rendsz.", @"total": @"Összesen",
             @"power.history": @"CHIP-ENERGIA — UTOLSÓ 60 s", @"system": @"Rendszer",
+            @"ups": @"UPS", @"ups.voltage": @"Feszültség", @"ups.charge": @"Töltöttség",
+            @"ups.runtime": @"Üzemidő", @"ups.current": @"Áram",
+            @"ups.status.online": @"Hálózatról", @"ups.status.charging": @"Töltés",
+            @"ups.status.battery": @"Akkumulátorról",
             @"cpu.active": @"CPU aktív", @"gpu.active": @"GPU aktív",
             @"uptime": @"Üzemidő: %@", @"updated": @"Frissítve", @"paused": @"Szüneteltetve",
             @"loading": @"Várakozás az első mintára…",
@@ -587,6 +595,19 @@ static NSString *PZFormatClockMinutes(NSInteger minutes) {
 static NSString *PZFormatPercent(double value) {
     if (!isfinite(value) || value < 0) value = 0;
     return [NSString stringWithFormat:@"%.0f%%", value];
+}
+
+static NSString *PZFormatVoltage(double volts) {
+    if (!isfinite(volts) || volts <= 0.0) return @"—";
+    if (volts >= 100.0) return [NSString stringWithFormat:@"%.0f V", volts];
+    if (volts >= 10.0) return [NSString stringWithFormat:@"%.1f V", volts];
+    return [NSString stringWithFormat:@"%.2f V", volts];
+}
+
+static NSString *PZFormatAmps(double amps) {
+    if (!isfinite(amps) || amps <= 0.0) return @"—";
+    if (amps >= 1.0) return [NSString stringWithFormat:@"%.1f A", amps];
+    return [NSString stringWithFormat:@"%.0f mA", amps * 1000.0];
 }
 
 static double PZNum(NSDictionary *d, NSString *key) {
@@ -1537,6 +1558,18 @@ static NSArray<NSString *> *PZDetailFooterLabelKeys(NSInteger index) {
     }
 }
 
+static NSString *PZDetailDcInText(NSDictionary *snap) {
+    NSDictionary *p = PZDict(snap, @"power");
+    double dcMw = PZNum(p, @"smc_dc_mw");
+    return dcMw > 0.0 ? PZFormatWatts(dcMw) : @"—";
+}
+
+static NSString *PZDetailAdapterText(NSDictionary *snap) {
+    NSDictionary *p = PZDict(snap, @"power");
+    double v = PZNum(p, @"smc_adapter_v"), a = PZNum(p, @"smc_adapter_a");
+    return (v > 0.0 || a > 0.0) ? [NSString stringWithFormat:@"%.1fV %.1fA", v, a] : @"—";
+}
+
 static NSArray<NSString *> *PZDetailFooterValues(NSInteger index, NSDictionary *snap) {
     NSDictionary *cpu = PZDict(snap, @"cpu");
     NSDictionary *mem = PZDict(snap, @"memory");
@@ -1616,18 +1649,11 @@ static NSArray<NSString *> *PZDetailFooterValues(NSInteger index, NSDictionary *
                      PZDetailFanText(snap, 1), PZDetailPowerText(snap, @"chip_mw"),
                      PZDetailPowerText(snap, @"sys_mw"), PZDetailPowerText(snap, @"all_mw"),
                      PZDetailBatteryTemp(snap)];
-        case 9: {
-            NSDictionary *p = PZDict(snap, @"power");
-            double dcMw = PZNum(p, @"smc_dc_mw");
-            double adapterV = PZNum(p, @"smc_adapter_v"), adapterA = PZNum(p, @"smc_adapter_a");
-            NSString *dcText = dcMw > 0.0 ? PZFormatWatts(dcMw) : @"—";
-            NSString *adapterText = (adapterV > 0.0 || adapterA > 0.0)
-                ? [NSString stringWithFormat:@"%.1fV %.1fA", adapterV, adapterA] : @"—";
+        case 9:
             return @[PZDetailPowerText(snap, @"cpu_mw"), PZDetailPowerText(snap, @"gpu_mw"),
                      PZDetailPowerText(snap, @"ane_mw"), PZDetailPowerText(snap, @"sys_mw"),
                      PZDetailPowerText(snap, @"ram_mw"), PZDetailPowerText(snap, @"all_mw"),
-                     dcText, adapterText];
-        }
+                     PZDetailDcInText(snap), PZDetailAdapterText(snap)];
         case 10: {
             NSDictionary *w = PZDict(snap, @"weather");
             if (!PZBool(w, @"available")) return @[dash, dash, dash, dash, dash, dash, dash, dash];
@@ -3189,6 +3215,101 @@ static PZPageView *PZBuildSensors(id target, PZApplyBlock *outApply) {
     return page;
 }
 
+#pragma mark - UPS card
+
+typedef void (^PZUpsApplyBlock)(NSDictionary *snap);
+
+static NSString *PZUpsStatusKey(NSDictionary *u) {
+    if (!PZBool(u, @"on_ac")) return @"ups.status.battery";
+    if (PZBool(u, @"charging")) return @"ups.status.charging";
+    return @"ups.status.online";
+}
+
+static NSColor *PZUpsStatusColor(NSDictionary *u) {
+    return PZBool(u, @"on_ac") ? PZAccent(PZAccentCharge) : PZAccent(PZAccentDischarge);
+}
+
+// External UPS card shared by the detailed and minimal Power pages. Shows the
+// device name and line voltage (from IOPowerSources/macOS HID UPS support),
+// state, charge bar, runtime, current and the Mac's DC-in/adapter readings.
+static PZCardView *PZBuildUpsCard(PZUpsApplyBlock *outApply) {
+    PZCardView *card = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 170)];
+    card.hidden = YES;
+    NSColor *voltColor = PZAccent(PZAccentMemory);
+    NSTextField *cap = PZCaptionLabel(PZLoc(@"ups"), nil);
+    cap.frame = NSMakeRect(12, 7, 120, 14);
+    [card addSubview:cap];
+    NSTextField *status = PZAddRightLabel(card, NSMakeRect(150, 6, 206, 15), @"", PZText(10.0, NSFontWeightSemibold), PZSecondaryText());
+    NSTextField *voltCap = PZCaptionLabel(PZLoc(@"ups.voltage"), voltColor);
+    voltCap.frame = NSMakeRect(12, 30, 160, 13);
+    [card addSubview:voltCap];
+    NSTextField *voltVal = PZAddRightLabel(card, NSMakeRect(190, 23, 166, 34), @"—", PZDigits(25.0, NSFontWeightSemibold), voltColor);
+    NSTextField *device = PZAddLabel(card, NSMakeRect(12, 45, 198, 18), @"—", PZText(12.5, NSFontWeightSemibold), NSColor.labelColor);
+    NSTextField *chargeCap = PZMicroLabel(PZLoc(@"ups.charge"), nil);
+    chargeCap.frame = NSMakeRect(12, 80, 150, 11);
+    [card addSubview:chargeCap];
+    NSTextField *chargeVal = PZAddRightLabel(card, NSMakeRect(226, 76, 130, 16), @"—", PZDigits(11.5, NSFontWeightSemibold), NSColor.labelColor);
+    PZProgressBarView *bar = [[PZProgressBarView alloc] initWithFrame:NSMakeRect(12, 94, 344, 6)];
+    bar.accent = PZAccent(PZAccentCharge);
+    [card addSubview:bar];
+    PZHairlineView *line = [[PZHairlineView alloc] initWithFrame:NSMakeRect(12, 109, 344, 1)];
+    [card addSubview:line];
+    NSArray<NSString *> *labelKeys = @[@"ups.runtime", @"ups.current", @"detail.dcpower", @"detail.adapter"];
+    NSMutableArray<NSTextField *> *metricVals = [NSMutableArray arrayWithCapacity:4];
+    const CGFloat cellW = 81.0;
+    for (int i = 0; i < 4; i++) {
+        CGFloat x = 12.0 + (CGFloat)i * (cellW + 6.0);
+        NSTextField *lab = PZMicroLabel(PZLoc(labelKeys[(NSUInteger)i]), nil);
+        lab.frame = NSMakeRect(x, 118, cellW, 11);
+        [card addSubview:lab];
+        NSTextField *v = PZAddLabel(card, NSMakeRect(x, 131, cellW, 18), @"—", PZDigits(11.5, NSFontWeightSemibold), NSColor.labelColor);
+        v.lineBreakMode = NSLineBreakByTruncatingTail;
+        [metricVals addObject:v];
+    }
+    *outApply = ^(NSDictionary *snap) {
+        NSDictionary *u = PZDict(snap, @"ups");
+        NSString *name = PZStr(u, @"name");
+        if (name.length == 0) name = PZLoc(@"ups");
+        device.stringValue = name;
+        NSString *transport = PZStr(u, @"transport");
+        device.toolTip = transport.length > 0 ? [NSString stringWithFormat:@"%@ · %@", name, transport] : name;
+        voltVal.stringValue = PZFormatVoltage(PZNum(u, @"voltage_v"));
+        double pct = PZNum(u, @"percent");
+        BOOL pctKnown = pct >= 0.0;
+        chargeVal.stringValue = pctKnown ? PZFormatPercent(pct) : @"—";
+        bar.progress = pctKnown ? MAX(0.0, MIN(1.0, pct / 100.0)) : 0.0;
+        NSColor *statusColor = PZUpsStatusColor(u);
+        bar.accent = statusColor;
+        status.stringValue = PZLoc(PZUpsStatusKey(u));
+        status.textColor = statusColor;
+        chargeVal.textColor = statusColor;
+        NSInteger minutes = (NSInteger)PZNum(u, @"minutes");
+        NSInteger minutesFull = (NSInteger)PZNum(u, @"minutes_full");
+        if (minutes < 0 && PZBool(u, @"charging") && minutesFull >= 0) minutes = minutesFull;
+        metricVals[0].stringValue = minutes >= 0 ? PZFormatMinutes(minutes) : @"—";
+        metricVals[1].stringValue = PZFormatAmps(PZNum(u, @"current_a"));
+        metricVals[2].stringValue = PZDetailDcInText(snap);
+        metricVals[3].stringValue = PZDetailAdapterText(snap);
+        card.accessibilityLabel = [NSString stringWithFormat:@"%@, %@, %@", PZLoc(@"ups"), name, voltVal.stringValue];
+    };
+    return card;
+}
+
+static BOOL PZUpsCardVisibleInPage(NSView *page) {
+    for (NSView *card in page.subviews) {
+        if (![card isKindOfClass:PZCardView.class] || card.hidden) continue;
+        BOOL name = NO, volt = NO;
+        for (NSView *v in card.subviews) {
+            if (![v isKindOfClass:NSTextField.class]) continue;
+            NSString *s = ((NSTextField *)v).stringValue;
+            if ([s isEqualToString:@"Eaton 5E"]) name = YES;
+            if ([s isEqualToString:@"235 V"]) volt = YES;
+        }
+        if (name && volt) return YES;
+    }
+    return NO;
+}
+
 #pragma mark - Power page
 
 static PZPageView *PZBuildPower(PZApplyBlock *outApply) {
@@ -3233,6 +3354,11 @@ static PZPageView *PZBuildPower(PZApplyBlock *outApply) {
     chart.minScale = 1.0; chart.grid = YES; chart.color = PZAccent(PZAccentPower); chart.slotCount = 60;
     [histCard addSubview:chart];
 
+    PZUpsApplyBlock upsApply = nil;
+    PZCardView *upsCard = PZBuildUpsCard(&upsApply);
+    upsCard.frame = NSMakeRect(0, 484, 368, 170);
+    [page addSubview:upsCard];
+
     NSView *empty = PZMakeEmptyState(NSMakeRect(0, 0, 368, 476), @"bolt.slash", PZLoc(@"power.unavailable"), PZLoc(@"macmon.missing"), PZLoc(@"power.install"));
     empty.hidden = YES;
     [page addSubview:empty];
@@ -3240,6 +3366,9 @@ static PZPageView *PZBuildPower(PZApplyBlock *outApply) {
     *outApply = ^(NSDictionary *snap) {
         NSDictionary *p = PZDict(snap, @"power");
         BOOL available = PZBool(p, @"available");
+        BOOL upsPresent = PZBool(PZDict(snap, @"ups"), @"present");
+        upsCard.hidden = !upsPresent;
+        if (upsPresent) upsApply(snap);
         empty.hidden = available;
         for (NSView *v in content) v.hidden = !available;
         if (!available) {
@@ -4641,6 +4770,13 @@ static PZPageView *PZBuildDetailedPower(PZApplyBlock *outApply) {
 
     NSMutableArray<NSTextField *> *gridVals = PZAddMetricGrid(page, 462, 170, @"detail.cap.power", PZDetailFooterLabelKeys(9), 4);
     for (NSTextField *v in gridVals) { /* values updated in apply */ (void)v; }
+    PZCardView *gridCard = (PZCardView *)gridVals.firstObject.superview;
+    if (gridCard) { gridCard.hidden = YES; [content addObject:gridCard]; }
+
+    PZUpsApplyBlock upsApply = nil;
+    PZCardView *upsCard = PZBuildUpsCard(&upsApply);
+    upsCard.frame = NSMakeRect(0, 462, 368, 170);
+    [page addSubview:upsCard];
 
     NSView *empty = PZMakeEmptyState(NSMakeRect(0, 0, 368, 632), @"bolt.slash", PZLoc(@"power.unavailable"), PZLoc(@"macmon.missing"), PZLoc(@"power.install"));
     empty.hidden = YES; [page addSubview:empty];
@@ -4648,8 +4784,12 @@ static PZPageView *PZBuildDetailedPower(PZApplyBlock *outApply) {
     *outApply = ^(NSDictionary *snap) {
         NSDictionary *p = PZDict(snap, @"power");
         BOOL available = PZBool(p, @"available");
+        BOOL upsPresent = PZBool(PZDict(snap, @"ups"), @"present");
         empty.hidden = available;
         for (NSView *v in content) v.hidden = !available;
+        if (gridCard) gridCard.hidden = !available || upsPresent;
+        upsCard.hidden = !upsPresent;
+        if (upsPresent) upsApply(snap);
         if (!available) {
             NSString *statusKey = PZStr(p, @"status_key");
             for (NSView *v in empty.subviews) {
@@ -5414,6 +5554,7 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
 - (NSString *)menuBarSummaryForSnapshot:(NSDictionary *)snap;
 - (void)applyHeader:(NSDictionary *)snap;
 - (void)applyVisiblePage;
+- (void)syncContentHeightForVisiblePage;
 - (void)showPage:(NSInteger)index;
 - (void)showPage:(NSInteger)index animated:(BOOL)animated;
 - (BOOL)animationsDisabled;
@@ -6059,6 +6200,32 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
 
 - (CGFloat)pageContentHeight {
     return [self detailedMode] ? 632.0 : 476.0;
+}
+
+- (void)syncContentHeightForVisiblePage {
+    if (!_contentView || _tabIndex < 0 || _tabIndex >= (NSInteger)_pages.count) return;
+    CGFloat base = [self pageContentHeight];
+    CGFloat extra = 0.0;
+    if (_tabIndex == 9 && ![self detailedMode] && _snapshot && PZBool(PZDict(_snapshot, @"ups"), @"present")) {
+        extra = 178.0;
+    }
+    CGFloat h = base + extra;
+    CGFloat oldH = NSHeight(_contentView.frame);
+    NSRect cf = _contentView.frame;
+    if (fabs(oldH - h) > 0.1) { cf.size.height = h; _contentView.frame = cf; }
+    NSView *page = _pages[(NSUInteger)_tabIndex];
+    NSRect pf = page.frame;
+    if (fabs(NSHeight(pf) - h) > 0.1) { pf.size.height = h; page.frame = pf; }
+    if (h < oldH - 0.1 && _contentScroll) {
+        NSClipView *clip = _contentScroll.contentView;
+        NSPoint origin = clip.bounds.origin;
+        CGFloat maxY = MAX(0.0, h - NSHeight(clip.bounds));
+        if (origin.y > maxY) {
+            origin.y = maxY;
+            [clip scrollToPoint:origin];
+            [_contentScroll reflectScrolledClipView:clip];
+        }
+    }
 }
 
 - (CGFloat)desiredPanelHeight {
@@ -6915,6 +7082,7 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
             _pages[i].alphaValue = 1.0;
             _pages[i].hidden = (i != (NSUInteger)target);
         }
+        [self syncContentHeightForVisiblePage];
         return;
     }
     NSView *oldPage = _pages[(NSUInteger)previous];
@@ -6942,6 +7110,7 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
             _pages[i].hidden = ((NSInteger)i != target);
         }
     }];
+    [self syncContentHeightForVisiblePage];
 }
 
 #pragma mark Actions
@@ -7445,6 +7614,7 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     if (_snapshot && _tabIndex >= 0 && _tabIndex < (NSInteger)_appliers.count) {
         _appliers[(NSUInteger)_tabIndex](_snapshot);
     }
+    [self syncContentHeightForVisiblePage];
 }
 
 - (void)applySnapshot:(NSDictionary *)snap {
@@ -7473,6 +7643,23 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
         };
         NSMutableDictionary *m = [snap mutableCopy];
         m[@"battery"] = batt;
+        snap = [m copy];
+    }
+    const char *mockUps = getenv("PRISM_MOCK_UPS");
+    if (mockUps != NULL) {
+        BOOL batteryMode = strcmp(mockUps, "battery") == 0;
+        BOOL charging = strcmp(mockUps, "charging") == 0;
+        NSDictionary *ups = @{
+            @"present": @YES, @"name": @"Eaton 5E",
+            @"percent": batteryMode ? @64 : (charging ? @85 : @100),
+            @"charging": @(charging), @"on_ac": @(!batteryMode),
+            @"minutes": batteryMode ? @22 : (charging ? @35 : @37),
+            @"minutes_full": charging ? @25 : @(-1),
+            @"voltage_v": batteryMode ? @228.0 : @235.0,
+            @"current_a": @1.2, @"transport": @"USB"
+        };
+        NSMutableDictionary *m = [snap mutableCopy];
+        m[@"ups"] = ups;
         snap = [m copy];
     }
     if (getenv("PRISM_RENDER_MASK_IP") != NULL) {
@@ -7836,6 +8023,32 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
         [self rebuildPagesForDensity];
         [self showPage:0];
         check(@"detail level switches between detailed and minimal pages", detailedOK && minimalOK && backOK && wired && wireMinOK && wireDetOK);
+    }
+
+    // UPS card: appears on the Power page when a UPS is attached; the minimal
+    // Power page grows so the card can be scrolled into view.
+    {
+        NSDictionary *savedSnap = _snapshot;
+        NSMutableDictionary *m = [savedSnap mutableCopy];
+        m[@"ups"] = @{@"present": @YES, @"name": @"Eaton 5E", @"percent": @100, @"charging": @NO,
+                      @"on_ac": @YES, @"minutes": @37, @"minutes_full": @(-1), @"voltage_v": @235.0,
+                      @"current_a": @1.2, @"transport": @"USB"};
+        _snapshot = [m copy];
+        [self showPage:9];
+        BOOL detailedUPS = PZUpsCardVisibleInPage((NSView *)_pages[9]);
+        NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+        id oldUiMode = [ud objectForKey:@"PZUIMode"];
+        [ud setInteger:1 forKey:@"PZUIMode"];
+        [self rebuildPagesForDensity];
+        [self showPage:9];
+        BOOL minimalUPS = PZUpsCardVisibleInPage((NSView *)_pages[9]) &&
+            fabs(NSHeight(_contentView.frame) - 654.0) < 0.1 &&
+            fabs(NSHeight(((NSView *)_pages[9]).frame) - 654.0) < 0.1;
+        if (oldUiMode) [ud setObject:oldUiMode forKey:@"PZUIMode"]; else [ud removeObjectForKey:@"PZUIMode"];
+        _snapshot = savedSnap;
+        [self rebuildPagesForDensity];
+        [self showPage:0];
+        check(@"UPS card appears on the Power page and expands the minimal layout", detailedUPS && minimalUPS);
     }
 
     // Customizable menu bar: module mask, labels and graph toggles.
