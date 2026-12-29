@@ -160,10 +160,10 @@ pub struct VolumeInfo {
     pub available: u64 = 0u64,
 }
 
-/// Enumerates all mounted user-visible volumes via getfsstat (max 16).
+/// Enumerates all mounted user-visible volumes via getfsstat (max 32).
 pub fn disk_volumes() -> Vec<VolumeInfo> needs { HostStats } {
     let out: Vec<VolumeInfo> = []
-    let max: u64 = 16u64
+    let max: u64 = 32u64
     let names: Vec<u8> = Vec.filled<u8>(max * 64u64, 0u8)
     let mounts: Vec<u8> = Vec.filled<u8>(max * 256u64, 0u8)
     let fstypes: Vec<u8> = Vec.filled<u8>(max * 32u64, 0u8)
@@ -176,7 +176,7 @@ pub fn disk_volumes() -> Vec<VolumeInfo> needs { HostStats } {
     let kbuf: [i32] = kinds.slice_mut(0u64, max)
     let tbuf: [u64] = totals.slice_mut(0u64, max)
     let abuf: [u64] = avail.slice_mut(0u64, max)
-    let count: i32 = HostStats.disk_volumes(mut nbuf, mut mbuf, mut fbuf, mut kbuf, mut tbuf, mut abuf, 16)
+    let count: i32 = HostStats.disk_volumes(mut nbuf, mut mbuf, mut fbuf, mut kbuf, mut tbuf, mut abuf, 32)
     if count <= 0 { return out }
     let n: u64 = if count.to_u64() > max { max } else { count.to_u64() }
     for i in 0..n {

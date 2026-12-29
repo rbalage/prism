@@ -1328,20 +1328,17 @@ static NSString *PZVolumeFSLabel(NSString *fs) {
 @end
 
 @interface PZVolumesCard : PZCardView
-- (instancetype)initWithFrame:(NSRect)frame maxVisible:(NSInteger)maxVisible;
+- (instancetype)initWithFrame:(NSRect)frame;
 - (NSInteger)reloadWithVolumes:(NSArray *)volumes;
 @end
 @implementation PZVolumesCard {
-    NSScrollView *_scroll;
     PZPageView *_doc;
     NSMutableArray<PZVolumeRowView *> *_rows;
-    NSInteger _maxVisible;
     NSString *_bootName;
 }
-- (instancetype)initWithFrame:(NSRect)frame maxVisible:(NSInteger)maxVisible {
+- (instancetype)initWithFrame:(NSRect)frame {
     self = [super initWithFrame:frame];
     if (self) {
-        _maxVisible = MAX(1, maxVisible);
         NSURL *bootURL = [NSURL fileURLWithPath:@"/"];
         NSDictionary *vals = [bootURL resourceValuesForKeys:@[NSURLVolumeNameKey] error:NULL];
         id vn = vals[NSURLVolumeNameKey];
@@ -1349,25 +1346,17 @@ static NSString *PZVolumeFSLabel(NSString *fs) {
         NSTextField *cap = PZCaptionLabel(PZLoc(@"disk.volumes"), nil);
         cap.frame = NSMakeRect(14, 8, 300, 14);
         [self addSubview:cap];
-        _scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 26, NSWidth(frame), _maxVisible * PZVolumeRowHeight)];
-        _scroll.drawsBackground = NO;
-        _scroll.hasHorizontalScroller = NO;
-        _scroll.hasVerticalScroller = YES;
-        _scroll.autohidesScrollers = YES;
-        _scroll.scrollerStyle = NSScrollerStyleOverlay;
-        _scroll.borderType = NSNoBorder;
-        _doc = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, NSWidth(frame), PZVolumeRowHeight)];
+        _doc = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 26, NSWidth(frame), 4.0 * PZVolumeRowHeight)];
         _doc.autoresizingMask = NSViewWidthSizable;
+        [self addSubview:_doc];
         _rows = [NSMutableArray array];
-        for (NSInteger i = 0; i < 16; i++) {
+        for (NSInteger i = 0; i < 32; i++) {
             PZVolumeRowView *row = [[PZVolumeRowView alloc] initWithFrame:NSMakeRect(0, i * PZVolumeRowHeight, NSWidth(frame), PZVolumeRowHeight)];
             row.autoresizingMask = NSViewWidthSizable;
             row.hidden = YES;
             [_doc addSubview:row];
             [_rows addObject:row];
         }
-        _scroll.documentView = _doc;
-        [self addSubview:_scroll];
     }
     return self;
 }
@@ -1399,16 +1388,15 @@ static NSString *PZVolumeFSLabel(NSString *fs) {
         NSColor *color = kind == 2 ? PZAccent(PZAccentNetwork) : PZAccent(PZAccentDisk);
         NSString *symbol = kind == 0 ? @"internaldrive" : (kind == 2 ? @"network" : @"externaldrive");
         [row configureName:name detail:detail percent:percent fraction:fraction color:color symbol:symbol];
-        row.frame = NSMakeRect(0, i * PZVolumeRowHeight, NSWidth(_scroll.bounds), PZVolumeRowHeight);
+        row.frame = NSMakeRect(0, i * PZVolumeRowHeight, NSWidth(self.bounds), PZVolumeRowHeight);
     }
     if (n == 0) {
         PZVolumeRowView *row = _rows[0];
         row.hidden = NO;
         [row configureName:@"—" detail:@"—" percent:@"—" fraction:-1.0 color:PZSecondaryText() symbol:@"internaldrive"];
     }
-    NSInteger visible = MIN(MAX(n, 1), _maxVisible);
-    _scroll.frame = NSMakeRect(0, 26, NSWidth(self.bounds), visible * PZVolumeRowHeight);
-    _doc.frame = NSMakeRect(0, 0, NSWidth(_scroll.bounds), MAX(1, n) * PZVolumeRowHeight);
+    NSInteger visible = MAX(n, 1);
+    _doc.frame = NSMakeRect(0, 26, NSWidth(self.bounds), visible * PZVolumeRowHeight);
     return visible;
 }
 @end
@@ -2701,7 +2689,7 @@ static PZPageView *PZBuildMemory(PZApplyBlock *outApply) {
 
 static PZPageView *PZBuildDisk(PZApplyBlock *outApply) {
     PZPageView *page = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, 476)];
-    PZVolumesCard *volCard = [[PZVolumesCard alloc] initWithFrame:NSMakeRect(0, 0, 368, 34.0 + 4.0 * PZVolumeRowHeight) maxVisible:4];
+    PZVolumesCard *volCard = [[PZVolumesCard alloc] initWithFrame:NSMakeRect(0, 0, 368, 34.0 + 4.0 * PZVolumeRowHeight)];
     [page addSubview:volCard];
 
     PZCardView *actCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 204, 368, 142)];
@@ -2741,9 +2729,11 @@ static PZPageView *PZBuildDisk(PZApplyBlock *outApply) {
         CGFloat volH = 34.0 + visible * PZVolumeRowHeight;
         volCard.frame = NSMakeRect(0, 0, 368, volH);
         CGFloat actY = volH + 10.0;
-        CGFloat actH = MAX(96.0, 346.0 - actY);
+        CGFloat actH = visible <= 4 ? MAX(96.0, 346.0 - actY) : 142.0;
         actCard.frame = NSMakeRect(0, actY, 368, actH);
         chart.frame = NSMakeRect(14, 82, 340, MAX(18.0, actH - 90.0));
+        CGFloat totY = actY + actH + 10.0;
+        totCard.frame = NSMakeRect(0, totY, 368, 120);
         double rd = PZNum(d, @"read_bps"), wr = PZNum(d, @"write_bps");
         readVal.stringValue = PZFormatBytes(rd, YES);
         writeVal.stringValue = PZFormatBytes(wr, YES);
@@ -4253,7 +4243,7 @@ static PZPageView *PZBuildDetailedMemory(PZApplyBlock *outApply) {
 
 static PZPageView *PZBuildDetailedDisk(PZApplyBlock *outApply) {
     PZPageView *page = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, 632)];
-    PZVolumesCard *volCard = [[PZVolumesCard alloc] initWithFrame:NSMakeRect(0, 0, 368, 34.0 + 5.0 * PZVolumeRowHeight) maxVisible:5];
+    PZVolumesCard *volCard = [[PZVolumesCard alloc] initWithFrame:NSMakeRect(0, 0, 368, 34.0 + 5.0 * PZVolumeRowHeight)];
     [page addSubview:volCard];
 
     PZCardView *actCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 204, 368, 322)];
@@ -4271,6 +4261,7 @@ static PZPageView *PZBuildDetailedDisk(PZApplyBlock *outApply) {
     ioChart.color = PZAccent(PZAccentDisk); ioChart.secondColor = PZSecondarySeriesColor(); [actCard addSubview:ioChart];
 
     NSMutableArray<NSTextField *> *gridVals = PZAddMetricGrid(page, 536, 96, @"detail.cap.disk", PZDetailFooterLabelKeys(4), 4);
+    PZCardView *gridCard = (PZCardView *)gridVals.firstObject.superview;
 
     *outApply = ^(NSDictionary *snap) {
         NSDictionary *d = PZDict(snap, @"disk");
@@ -4278,9 +4269,11 @@ static PZPageView *PZBuildDetailedDisk(PZApplyBlock *outApply) {
         CGFloat volH = 34.0 + visible * PZVolumeRowHeight;
         volCard.frame = NSMakeRect(0, 0, 368, volH);
         CGFloat actY = volH + 10.0;
-        CGFloat actH = MAX(96.0, 526.0 - actY);
+        CGFloat actH = visible <= 5 ? MAX(96.0, 526.0 - actY) : 282.0;
         actCard.frame = NSMakeRect(0, actY, 368, actH);
         ioChart.frame = NSMakeRect(12, 86, 344, MAX(18.0, actH - 96.0));
+        CGFloat gridY = actY + actH + 10.0;
+        if (gridCard) gridCard.frame = NSMakeRect(0, gridY, 368, 96);
         double rd = PZNum(d, @"read_bps"), wr = PZNum(d, @"write_bps");
         readVal.stringValue = PZFormatBytes(rd, YES); writeVal.stringValue = PZFormatBytes(wr, YES);
         [ioChart updateValues:PZArr(d, @"read_history") second:PZArr(d, @"write_history")];
@@ -4623,6 +4616,12 @@ static CGFloat PZSensorsPageHeightForSnapshot(NSDictionary *snap) {
     if (fans > 2) fans = 2;
     CGFloat y = tempH + 10.0 + (CGFloat)fans * 96.0;
     return MAX(632.0, y + 32.0);
+}
+
+static CGFloat PZDiskPageHeightForVolumes(NSInteger volumes, BOOL detailed) {
+    NSInteger n = MAX(1, MIN(volumes, (NSInteger)32));
+    if (detailed) return MAX(632.0, 432.0 + (CGFloat)n * PZVolumeRowHeight);
+    return MAX(476.0, 316.0 + (CGFloat)n * PZVolumeRowHeight);
 }
 
 static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
@@ -5552,6 +5551,10 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
 - (BOOL)detailedMode;
 - (CGFloat)pageContentHeight;
 - (CGFloat)desiredPanelHeight;
+- (CGFloat)neededContentHeightForPage:(NSInteger)page snapshot:(NSDictionary *)snap;
+- (CGFloat)panelHeightForContentHeight:(CGFloat)contentH screen:(NSScreen *)screen;
+- (void)resizePanelForVisiblePage;
+- (void)layoutContentForPanelHeight:(CGFloat)panelH preserveScroll:(BOOL)preserve;
 - (void)detailMenu:(NSMenuItem *)sender;
 - (void)buildPagesInView:(PZPageView *)content detailed:(BOOL)detailed;
 - (void)rebuildPagesForDensity;
@@ -6213,17 +6216,57 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
     return [self detailedMode] ? 632.0 : 476.0;
 }
 
+- (CGFloat)neededContentHeightForPage:(NSInteger)page snapshot:(NSDictionary *)snap {
+    CGFloat base = [self pageContentHeight];
+    if (!snap) return base;
+    CGFloat need = base;
+    if ([self detailedMode]) {
+        if (page == 4) {
+            NSInteger n = (NSInteger)PZArr(PZDict(snap, @"disk"), @"volumes").count;
+            need = MAX(need, PZDiskPageHeightForVolumes(n, YES));
+        } else if (page == 8) {
+            need = MAX(need, PZSensorsPageHeightForSnapshot(snap));
+        }
+    } else {
+        if (page == 4) {
+            NSInteger n = (NSInteger)PZArr(PZDict(snap, @"disk"), @"volumes").count;
+            need = MAX(need, PZDiskPageHeightForVolumes(n, NO));
+        } else if (page == 9 && PZBool(PZDict(snap, @"ups"), @"present")) {
+            need = MAX(need, 654.0);
+        }
+    }
+    return need;
+}
+
+- (CGFloat)panelHeightForContentHeight:(CGFloat)contentH screen:(NSScreen *)screen {
+    NSScreen *scr = screen ?: NSScreen.mainScreen;
+    NSRect vf = scr ? scr.visibleFrame : NSMakeRect(0, 0, 1440, 900);
+    CGFloat maxH = (NSMaxY(vf) - 4.0) - (NSMinY(vf) + 8.0);
+    CGFloat cap = MAX(420.0, maxH);
+    return MIN(MAX(contentH + 124.0, 420.0), cap);
+}
+
+- (void)resizePanelForVisiblePage {
+    if (!_panel || !_panel.isVisible) return;
+    NSScreen *screen = _panel.screen ?: NSScreen.mainScreen;
+    CGFloat need = [self neededContentHeightForPage:_tabIndex snapshot:_snapshot];
+    CGFloat targetH = [self panelHeightForContentHeight:need screen:screen];
+    NSRect f = _panel.frame;
+    if (fabs(NSHeight(f) - targetH) < 0.5) return;
+    NSRect vf = screen ? screen.visibleFrame : NSMakeRect(0, 0, 1440, 900);
+    CGFloat top = MIN(NSMaxY(f), NSMaxY(vf) - 4.0);
+    f.size.height = targetH;
+    f.origin.x = MAX(NSMinX(vf) + 8.0, MIN(NSMinX(f), NSMaxX(vf) - 400.0 - 8.0));
+    f.origin.y = top - targetH;
+    if (f.origin.y < NSMinY(vf) + 8.0) f.origin.y = NSMinY(vf) + 8.0;
+    if (NSMaxY(f) > NSMaxY(vf) - 4.0) f.origin.y = NSMaxY(vf) - 4.0 - targetH;
+    [_panel setFrame:f display:YES];
+    [self layoutContentForPanelHeight:targetH preserveScroll:YES];
+}
+
 - (void)syncContentHeightForVisiblePage {
     if (!_contentView || _tabIndex < 0 || _tabIndex >= (NSInteger)_pages.count) return;
-    CGFloat base = [self pageContentHeight];
-    CGFloat extra = 0.0;
-    if (_snapshot && _tabIndex == 8 && [self detailedMode]) {
-        CGFloat need = PZSensorsPageHeightForSnapshot(_snapshot);
-        if (need > base) extra = need - base;
-    } else if (_tabIndex == 9 && ![self detailedMode] && _snapshot && PZBool(PZDict(_snapshot, @"ups"), @"present")) {
-        extra = 178.0;
-    }
-    CGFloat h = base + extra;
+    CGFloat h = [self neededContentHeightForPage:_tabIndex snapshot:_snapshot];
     CGFloat oldH = NSHeight(_contentView.frame);
     NSRect cf = _contentView.frame;
     if (fabs(oldH - h) > 0.1) { cf.size.height = h; _contentView.frame = cf; }
@@ -6240,20 +6283,35 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
             [_contentScroll reflectScrolledClipView:clip];
         }
     }
+    [self resizePanelForVisiblePage];
 }
 
 - (CGFloat)desiredPanelHeight {
     return [self pageContentHeight] + 124.0;
 }
 
-- (void)layoutContentForPanelHeight:(CGFloat)panelH {
+- (void)layoutContentForPanelHeight:(CGFloat)panelH preserveScroll:(BOOL)preserveScroll {
     if (!_rootView) return;
     _rootView.frame = NSMakeRect(0, 0, 400, panelH);
     if (_panelBacking) _panelBacking.frame = _rootView.bounds;
     CGFloat scrollH = MAX(120.0, panelH - 124.0);
     _contentScroll.frame = NSMakeRect(16, 106, 368, scrollH);
-    [_contentScroll.contentView scrollToPoint:NSMakePoint(0, 0)];
-    [_contentScroll reflectScrolledClipView:_contentScroll.contentView];
+    if (!preserveScroll) {
+        [_contentScroll.contentView scrollToPoint:NSMakePoint(0, 0)];
+        [_contentScroll reflectScrolledClipView:_contentScroll.contentView];
+    } else if (_contentView) {
+        NSClipView *clip = _contentScroll.contentView;
+        NSPoint origin = clip.bounds.origin;
+        CGFloat maxY = MAX(0.0, NSHeight(_contentView.frame) - NSHeight(clip.bounds));
+        if (origin.y > maxY) origin.y = maxY;
+        if (origin.y < 0.0) origin.y = 0.0;
+        [clip scrollToPoint:origin];
+        [_contentScroll reflectScrolledClipView:clip];
+    }
+}
+
+- (void)layoutContentForPanelHeight:(CGFloat)panelH {
+    [self layoutContentForPanelHeight:panelH preserveScroll:NO];
 }
 
 - (void)buildPagesInView:(PZPageView *)content detailed:(BOOL)detailed {
@@ -6316,22 +6374,20 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
     [self rebuildPagesForDensity];
     if (_snapshot) [self applyHeader:_snapshot];
     if (_panel) {
+        NSScreen *screen = _panel.screen ?: NSScreen.mainScreen;
+        CGFloat need = [self neededContentHeightForPage:_tabIndex snapshot:_snapshot];
+        CGFloat newH = [self panelHeightForContentHeight:need screen:screen];
         if (wasShown) {
             NSRect f = _panel.frame;
-            NSScreen *screen = _panel.screen ?: NSScreen.mainScreen;
             NSRect vf = screen ? screen.visibleFrame : NSMakeRect(0, 0, 1440, 900);
-            CGFloat maxH = (NSMaxY(vf) - 4.0) - (NSMinY(vf) + 8.0);
-            CGFloat newH = MIN([self desiredPanelHeight], MAX(420.0, maxH));
             CGFloat top = NSMaxY(f);
             f.size.height = newH;
             f.origin.y = top - newH;
             if (f.origin.y < NSMinY(vf) + 8.0) f.origin.y = NSMinY(vf) + 8.0;
-            if (NSMaxY(f) > NSMaxY(vf) - 4.0) f.origin.y = NSMaxY(vf) - newH - 4.0;
+            if (NSMaxY(f) > NSMaxY(vf) - 4.0) f.origin.y = NSMaxY(vf) - 4.0 - newH;
             [_panel setFrame:f display:YES];
-            [self layoutContentForPanelHeight:newH];
-        } else {
-            [self layoutContentForPanelHeight:[self desiredPanelHeight]];
         }
+        [self layoutContentForPanelHeight:newH preserveScroll:NO];
     }
     if (_snapshot) [self applyVisiblePage];
     [self updateStatusItem];
@@ -6941,16 +6997,17 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
     CGFloat topLimit = NSMaxY(vf) - 4.0;
     CGFloat bottomLimit = NSMinY(vf) + 8.0;
     CGFloat maxH = topLimit - bottomLimit;
-    CGFloat h = MIN([self desiredPanelHeight], MAX(420.0, maxH));
+    CGFloat need = [self neededContentHeightForPage:_tabIndex snapshot:_snapshot];
+    CGFloat h = MIN([self panelHeightForContentHeight:need screen:screen], MAX(420.0, maxH));
     CGFloat y = topLimit - h;
     if (y < bottomLimit) y = bottomLimit;
     if (y + h > topLimit) y = topLimit - h;
     NSRect finalFrame = NSMakeRect(x, y, w, h);
-    [self layoutContentForPanelHeight:h];
     if ([self animationsDisabled]) {
         _panelTransitionToken += 1;
         _panel.alphaValue = 1.0;
         [_panel setFrame:finalFrame display:YES];
+        [self layoutContentForPanelHeight:h];
         [NSApp activateIgnoringOtherApps:YES];
         [_panel makeKeyAndOrderFront:nil];
         _popoverShown = _panel.isVisible;
@@ -6961,6 +7018,7 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
         if (!reduce) startFrame.origin.y += 6.0;
         _panel.alphaValue = 0.0;
         [_panel setFrame:startFrame display:YES];
+        [self layoutContentForPanelHeight:h];
         [NSApp activateIgnoringOtherApps:YES];
         [_panel makeKeyAndOrderFront:nil];
         _popoverShown = _panel.isVisible;
@@ -7676,6 +7734,28 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
         m[@"ups"] = ups;
         snap = [m copy];
     }
+    const char *mockVols = getenv("PRISM_MOCK_VOLUMES");
+    if (mockVols != NULL) {
+        int count = atoi(mockVols);
+        if (count < 1) count = 8;
+        if (count > 32) count = 32;
+        NSMutableArray *vols = [NSMutableArray arrayWithCapacity:(NSUInteger)count];
+        for (int i = 0; i < count; i++) {
+            double total = (double)(1000ULL + (unsigned long long)i * 500ULL) * 1000000000.0;
+            double used = total * (0.35 + (double)(i % 5) * 0.12);
+            NSString *name = i == 0 ? @"Macintosh HD" : [NSString stringWithFormat:@"Volume %02d", i];
+            NSString *mount = i == 0 ? @"/" : [NSString stringWithFormat:@"/Volumes/Volume %02d", i];
+            NSInteger kind = i == 0 ? 0 : (i % 4 == 0 ? 2 : 1);
+            NSString *fs = i == 0 ? @"apfs" : (kind == 2 ? @"smbfs" : (i % 3 == 0 ? @"exfat" : @"apfs"));
+            [vols addObject:@{@"name": name, @"mount": mount, @"fs": fs, @"kind": @(kind),
+                              @"total": @(total), @"available": @(MAX(0.0, total - used))}];
+        }
+        NSMutableDictionary *m = [snap mutableCopy];
+        NSMutableDictionary *disk = [PZDict(snap, @"disk") mutableCopy];
+        disk[@"volumes"] = vols;
+        m[@"disk"] = disk;
+        snap = [m copy];
+    }
     if (getenv("PRISM_RENDER_MASK_IP") != NULL) {
         NSMutableDictionary *m = [snap mutableCopy];
         NSMutableDictionary *network = [PZDict(snap, @"network") mutableCopy];
@@ -8102,6 +8182,67 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
         _snapshot = savedSnap;
         [self showPage:0];
         check(@"temperature rows follow CPU core counts and grow the sensor page", topologyOK && growOK);
+    }
+
+    // Flexible panel: many mounted volumes grow the window (up to the screen),
+    // and only then does the content scroll.
+    {
+        NSDictionary *savedSnap = _snapshot ?: @{};
+        NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+        id oldUiMode = [ud objectForKey:@"PZUIMode"];
+        NSScreen *scr = _panel.screen ?: NSScreen.mainScreen;
+        NSRect vf = scr ? scr.visibleFrame : NSMakeRect(0, 0, 1440, 900);
+        CGFloat maxH = MAX(420.0, (NSMaxY(vf) - 4.0) - (NSMinY(vf) + 8.0));
+        BOOL detailGrow = NO, minGrow = NO, clampOK = NO, anchorOK = NO;
+        for (int pass = 0; pass < 3; pass++) {
+            BOOL wantDetailed = pass != 1;
+            NSInteger count = pass == 2 ? 32 : 10;
+            NSMutableDictionary *m = [savedSnap mutableCopy];
+            NSMutableDictionary *disk = [PZDict(savedSnap, @"disk") mutableCopy];
+            NSMutableArray *vols = [NSMutableArray arrayWithCapacity:(NSUInteger)count];
+            for (NSInteger i = 0; i < count; i++) {
+                [vols addObject:@{@"name": [NSString stringWithFormat:@"Vol %ld", (long)i],
+                                  @"mount": [NSString stringWithFormat:@"/Volumes/V%ld", (long)i],
+                                  @"fs": @"apfs", @"kind": @1,
+                                  @"total": @(1000000000000ULL), @"available": @(250000000000ULL)}];
+            }
+            disk[@"volumes"] = vols;
+            m[@"disk"] = disk;
+            _snapshot = [m copy];
+            [ud setInteger:wantDetailed ? 0 : 1 forKey:@"PZUIMode"];
+            [self rebuildPagesForDensity];
+            [self showPage:4];
+            [self showPopover];
+            BOOL detailed = [self detailedMode];
+            CGFloat need = PZDiskPageHeightForVolumes(count, detailed);
+            CGFloat expectedPanel = MIN(need + 124.0, maxH);
+            NSRect pf = _panel.frame;
+            BOOL frameOK = fabs(NSHeight(pf) - expectedPanel) < 0.6 &&
+                NSMinY(pf) >= NSMinY(vf) + 8.0 - 0.5 && NSMaxY(pf) <= NSMaxY(vf) - 4.0 + 0.5 &&
+                fabs(NSHeight(_contentView.frame) - need) < 0.5;
+            if (pass == 0) {
+                CGFloat topBefore = NSMaxY(pf);
+                [self showPage:0];
+                NSRect pf0 = _panel.frame;
+                CGFloat baseH = [self panelHeightForContentHeight:[self pageContentHeight] screen:scr];
+                anchorOK = fabs(NSHeight(pf0) - baseH) < 0.6 && fabs(NSMaxY(pf0) - topBefore) < 0.6;
+                detailGrow = frameOK && anchorOK;
+            }
+            if (pass == 1) minGrow = frameOK;
+            if (pass == 2) {
+                clampOK = frameOK && (need + 124.0 <= maxH + 1.0 ||
+                    (fabs(NSHeight(pf) - maxH) < 0.6 && NSHeight(_contentView.frame) > NSHeight(_contentScroll.bounds)));
+            }
+            printf("SELFTEST INFO disk pass=%d detailed=%d count=%ld need=%.0f expectedPanel=%.0f panelH=%.0f contentH=%.0f scrollH=%.0f maxH=%.0f frameOK=%d vis=%d\n",
+                   pass, detailed, (long)count, need, expectedPanel, NSHeight(pf), NSHeight(_contentView.frame),
+                   NSHeight(_contentScroll.bounds), maxH, frameOK, _panel.isVisible);
+            [self closePopover];
+        }
+        if (oldUiMode) [ud setObject:oldUiMode forKey:@"PZUIMode"]; else [ud removeObjectForKey:@"PZUIMode"];
+        _snapshot = savedSnap;
+        [self rebuildPagesForDensity];
+        [self showPage:0];
+        check(@"disk volumes grow the panel to fit and clamp to the screen", detailGrow && minGrow && clampOK);
     }
 
     // Customizable menu bar: module mask, labels and graph toggles.
