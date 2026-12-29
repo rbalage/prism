@@ -51,6 +51,7 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"pressure.warning": @"Warning", @"pressure.critical": @"Critical",
             @"capacity": @"CAPACITY", @"free.of": @"%@ free of %@", @"used.bytes": @"Used %@",
             @"free.bytes": @"Free %@", @"disk.activity": @"DISK ACTIVITY", @"read": @"Read", @"write": @"Write",
+            @"disk.volumes": @"VOLUMES", @"disk.kind.boot": @"Boot", @"disk.kind.external": @"External", @"disk.kind.network": @"Network",
             @"disk.history": @"READ / WRITE — LAST 60 s", @"io.totals": @"I/O TOTALS",
             @"read.total": @"Read since launch", @"write.total": @"Written since launch",
             @"capacity.total": @"Capacity", @"available": @"Available",
@@ -230,6 +231,7 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"pressure.warning": @"Figyelmeztetés", @"pressure.critical": @"Kritikus",
             @"capacity": @"KAPACITÁS", @"free.of": @"%@ szabad / %@", @"used.bytes": @"Használt: %@",
             @"free.bytes": @"Szabad: %@", @"disk.activity": @"LEMEZAKTIVITÁS", @"read": @"Olvasás", @"write": @"Írás",
+            @"disk.volumes": @"KÖTETEK", @"disk.kind.boot": @"Rendszer", @"disk.kind.external": @"Külső", @"disk.kind.network": @"Hálózat",
             @"disk.history": @"OLVASÁS / ÍRÁS — UTOLSÓ 60 s", @"io.totals": @"I/O ÖSSZESEN",
             @"read.total": @"Olvasás indulás óta", @"write.total": @"Írás indulás óta",
             @"capacity.total": @"Kapacitás", @"available": @"Elérhető",
@@ -1233,6 +1235,160 @@ static NSTextField *PZAddRightLabel(NSView *parent, NSRect frame, NSString *text
 @end
 @implementation PZPageView
 - (BOOL)isFlipped { return YES; }
+@end
+
+static const CGFloat PZVolumeRowHeight = 40.0;
+
+static NSString *PZVolumeKindLabel(NSInteger kind) {
+    if (kind == 0) return PZLoc(@"disk.kind.boot");
+    if (kind == 2) return PZLoc(@"disk.kind.network");
+    return PZLoc(@"disk.kind.external");
+}
+
+static NSString *PZVolumeFSLabel(NSString *fs) {
+    NSString *lower = [fs lowercaseString];
+    if ([lower isEqualToString:@"smbfs"]) return @"SMB";
+    if ([lower isEqualToString:@"afpfs"]) return @"AFP";
+    if ([lower isEqualToString:@"nfs"]) return @"NFS";
+    if ([lower isEqualToString:@"exfat"]) return @"exFAT";
+    if (lower.length == 0) return @"—";
+    return [fs uppercaseString];
+}
+
+@interface PZVolumeRowView : NSView
+- (void)configureName:(NSString *)name detail:(NSString *)detail percent:(NSString *)percent
+             fraction:(double)fraction color:(NSColor *)color symbol:(NSString *)symbol;
+@end
+@implementation PZVolumeRowView {
+    NSImageView *_icon;
+    NSTextField *_nameLabel, *_detailLabel, *_percentLabel;
+    PZStackedBarView *_bar;
+}
+- (BOOL)isFlipped { return YES; }
+- (instancetype)initWithFrame:(NSRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        _icon = [[NSImageView alloc] initWithFrame:NSMakeRect(12, 8, 20, 20)];
+        _icon.imageScaling = NSImageScaleProportionallyUpOrDown;
+        _icon.accessibilityElement = NO;
+        [self addSubview:_icon];
+        _nameLabel = PZAddLabel(self, NSMakeRect(40, 4, 228, 16), @"", PZText(12.0, NSFontWeightSemibold), NSColor.labelColor);
+        _nameLabel.lineBreakMode = NSLineBreakByTruncatingMiddle;
+        _percentLabel = PZAddRightLabel(self, NSMakeRect(270, 4, 86, 16), @"", PZDigits(12.0, NSFontWeightSemibold), PZAccent(PZAccentDisk));
+        _detailLabel = PZAddLabel(self, NSMakeRect(40, 20, 316, 13), @"", PZText(9.5, NSFontWeightRegular), PZSecondaryText());
+        _detailLabel.lineBreakMode = NSLineBreakByTruncatingMiddle;
+        _bar = [[PZStackedBarView alloc] initWithFrame:NSMakeRect(40, 34, 316, 4)];
+        _bar.accessibilityElement = NO;
+        [self addSubview:_bar];
+    }
+    return self;
+}
+- (void)configureName:(NSString *)name detail:(NSString *)detail percent:(NSString *)percent
+             fraction:(double)fraction color:(NSColor *)color symbol:(NSString *)symbol {
+    _nameLabel.stringValue = name;
+    _detailLabel.stringValue = detail;
+    _percentLabel.stringValue = percent;
+    _percentLabel.textColor = color;
+    _icon.contentTintColor = color;
+    NSImageSymbolConfiguration *cfg = [NSImageSymbolConfiguration configurationWithPointSize:13 weight:NSFontWeightMedium];
+    NSImage *img = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil];
+    _icon.image = [img imageWithSymbolConfiguration:cfg];
+    if (fraction >= 0.0) {
+        double clamped = MIN(1.0, MAX(0.0, fraction));
+        [_bar setValues:@[@(clamped), @(MAX(0.0, 1.0 - clamped))] colors:@[color]];
+    } else {
+        [_bar setValues:@[] colors:@[]];
+    }
+    _nameLabel.accessibilityLabel = name;
+    _detailLabel.accessibilityLabel = detail;
+    _percentLabel.accessibilityLabel = [NSString stringWithFormat:@"%@ %@", percent, PZLoc(@"used")];
+}
+@end
+
+@interface PZVolumesCard : PZCardView
+- (instancetype)initWithFrame:(NSRect)frame maxVisible:(NSInteger)maxVisible;
+- (NSInteger)reloadWithVolumes:(NSArray *)volumes;
+@end
+@implementation PZVolumesCard {
+    NSScrollView *_scroll;
+    PZPageView *_doc;
+    NSMutableArray<PZVolumeRowView *> *_rows;
+    NSInteger _maxVisible;
+    NSString *_bootName;
+}
+- (instancetype)initWithFrame:(NSRect)frame maxVisible:(NSInteger)maxVisible {
+    self = [super initWithFrame:frame];
+    if (self) {
+        _maxVisible = MAX(1, maxVisible);
+        NSURL *bootURL = [NSURL fileURLWithPath:@"/"];
+        NSDictionary *vals = [bootURL resourceValuesForKeys:@[NSURLVolumeNameKey] error:NULL];
+        id vn = vals[NSURLVolumeNameKey];
+        _bootName = [vn isKindOfClass:NSString.class] && [(NSString *)vn length] > 0 ? [vn copy] : @"Macintosh HD";
+        NSTextField *cap = PZCaptionLabel(PZLoc(@"disk.volumes"), nil);
+        cap.frame = NSMakeRect(14, 8, 300, 14);
+        [self addSubview:cap];
+        _scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 26, NSWidth(frame), _maxVisible * PZVolumeRowHeight)];
+        _scroll.drawsBackground = NO;
+        _scroll.hasHorizontalScroller = NO;
+        _scroll.hasVerticalScroller = YES;
+        _scroll.autohidesScrollers = YES;
+        _scroll.scrollerStyle = NSScrollerStyleOverlay;
+        _scroll.borderType = NSNoBorder;
+        _doc = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, NSWidth(frame), PZVolumeRowHeight)];
+        _doc.autoresizingMask = NSViewWidthSizable;
+        _rows = [NSMutableArray array];
+        for (NSInteger i = 0; i < 16; i++) {
+            PZVolumeRowView *row = [[PZVolumeRowView alloc] initWithFrame:NSMakeRect(0, i * PZVolumeRowHeight, NSWidth(frame), PZVolumeRowHeight)];
+            row.autoresizingMask = NSViewWidthSizable;
+            row.hidden = YES;
+            [_doc addSubview:row];
+            [_rows addObject:row];
+        }
+        _scroll.documentView = _doc;
+        [self addSubview:_scroll];
+    }
+    return self;
+}
+- (NSInteger)reloadWithVolumes:(NSArray *)volumes {
+    NSArray *sorted = [volumes sortedArrayUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
+        NSInteger ka = (NSInteger)PZNum(a, @"kind"), kb = (NSInteger)PZNum(b, @"kind");
+        if (ka != kb) return ka < kb ? NSOrderedAscending : NSOrderedDescending;
+        return [PZStr(a, @"name") localizedCaseInsensitiveCompare:PZStr(b, @"name")];
+    }];
+    NSInteger n = MIN((NSInteger)sorted.count, (NSInteger)_rows.count);
+    for (NSInteger i = 0; i < (NSInteger)_rows.count; i++) {
+        PZVolumeRowView *row = _rows[(NSUInteger)i];
+        row.hidden = i >= n;
+        if (i >= n) continue;
+        NSDictionary *v = sorted[(NSUInteger)i];
+        NSInteger kind = (NSInteger)PZNum(v, @"kind");
+        NSString *fs = PZVolumeFSLabel(PZStr(v, @"fs"));
+        NSString *mount = PZStr(v, @"mount");
+        NSString *name = PZStr(v, @"name");
+        if ([mount isEqualToString:@"/"]) name = _bootName;
+        if (name.length == 0) name = mount.length > 0 ? [mount lastPathComponent] : @"—";
+        double total = PZNum(v, @"total"), avail = PZNum(v, @"available");
+        double used = MAX(0.0, total - avail);
+        double fraction = total > 0.0 ? MIN(1.0, MAX(0.0, used / total)) : -1.0;
+        NSString *detail = total > 0.0
+            ? [NSString stringWithFormat:@"%@ · %@ · %@", fs, PZVolumeKindLabel(kind), PZLocFormat(@"free.of", PZFormatBytes(avail, NO), PZFormatBytes(total, NO))]
+            : [NSString stringWithFormat:@"%@ · %@ · —", fs, PZVolumeKindLabel(kind)];
+        NSString *percent = total > 0.0 ? PZFormatPercent(used * 100.0 / total) : @"—";
+        NSColor *color = kind == 2 ? PZAccent(PZAccentNetwork) : PZAccent(PZAccentDisk);
+        NSString *symbol = kind == 0 ? @"internaldrive" : (kind == 2 ? @"network" : @"externaldrive");
+        [row configureName:name detail:detail percent:percent fraction:fraction color:color symbol:symbol];
+        row.frame = NSMakeRect(0, i * PZVolumeRowHeight, NSWidth(_scroll.bounds), PZVolumeRowHeight);
+    }
+    if (n == 0) {
+        PZVolumeRowView *row = _rows[0];
+        row.hidden = NO;
+        [row configureName:@"—" detail:@"—" percent:@"—" fraction:-1.0 color:PZSecondaryText() symbol:@"internaldrive"];
+    }
+    NSInteger visible = MIN(MAX(n, 1), _maxVisible);
+    _scroll.frame = NSMakeRect(0, 26, NSWidth(self.bounds), visible * PZVolumeRowHeight);
+    _doc.frame = NSMakeRect(0, 0, NSWidth(_scroll.bounds), MAX(1, n) * PZVolumeRowHeight);
+    return visible;
+}
 @end
 
 static NSView *PZMakeEmptyState(NSRect frame, NSString *symbol, NSString *title, NSString *subtitle, NSString *mono) {
@@ -2518,74 +2674,60 @@ static PZPageView *PZBuildMemory(PZApplyBlock *outApply) {
 
 static PZPageView *PZBuildDisk(PZApplyBlock *outApply) {
     PZPageView *page = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, 476)];
-    PZCardView *capCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 132)];
-    [page addSubview:capCard];
-    NSTextField *capCap = PZCaptionLabel(PZLoc(@"capacity"), nil);
-    capCap.frame = NSMakeRect(14, 10, 240, 14);
-    [capCard addSubview:capCap];
-    NSTextField *capMain = PZAddLabel(capCard, NSMakeRect(14, 28, 340, 24), @"—", PZDigits(17.0, NSFontWeightSemibold), NSColor.labelColor);
-    PZStackedBarView *bar = [[PZStackedBarView alloc] initWithFrame:NSMakeRect(14, 62, 340, 10)];
-    [capCard addSubview:bar];
-    NSTextField *capLeft = PZAddLabel(capCard, NSMakeRect(14, 82, 170, 16), @"", PZText(11.0, NSFontWeightRegular), PZSecondaryText());
-    NSTextField *capRight = PZAddRightLabel(capCard, NSMakeRect(184, 82, 170, 16), @"", PZText(11.0, NSFontWeightRegular), PZAccent(PZAccentDisk));
-    NSTextField *smartCap = PZAddLabel(capCard, NSMakeRect(14, 106, 80, 14), [PZLoc(@"smart") uppercaseString], PZText(9.0, NSFontWeightSemibold), PZTertiaryText());
-    NSTextField *smartVal = PZAddRightLabel(capCard, NSMakeRect(140, 104, 214, 16), @"—", PZDigits(11.0, NSFontWeightSemibold), PZSecondaryText());
-    (void)smartCap;
+    PZVolumesCard *volCard = [[PZVolumesCard alloc] initWithFrame:NSMakeRect(0, 0, 368, 34.0 + 4.0 * PZVolumeRowHeight) maxVisible:4];
+    [page addSubview:volCard];
 
-    PZCardView *actCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 142, 368, 200)];
+    PZCardView *actCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 204, 368, 142)];
     [page addSubview:actCard];
     NSTextField *actCap = PZCaptionLabel(PZLoc(@"disk.activity"), nil);
-    actCap.frame = NSMakeRect(14, 10, 300, 14);
+    actCap.frame = NSMakeRect(14, 6, 300, 14);
     [actCard addSubview:actCap];
-    PZDotView *readDot = [[PZDotView alloc] initWithFrame:NSMakeRect(14, 38, 7, 7)]; readDot.color = PZAccent(PZAccentDisk);
+    PZDotView *readDot = [[PZDotView alloc] initWithFrame:NSMakeRect(14, 34, 7, 7)]; readDot.color = PZAccent(PZAccentDisk);
     [actCard addSubview:readDot];
-    PZAddLabel(actCard, NSMakeRect(26, 33, 110, 15), PZLoc(@"read"), PZText(11.0, NSFontWeightMedium), PZSecondaryText());
-    NSTextField *readVal = PZAddLabel(actCard, NSMakeRect(14, 50, 170, 30), @"—", PZDigits(23.0, NSFontWeightSemibold), PZAccent(PZAccentDisk));
-    PZDotView *writeDot = [[PZDotView alloc] initWithFrame:NSMakeRect(190, 38, 7, 7)]; writeDot.color = PZSecondarySeriesColor();
+    PZAddLabel(actCard, NSMakeRect(26, 29, 110, 15), PZLoc(@"read"), PZText(10.5, NSFontWeightMedium), PZSecondaryText());
+    NSTextField *readVal = PZAddLabel(actCard, NSMakeRect(14, 44, 170, 28), @"—", PZDigits(21.0, NSFontWeightSemibold), PZAccent(PZAccentDisk));
+    PZDotView *writeDot = [[PZDotView alloc] initWithFrame:NSMakeRect(190, 34, 7, 7)]; writeDot.color = PZSecondarySeriesColor();
     [actCard addSubview:writeDot];
-    PZAddLabel(actCard, NSMakeRect(202, 33, 110, 15), PZLoc(@"write"), PZText(11.0, NSFontWeightMedium), PZSecondaryText());
-    NSTextField *writeVal = PZAddLabel(actCard, NSMakeRect(190, 50, 164, 30), @"—", PZDigits(23.0, NSFontWeightSemibold), NSColor.labelColor);
-    PZBarChartView *chart = [[PZBarChartView alloc] initWithFrame:NSMakeRect(14, 92, 340, 94)];
+    PZAddLabel(actCard, NSMakeRect(202, 29, 110, 15), PZLoc(@"write"), PZText(10.5, NSFontWeightMedium), PZSecondaryText());
+    NSTextField *writeVal = PZAddLabel(actCard, NSMakeRect(190, 44, 164, 28), @"—", PZDigits(21.0, NSFontWeightSemibold), NSColor.labelColor);
+    PZBarChartView *chart = [[PZBarChartView alloc] initWithFrame:NSMakeRect(14, 82, 340, 50)];
     chart.mirrored = YES; chart.minScale = 1024.0; chart.color = PZAccent(PZAccentDisk); chart.secondColor = PZSecondarySeriesColor(); chart.slotCount = 60;
     [actCard addSubview:chart];
 
-    PZCardView *totCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 352, 368, 124)];
+    PZCardView *totCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 356, 368, 120)];
     [page addSubview:totCard];
     NSTextField *totCap = PZCaptionLabel(PZLoc(@"io.totals"), nil);
-    totCap.frame = NSMakeRect(14, 10, 300, 14);
+    totCap.frame = NSMakeRect(14, 6, 300, 14);
     [totCard addSubview:totCap];
-    NSArray<NSString *> *rowKeys = @[@"read.total", @"write.total", @"capacity.total", @"available"];
+    NSArray<NSString *> *rowKeys = @[@"smart", @"read.total", @"write.total", @"capacity.total", @"available"];
     NSMutableArray<PZKeyValueRow *> *rows = [NSMutableArray array];
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 5; i++) {
         PZKeyValueRow *row = [[PZKeyValueRow alloc] initWithTitle:PZLoc(rowKeys[i]) value:@"—" valueWidth:140];
-        row.frame = NSMakeRect(14, 30 + i * 22, 340, 22);
+        row.frame = NSMakeRect(14, 23 + i * 19, 340, 19);
         [totCard addSubview:row];
         [rows addObject:row];
     }
 
     *outApply = ^(NSDictionary *snap) {
         NSDictionary *d = PZDict(snap, @"disk");
-        double total = PZNum(d, @"total"), avail = PZNum(d, @"available");
-        double used = MAX(0.0, total - avail);
-        double freePct = total > 0 ? avail / total * 100.0 : 0.0;
-        capMain.stringValue = PZLocFormat(@"free.of", PZFormatBytes(avail, NO), PZFormatBytes(total, NO));
-        capMain.accessibilityLabel = capMain.stringValue;
-        [bar setValues:@[@(used), @(avail)] colors:@[PZAccent(PZAccentDisk)]];
-        capLeft.stringValue = PZLocFormat(@"used.bytes", PZFormatBytes(used, NO));
-        capRight.stringValue = [NSString stringWithFormat:@"%@ (%.0f%%)", PZLocFormat(@"free.bytes", PZFormatBytes(avail, NO)), freePct];
-        NSString *smartKey = PZStr(d, @"smart_key");
-        smartVal.stringValue = PZLoc(smartKey);
-        smartVal.textColor = [smartKey isEqualToString:@"smart.verified"] ? PZAccent(PZAccentCPU)
-            : ([smartKey isEqualToString:@"smart.failing"] ? PZAccent(PZAccentTemperature) : PZSecondaryText());
-        smartVal.accessibilityLabel = [NSString stringWithFormat:@"%@: %@", PZLoc(@"smart"), smartVal.stringValue];
+        NSInteger visible = [volCard reloadWithVolumes:PZArr(d, @"volumes")];
+        CGFloat volH = 34.0 + visible * PZVolumeRowHeight;
+        volCard.frame = NSMakeRect(0, 0, 368, volH);
+        CGFloat actY = volH + 10.0;
+        CGFloat actH = MAX(96.0, 346.0 - actY);
+        actCard.frame = NSMakeRect(0, actY, 368, actH);
+        chart.frame = NSMakeRect(14, 82, 340, MAX(18.0, actH - 90.0));
         double rd = PZNum(d, @"read_bps"), wr = PZNum(d, @"write_bps");
         readVal.stringValue = PZFormatBytes(rd, YES);
         writeVal.stringValue = PZFormatBytes(wr, YES);
         [chart updateValues:PZArr(d, @"read_history") second:PZArr(d, @"write_history")];
-        rows[0].valueLabel.stringValue = PZFormatBytes(PZNum(d, @"read_total"), NO);
-        rows[1].valueLabel.stringValue = PZFormatBytes(PZNum(d, @"write_total"), NO);
-        rows[2].valueLabel.stringValue = PZFormatBytes(total, NO);
-        rows[3].valueLabel.stringValue = PZFormatBytes(avail, NO);
+        NSString *smartKey = PZStr(d, @"smart_key");
+        rows[0].valueLabel.stringValue = PZLoc(smartKey);
+        rows[0].valueLabel.textColor = [smartKey isEqualToString:@"smart.verified"] ? PZAccent(PZAccentCPU) : ([smartKey isEqualToString:@"smart.failing"] ? PZAccent(PZAccentTemperature) : PZSecondaryText());
+        rows[1].valueLabel.stringValue = PZFormatBytes(PZNum(d, @"read_total"), NO);
+        rows[2].valueLabel.stringValue = PZFormatBytes(PZNum(d, @"write_total"), NO);
+        rows[3].valueLabel.stringValue = PZFormatBytes(PZNum(d, @"total"), NO);
+        rows[4].valueLabel.stringValue = PZFormatBytes(PZNum(d, @"available"), NO);
     };
     return page;
 }
@@ -3981,26 +4123,10 @@ static PZPageView *PZBuildDetailedMemory(PZApplyBlock *outApply) {
 
 static PZPageView *PZBuildDetailedDisk(PZApplyBlock *outApply) {
     PZPageView *page = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, 632)];
-    PZCardView *capCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 152)];
-    [page addSubview:capCard];
-    PZRingView *ring = [[PZRingView alloc] initWithFrame:NSMakeRect(16, 24, 96, 96)];
-    ring.ringWidth = 8.5; ring.valueFontSize = 22.0; ring.captionFontSize = 8.0;
-    ring.captionText = PZLoc(@"used"); ring.accent = PZAccent(PZAccentDisk); [capCard addSubview:ring];
-    NSURL *volumeURL = [NSURL fileURLWithPath:@"/"];
-    NSDictionary *volumeValues = [volumeURL resourceValuesForKeys:@[NSURLVolumeNameKey] error:NULL];
-    id volumeValue = volumeValues[NSURLVolumeNameKey];
-    NSString *volumeName = [volumeValue isKindOfClass:NSString.class] && [(NSString *)volumeValue length] > 0 ? volumeValue : PZLoc(@"disk");
-    PZAddLabel(capCard, NSMakeRect(130, 16, 224, 18), volumeName, PZText(13.0, NSFontWeightSemibold), NSColor.labelColor);
-    NSTextField *capMain = PZAddLabel(capCard, NSMakeRect(130, 40, 224, 18), @"—", PZDigits(13.0, NSFontWeightSemibold), NSColor.labelColor);
-    NSTextField *capLeft = PZAddLabel(capCard, NSMakeRect(130, 62, 224, 15), @"", PZText(10.5, NSFontWeightRegular), PZSecondaryText());
-    NSTextField *capRight = PZAddLabel(capCard, NSMakeRect(130, 82, 224, 15), @"", PZText(10.5, NSFontWeightRegular), PZAccent(PZAccentDisk));
-    PZStackedBarView *bar = [[PZStackedBarView alloc] initWithFrame:NSMakeRect(130, 110, 224, 8)];
-    [capCard addSubview:bar];
-    NSTextField *smartCap = PZAddLabel(capCard, NSMakeRect(14, 128, 80, 14), [PZLoc(@"smart") uppercaseString], PZText(8.5, NSFontWeightSemibold), PZTertiaryText());
-    (void)smartCap;
-    NSTextField *smartVal = PZAddRightLabel(capCard, NSMakeRect(140, 126, 214, 16), @"—", PZDigits(11.0, NSFontWeightSemibold), PZSecondaryText());
+    PZVolumesCard *volCard = [[PZVolumesCard alloc] initWithFrame:NSMakeRect(0, 0, 368, 34.0 + 5.0 * PZVolumeRowHeight) maxVisible:5];
+    [page addSubview:volCard];
 
-    PZCardView *actCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 160, 368, 196)];
+    PZCardView *actCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 204, 368, 322)];
     [page addSubview:actCard];
     NSTextField *actCap = PZCaptionLabel(PZLoc(@"disk.activity"), nil);
     actCap.frame = NSMakeRect(12, 6, 300, 14); [actCard addSubview:actCap];
@@ -4010,45 +4136,25 @@ static PZPageView *PZBuildDetailedDisk(PZApplyBlock *outApply) {
     PZDotView *writeDot = [[PZDotView alloc] initWithFrame:NSMakeRect(190, 34, 7, 7)]; writeDot.color = PZSecondarySeriesColor(); [actCard addSubview:writeDot];
     PZAddLabel(actCard, NSMakeRect(202, 29, 110, 15), PZLoc(@"write"), PZText(11.0, NSFontWeightMedium), PZSecondaryText());
     NSTextField *writeVal = PZAddLabel(actCard, NSMakeRect(190, 46, 166, 30), @"—", PZDigits(23.0, NSFontWeightSemibold), NSColor.labelColor);
-    PZBarChartView *ioChart = [[PZBarChartView alloc] initWithFrame:NSMakeRect(12, 86, 344, 98)];
+    PZBarChartView *ioChart = [[PZBarChartView alloc] initWithFrame:NSMakeRect(12, 86, 344, 226)];
     ioChart.mirrored = YES; ioChart.minScale = 1024.0; ioChart.slotCount = 60; ioChart.grid = YES;
     ioChart.color = PZAccent(PZAccentDisk); ioChart.secondColor = PZSecondarySeriesColor(); [actCard addSubview:ioChart];
 
-    NSMutableArray<NSTextField *> *gridVals = PZAddMetricGrid(page, 364, 96, @"detail.cap.disk", PZDetailFooterLabelKeys(4), 4);
-
-    PZCardView *detCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 468, 368, 164)];
-    [page addSubview:detCard];
-    NSTextField *detCap = PZCaptionLabel(PZLoc(@"io.totals"), nil);
-    detCap.frame = NSMakeRect(12, 6, 300, 14); [detCard addSubview:detCap];
-    NSArray<NSString *> *rowKeys = @[@"capacity.total", @"available", @"read.total", @"write.total", @"detail.peakread", @"detail.peakwrite"];
-    NSMutableArray<PZKeyValueRow *> *rows = [NSMutableArray array];
-    for (int i = 0; i < 6; i++) {
-        PZKeyValueRow *row = [[PZKeyValueRow alloc] initWithTitle:PZLoc(rowKeys[i]) value:@"—" valueWidth:150];
-        row.frame = NSMakeRect(12, 26 + i * 21, 344, 20); [detCard addSubview:row]; [rows addObject:row];
-    }
+    NSMutableArray<NSTextField *> *gridVals = PZAddMetricGrid(page, 536, 96, @"detail.cap.disk", PZDetailFooterLabelKeys(4), 4);
 
     *outApply = ^(NSDictionary *snap) {
         NSDictionary *d = PZDict(snap, @"disk");
-        double total = PZNum(d, @"total"), avail = PZNum(d, @"available");
-        double used = MAX(0.0, total - avail), usedPct = total > 0.0 ? used * 100.0 / total : 0.0;
-        ring.progress = total > 0.0 ? used / total : 0.0; ring.valueText = PZFormatPercent(usedPct);
-        capMain.stringValue = PZLocFormat(@"free.of", PZFormatBytes(avail, NO), PZFormatBytes(total, NO));
-        capLeft.stringValue = PZLocFormat(@"used.bytes", PZFormatBytes(used, NO));
-        capRight.stringValue = [NSString stringWithFormat:@"%@ (%.0f%%)", PZLocFormat(@"free.bytes", PZFormatBytes(avail, NO)), total > 0.0 ? avail / total * 100.0 : 0.0];
-        [bar setValues:@[@(used), @(avail)] colors:@[PZAccent(PZAccentDisk), PZAccent(PZAccentNeutral)]];
-        NSString *smartKey = PZStr(d, @"smart_key");
-        smartVal.stringValue = PZLoc(smartKey);
-        smartVal.textColor = [smartKey isEqualToString:@"smart.verified"] ? PZAccent(PZAccentCPU) : ([smartKey isEqualToString:@"smart.failing"] ? PZAccent(PZAccentTemperature) : PZSecondaryText());
+        NSInteger visible = [volCard reloadWithVolumes:PZArr(d, @"volumes")];
+        CGFloat volH = 34.0 + visible * PZVolumeRowHeight;
+        volCard.frame = NSMakeRect(0, 0, 368, volH);
+        CGFloat actY = volH + 10.0;
+        CGFloat actH = MAX(96.0, 526.0 - actY);
+        actCard.frame = NSMakeRect(0, actY, 368, actH);
+        ioChart.frame = NSMakeRect(12, 86, 344, MAX(18.0, actH - 96.0));
         double rd = PZNum(d, @"read_bps"), wr = PZNum(d, @"write_bps");
         readVal.stringValue = PZFormatBytes(rd, YES); writeVal.stringValue = PZFormatBytes(wr, YES);
         [ioChart updateValues:PZArr(d, @"read_history") second:PZArr(d, @"write_history")];
         PZApplyMetricValues(gridVals, PZDetailFooterValues(4, snap));
-        rows[0].valueLabel.stringValue = PZFormatBytes(total, NO);
-        rows[1].valueLabel.stringValue = PZFormatBytes(avail, NO);
-        rows[2].valueLabel.stringValue = PZFormatBytes(PZNum(d, @"read_total"), NO);
-        rows[3].valueLabel.stringValue = PZFormatBytes(PZNum(d, @"write_total"), NO);
-        rows[4].valueLabel.stringValue = PZFormatBytes(PZDetailArrExtreme(PZArr(d, @"read_history"), YES), YES);
-        rows[5].valueLabel.stringValue = PZFormatBytes(PZDetailArrExtreme(PZArr(d, @"write_history"), YES), YES);
     };
     return page;
 }
@@ -4911,7 +5017,9 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 
 static NSString *PZEmbeddedChangelog(void) {
     if (PZIsHungarian()) {
-        return @"## Prism 1.3.0\n"
+        return @"## Prism 1.4.0\n"
+               "- Tároló: a Lemez oldal minden felcsatolt kötetet felsorol (rendszer, külső SSD/HDD/NVMe, hálózati/NAS) használati sávval, szabad hellyel és típussal; alatta az olvasási/írási aktivitás és a S.M.A.R.T. részletek.\n\n"
+               "## Prism 1.3.0\n"
                "- Érzékelők: a Részletes Érzékelők oldal névvel ellátott hőmérséklet-sorokat mutat mini ring-mérőkkel — CPU E/P-magok, Grafika, Apple SSD, Légáram, Memória, Wi-Fi és Akkumulátor, ha a hardver kínálja —, valamint kompakt ventilátorvezérlést.\n\n"
                "## Prism 1.2.0\n"
                "- Menüsáv-témák a Beállítások → Megjelenés alatt: Glass, OLED (feketébe olvadó, majdnem fekete kapszula), Grafit és Keret nélküli.\n"
@@ -4936,7 +5044,9 @@ static NSString *PZEmbeddedChangelog(void) {
                "## Prism 1.0.0\n"
                "- Első nyilvános kiadás: 13 oldal, valós előzménygrafikonok, iStat-stílusú hover kártya, Liquid Glass panel és univerzális arm64 + x86_64 build.\n";
     }
-    return @"## Prism 1.3.0\n"
+    return @"## Prism 1.4.0\n"
+           "- Storage: the Disk page lists every mounted volume (boot, external SSD/HDD/NVMe, network/NAS) with usage bar, free space and type, above the read/write activity and SMART details.\n\n"
+           "## Prism 1.3.0\n"
            "- Sensors: the Detailed Sensors page now shows named temperature rows with mini ring gauges — per-core CPU Efficiency/Performance sensors, Graphics, Apple SSD, Airflow, Memory, Wi-Fi and Battery when the hardware exposes them — plus compact fan controls.\n\n"
            "## Prism 1.2.0\n"
            "- Menu bar themes under Settings → Appearance: Glass, OLED (a near-black capsule that blends into a black menu bar), Graphite and Bare.\n"

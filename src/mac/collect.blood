@@ -63,6 +63,8 @@ pub shareable extern service HostStats {
     @target(os: "macos")
     priv fn disk_info(mut out: DiskInfoRaw) -> i32 = "prism_disk_info";
     @target(os: "macos")
+    priv fn disk_volumes(@ptr mut names: [u8], @ptr mut mounts: [u8], @ptr mut fstypes: [u8], @ptr mut kinds: [i32], @ptr mut totals: [u64], @ptr mut available: [u64], max: i32) -> i32 = "prism_disk_volumes";
+    @target(os: "macos")
     priv fn gpu_info(mut out: GpuInfoRaw) -> i32 = "prism_gpu_info";
     @target(os: "macos")
     priv fn battery_info(mut out: BatteryInfoRaw) -> i32 = "prism_battery_info";
@@ -127,6 +129,50 @@ pub fn macmon_path() -> str needs { HostStats } {
 test "c bytes decode" {
     let buf: [u8; 8] = [65u8, 66u8, 0u8, 67u8, 0u8, 0u8, 0u8, 0u8]
     assert c_bytes_to_str(buf) == "AB"
+}
+
+/// One mounted user-visible volume (boot, external SSD/HDD/NVMe or network/NAS).
+@derive(std.Json)
+pub struct VolumeInfo {
+    pub name: str = "",
+    pub mount: str = "",
+    pub fs: str = "",
+    pub kind: i32 = 0i32,
+    pub total: u64 = 0u64,
+    pub available: u64 = 0u64,
+}
+
+/// Enumerates all mounted user-visible volumes via getfsstat (max 16).
+pub fn disk_volumes() -> Vec<VolumeInfo> needs { HostStats } {
+    let out: Vec<VolumeInfo> = []
+    let max: u64 = 16u64
+    let names: Vec<u8> = Vec.filled<u8>(max * 64u64, 0u8)
+    let mounts: Vec<u8> = Vec.filled<u8>(max * 256u64, 0u8)
+    let fstypes: Vec<u8> = Vec.filled<u8>(max * 32u64, 0u8)
+    let kinds: Vec<i32> = Vec.filled<i32>(max, 0i32)
+    let totals: Vec<u64> = Vec.filled<u64>(max, 0u64)
+    let avail: Vec<u64> = Vec.filled<u64>(max, 0u64)
+    let nbuf: [u8] = names.slice_mut(0u64, max * 64u64)
+    let mbuf: [u8] = mounts.slice_mut(0u64, max * 256u64)
+    let fbuf: [u8] = fstypes.slice_mut(0u64, max * 32u64)
+    let kbuf: [i32] = kinds.slice_mut(0u64, max)
+    let tbuf: [u64] = totals.slice_mut(0u64, max)
+    let abuf: [u64] = avail.slice_mut(0u64, max)
+    let count: i32 = HostStats.disk_volumes(mut nbuf, mut mbuf, mut fbuf, mut kbuf, mut tbuf, mut abuf, 16)
+    if count <= 0 { return out }
+    let n: u64 = if count.to_u64() > max { max } else { count.to_u64() }
+    for i in 0..n {
+        let nOff: u64 = i * 64u64
+        let mOff: u64 = i * 256u64
+        let fOff: u64 = i * 32u64
+        let name: str = c_bytes_to_str(nbuf[nOff..nOff + 64u64]).clone()
+        let mount: str = c_bytes_to_str(mbuf[mOff..mOff + 256u64]).clone()
+        let fs: str = c_bytes_to_str(fbuf[fOff..fOff + 32u64]).clone()
+        out.push(VolumeInfo {
+            name, mount, fs, kind: kinds[i], total: totals[i], available: avail[i],
+        })
+    }
+    out
 }
 
 /// A Bluetooth accessory with a battery percentage.

@@ -6,7 +6,7 @@
     en: {
       "skip": "Skip to content",
       "nav.panels": "Panels", "nav.performance": "Performance", "nav.inside": "Inside", "nav.install": "Install",
-      "hero.status": "macOS 15+ · Universal · v1.3.0",
+      "hero.status": "macOS 15+ · Universal · v1.4.0",
       "hero.title": "A calm instrument panel for the macOS menu bar.",
       "hero.lead": "Prism reads the Mac’s sensors, memory, network, power and weather in one native panel. Thirteen pages, real 60-sample history, hover statistics card, Liquid Glass on macOS 26 and later — and 2.0% idle CPU on an M4 Max.",
       "hero.download": "Download Prism", "hero.source": "View source", "hero.build": "Build from source",
@@ -19,7 +19,7 @@
       "cap.dashboard": "Compact combined view: CPU user/system histogram, pressure and memory rings, disk, network sparkline, mini rings and battery.",
       "cap.cpu": "Per-core usage, load averages, a 60-second graph and the top five CPU processes.",
       "cap.memory": "Pressure, swap, a four-way breakdown and the apps using the most memory.",
-      "cap.disk": "Capacity, SMART status, read and write activity, and totals since launch.",
+      "cap.disk": "Every mounted volume — internal, external SSD/HDD/NVMe and network/NAS — with usage, free space and type, plus read/write activity, SMART and totals.",
       "cap.network": "Live rates, a mirrored bandwidth graph, local and public IP, latency and connectivity.",
       "cap.gpu": "Device, renderer and tiler usage, GPU memory, temperature and clock.",
       "cap.battery": "Charge and health rings, state-colored history bars, battery power, temperature, capacity, energy mode, cycles and Bluetooth batteries.",
@@ -41,6 +41,8 @@
 
       "nav.changelog": "Changelog",
       "ch.kicker": "Changelog", "ch.title": "What’s new in Prism.", "ch.lead": "Release notes for the latest versions. Prism checks GitHub Releases automatically every 24 hours, or on demand from Settings → Updates.", "ch.latest": "Latest",
+      "ch.140.b1": "Storage: the Disk page now lists every mounted volume — internal boot, external SSD/HDD/NVMe volumes and network/NAS volumes — with icon, filesystem, type, used percentage, free-of-total space and a usage bar.",
+      "ch.140.b2": "The read/write activity chart, SMART status and detailed storage metrics stay below the list; the volume list scrolls when more than five volumes are mounted.",
       "ch.130.b1": "Sensors: the Detailed Sensors page now leads with a named temperature list and mini ring gauges — Airflow, per-core CPU Efficiency/Performance sensors, Graphics, Apple SSD, Memory, Wi-Fi and Battery when the hardware exposes them.",
       "ch.130.b2": "Compact fan cards with RPM, target/range summary, range bar and Auto / Quiet / Balanced / Max presets sit below the list.",
       "ch.120.b1": "Menu bar themes under Settings → Appearance: Glass, OLED (a near-black capsule that blends into a black menu bar), Graphite and Bare.",
@@ -111,7 +113,7 @@
       "in.github": "Browse the source",
 
       "inst.kicker": "Install", "inst.title": "Download it, or build it in four commands.",
-      "inst.dl.title": "Prism 1.3.0 for macOS",
+      "inst.dl.title": "Prism 1.4.0 for macOS",
       "inst.dl.body": "Universal app for Apple Silicon and Intel, macOS 15 or later. Ad-hoc signed: if Gatekeeper asks, right-click the app in Finder and choose Open.",
       "inst.dl.button": "Download from GitHub Releases",
       "inst.dl.note": "The archive contains Prism.app and bundled macmon on Apple Silicon, so temperatures, SMC rails, clocks, activity and per-block power work out of the box.",
@@ -126,7 +128,7 @@
     hu: {
       "skip": "Ugrás a tartalomra",
       "nav.panels": "Panelek", "nav.performance": "Teljesítmény", "nav.inside": "Működés", "nav.install": "Telepítés",
-      "hero.status": "macOS 15+ · Univerzális · v1.3.0",
+      "hero.status": "macOS 15+ · Univerzális · v1.4.0",
       "hero.title": "Nyugodt műszerfal a macOS menüsávjában.",
       "hero.lead": "A Prism egyetlen natív panelen olvassa a Mac érzékelőit, memóriáját, hálózatát, energiáját és az időjárást. Tizenhárom oldal, valódi 60 mintás előzmény, hover statisztika-kártya, Liquid Glass a macOS 26-tól — és 2,0% tétlen CPU egy M4 Maxon.",
       "hero.download": "Prism letöltése", "hero.source": "Forráskód", "hero.build": "Fordítás forrásból",
@@ -139,7 +141,7 @@
       "cap.dashboard": "Kompakt egyesített nézet: CPU felhasználó/rendszer hisztogram, terhelés- és memória-ringek, lemez, hálózati sparkline, mini ringek és akkumulátor.",
       "cap.cpu": "Magonkénti használat, terhelési átlagok, 60 másodperces grafikon és a top öt CPU-folyamat.",
       "cap.memory": "Nyomás, swap, négyszínű bontás és a legtöbb memóriát fogyasztó alkalmazások.",
-      "cap.disk": "Kapacitás, S.M.A.R.T. állapot, olvasási és írási aktivitás, indulás óta összesen.",
+      "cap.disk": "Minden felcsatolt kötet — belső, külső SSD/HDD/NVMe és hálózati/NAS — használtsággal, szabad hellyel és típussal, valamint olvasási/írási aktivitás, S.M.A.R.T. és összesítők.",
       "cap.network": "Élő sebességek, tükrözött sávszélesség-grafikon, helyi és nyilvános IP, késleltetés és elérhetőség.",
       "cap.gpu": "Device, renderer és tiler használat, GPU-memória, hőmérséklet és órajel.",
       "cap.battery": "Töltöttség- és állapot-ring, állapot szerint színezett előzmény, teljesítmény, hőmérséklet, kapacitás, energiamód, ciklusok és Bluetooth-akkuk.",
@@ -161,6 +163,8 @@
 
       "nav.changelog": "Változásnapló",
       "ch.kicker": "Változásnapló", "ch.title": "Újdonságok a Prismben.", "ch.lead": "Kiadási jegyzetek a legújabb verziókhoz. A Prism 24 óránként automatikusan, vagy a Beállítások → Frissítések alatt kézzel is ellenőrzi a GitHub kiadásokat.", "ch.latest": "Legújabb",
+      "ch.140.b1": "Tároló: a Lemez oldal mostantól minden felcsatolt kötetet felsorol — belső rendszerkötet, külső SSD/HDD/NVMe és hálózati/NAS kötetek — ikonnal, fájlrendszerrel, típussal, használtsággal, szabad/összes hellyel és használati sávval.",
+      "ch.140.b2": "Az olvasási/írási grafikon, a S.M.A.R.T. állapot és a részletes tárolási mutatók a lista alatt maradnak; a kötetlista görgethető, ha ötnél több kötet van felcsatolva.",
       "ch.130.b1": "Érzékelők: a Részletes Érzékelők oldal névvel ellátott hőmérséklet-listát és mini ring-mérőket mutat — Légáram, CPU E/P-magok, Grafika, Apple SSD, Memória, Wi-Fi és Akkumulátor, ha a hardver kínálja.",
       "ch.130.b2": "Alatta kompakt ventilátor-kártyák RPM-mel, cél/tartomány összegzéssel, tartománysávval és Auto/Quiet/Balanced/Max presetekkel.",
       "ch.120.b1": "Menüsáv-témák a Beállítások → Megjelenés alatt: Glass, OLED (feketébe olvadó, majdnem fekete kapszula), Grafit és Keret nélküli.",
@@ -231,7 +235,7 @@
       "in.github": "Forráskód a GitHubon",
 
       "inst.kicker": "Telepítés", "inst.title": "Töltsd le, vagy fordítsd négy paranccsal.",
-      "inst.dl.title": "Prism 1.3.0 macOS-re",
+      "inst.dl.title": "Prism 1.4.0 macOS-re",
       "inst.dl.body": "Univerzális app Apple Siliconra és Intelre, macOS 15 vagy újabb. Ad-hoc aláírt: ha a Gatekeeper kérdez, jobb klikk az appra a Finderben, majd Megnyitás.",
       "inst.dl.button": "Letöltés a GitHub Releases oldalról",
       "inst.dl.note": "Az archívum a Prism.app-ot és Apple Siliconon a beépített macmont tartalmazza, így a hőmérsékletek, SMC-sínek, órajelek, aktivitás és blokkonkénti energia alapból működnek.",

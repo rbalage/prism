@@ -1,5 +1,10 @@
 # Changelog
 
+## Prism 1.4.0 — 2026-12-29
+
+- **All mounted volumes:** the Disk page now lists every browsable mounted volume — the boot volume, external SSD/HDD/NVMe volumes under `/Volumes`, and mounted network/NAS shares — with drive icon, filesystem, Boot/External/Network type, used percentage, free-of-total space and a usage bar. The list scrolls when more than five volumes are mounted (four in Minimal mode).
+- The read/write activity chart (sum of all block storage), SMART status and detailed storage metrics stay below the volume list.
+
 ## Prism 1.3.0 — 2026-12-29
 
 - **Temperature list:** the Detailed Sensors page now leads with an iStat-style temperature list with a mini ring gauge per row: Airflow, per-core CPU Efficiency/Performance sensors (curated SMC key groups per Apple Silicon family), Graphics, Apple SSD, Memory, Wi-Fi and Battery whenever the hardware exposes them. Only live sensors become rows, so a 12-core M4 Max shows 12 Performance Core rows while a base M4 shows fewer.

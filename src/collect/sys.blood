@@ -79,6 +79,7 @@ pub struct SystemData {
     pub disk_write_total: u64 = 0u64,
     pub disk_total: u64 = 0u64,
     pub disk_available: u64 = 0u64,
+    pub volumes: Vec<VolumeInfo> = [],
     pub net_rx_bps: f64 = 0.0,
     pub net_tx_bps: f64 = 0.0,
     pub net_rx_total: u64 = 0u64,
@@ -218,9 +219,10 @@ pub fn SystemCollector.collect(mut c: SystemCollector) -> SystemData needs { Mac
         physical_cores: c.host.physical_cores, p_cores: c.host.p_cores, e_cores: c.host.e_cores,
     }
 
-    // Disk I/O + capacity and network totals, all in-process.
+    // Disk I/O + capacity, mounted volumes and network totals, all in-process.
     let net: (u64, u64, i32) = net_totals()
     let disk: (u64, u64, u64, u64) = disk_info()
+    let volumes: Vec<VolumeInfo> = disk_volumes()
     c.disk_total = disk.2
     c.disk_available = disk.3
     if c.io_last_ns == 0u64 {
@@ -258,6 +260,7 @@ pub fn SystemCollector.collect(mut c: SystemCollector) -> SystemData needs { Mac
         disk_read_bps: c.disk_read_bps, disk_write_bps: c.disk_write_bps,
         disk_read_total: c.io_read, disk_write_total: c.io_write,
         disk_total: c.disk_total, disk_available: c.disk_available,
+        volumes,
         net_rx_bps: c.net_rx_bps, net_tx_bps: c.net_tx_bps,
         net_rx_total: c.io_rx, net_tx_total: c.io_tx, net_if_count: c.net_if_count,
         net_ip: c.net_ip.clone(), processes, temperatures: [],

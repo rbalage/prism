@@ -228,6 +228,51 @@ int prism_disk_info(PrismDiskInfo *out) {
     return 0;
 }
 
+// Enumerates user-visible mounted volumes: "/" (kind 0) plus every browsable
+// mount under /Volumes (kind 1 local, e.g. USB/Thunderbolt SSD/HDD/NVMe; kind 2
+// network/NAS). Fixed strides: names 64, mounts 256, fstypes 32 bytes.
+int32_t prism_disk_volumes(char *names, char *mounts, char *fstypes,
+                           int32_t *kinds, uint64_t *totals, uint64_t *available, int32_t max) {
+    if (names == NULL || mounts == NULL || fstypes == NULL || kinds == NULL ||
+        totals == NULL || available == NULL || max <= 0) return -1;
+    int count = getfsstat(NULL, 0, MNT_NOWAIT);
+    if (count <= 0) return 0;
+    struct statfs *buf = (struct statfs *)malloc((size_t)count * sizeof(struct statfs));
+    if (buf == NULL) return -1;
+    count = getfsstat(buf, count * (int)sizeof(struct statfs), MNT_NOWAIT);
+    int n = 0;
+    for (int i = 0; i < count && n < max; ++i) {
+        struct statfs *s = &buf[i];
+        const char *mnt = s->f_mntonname;
+        int kind = -1;
+        if (strcmp(mnt, "/") == 0) {
+            kind = 0;
+        } else if (strncmp(mnt, "/Volumes/", 9) == 0 && mnt[9] != '\0' && mnt[9] != '.') {
+            if ((s->f_flags & MNT_DONTBROWSE) != 0) continue;
+            kind = (s->f_flags & MNT_LOCAL) ? 1 : 2;
+        } else {
+            continue;
+        }
+        const char *base = strrchr(mnt, '/');
+        const char *name = (base != NULL && base[1] != '\0') ? base + 1 : "Macintosh HD";
+        char *dstN = names + n * 64;
+        char *dstM = mounts + n * 256;
+        char *dstF = fstypes + n * 32;
+        memset(dstN, 0, 64);
+        memset(dstM, 0, 256);
+        memset(dstF, 0, 32);
+        strncpy(dstN, name, 63);
+        strncpy(dstM, mnt, 255);
+        strncpy(dstF, s->f_fstypename, 31);
+        kinds[n] = kind;
+        totals[n] = (uint64_t)s->f_blocks * (uint64_t)s->f_bsize;
+        available[n] = (uint64_t)s->f_bavail * (uint64_t)s->f_bsize;
+        ++n;
+    }
+    free(buf);
+    return (int32_t)n;
+}
+
 static io_object_t prism_gpu_service = 0;
 static char prism_gpu_name[128];
 static char prism_gpu_metal[64];

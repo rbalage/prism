@@ -74,6 +74,16 @@ pub struct NetSnapshot {
 }
 
 @derive(std.Json)
+pub struct VolumeSnapshot {
+    pub name: str = "",
+    pub mount: str = "",
+    pub fs: str = "",
+    pub kind: i32 = 0i32,
+    pub total: u64 = 0u64,
+    pub available: u64 = 0u64,
+}
+
+@derive(std.Json)
 pub struct DiskSnapshot {
     pub smart_key: str = "smart.checking",
     pub read_bps: f64 = 0.0,
@@ -84,6 +94,7 @@ pub struct DiskSnapshot {
     pub write_total: u64 = 0u64,
     pub total: u64 = 0u64,
     pub available: u64 = 0u64,
+    pub volumes: Vec<VolumeSnapshot> = [],
 }
 
 @derive(std.Json)
@@ -364,6 +375,13 @@ pub fn build_snapshot(
     for f in fired.clone() {
         fired_rows.push(FiredAlert { kind: f.kind, value: f.value })
     }
+    let volume_rows: Vec<VolumeSnapshot> = []
+    for v in sys.volumes.clone() {
+        volume_rows.push(VolumeSnapshot {
+            name: v.name.clone(), mount: v.mount.clone(), fs: v.fs.clone(),
+            kind: v.kind, total: v.total, available: v.available,
+        })
+    }
     let mem_pct: f64 = (sys.mem_used_percent().to_f64() * 10.0 + 0.5).to_u64().to_f64() / 10.0
     let pressure_pct: f64 = (sys.mem_pressure_percent().to_f64() * 10.0 + 0.5).to_u64().to_f64() / 10.0
     let cpu_usage_pct: f64 = (sys.cpu.global.to_f64() * 10.0 + 0.5).to_u64().to_f64() / 10.0
@@ -403,6 +421,7 @@ pub fn build_snapshot(
             read_history: h.disk_read.to_f64(), write_history: h.disk_write.to_f64(),
             read_total: sys.disk_read_total, write_total: sys.disk_write_total,
             total: sys.disk_total, available: sys.disk_available,
+            volumes: volume_rows,
         },
         gpu: GpuSnapshot {
             available: gpu.available, name: gpu.name.clone(), metal: gpu.metal.clone(), cores: gpu.cores,
@@ -486,6 +505,7 @@ test "snapshot encodes to json with every section" {
     assert text.contains("\"pressure_pct\":40.0")
     assert text.contains("\"network\":")
     assert text.contains("\"disk\":")
+    assert text.contains("\"volumes\":[]")
     assert text.contains("\"gpu\":")
     assert text.contains("\"battery\":")
     assert text.contains("\"sensors\":")
