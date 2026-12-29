@@ -466,6 +466,20 @@
     langToggle.addEventListener("click", () => applyLang(lang === "en" ? "hu" : "en"));
   }
 
+  /* Changelog scroll fade */
+  const changelogBox = document.querySelector(".changelog-box");
+  const changelogViewport = document.querySelector(".changelog-viewport");
+  if (changelogBox && changelogViewport) {
+    const syncChangelogFade = () => {
+      const max = changelogBox.scrollHeight - changelogBox.clientHeight;
+      changelogViewport.classList.toggle("at-top", changelogBox.scrollTop <= 2);
+      changelogViewport.classList.toggle("at-bottom", changelogBox.scrollTop >= max - 2);
+    };
+    changelogBox.addEventListener("scroll", syncChangelogFade, { passive: true });
+    window.addEventListener("resize", syncChangelogFade, { passive: true });
+    syncChangelogFade();
+  }
+
   /* Init */
   applyLang(lang);
   selectPanel("overview", false);
