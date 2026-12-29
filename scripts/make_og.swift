@@ -36,7 +36,7 @@ func draw(_ text: String, x: CGFloat, y: CGFloat, size: CGFloat, weight: NSFont.
 let ink = nsColor(0.055, 0.125, 0.15)
 let ink2 = nsColor(0.25, 0.35, 0.39)
 let mint = nsColor(0.04, 0.49, 0.40)
-draw("macOS menu-bar system monitor", x: 190, y: 515, size: 22, weight: .medium, color: mint, tracking: 0.2)
+draw("macOS menu-bar system monitor", x: 190, y: 497, size: 22, weight: .medium, color: mint, tracking: 0.2)
 draw("Prism", x: 60, y: 350, size: 118, weight: .bold, color: ink, tracking: -3)
 draw("A calm instrument panel for the", x: 64, y: 275, size: 33, weight: .medium, color: ink2, tracking: -0.4)
 draw("macOS menu bar.", x: 64, y: 232, size: 33, weight: .medium, color: ink2, tracking: -0.4)
