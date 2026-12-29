@@ -44,7 +44,7 @@ More screenshots live in [`docs/screenshots/`](docs/screenshots/): all 13 pages 
 - **Power:** chip-power ring, CPU/GPU/ANE/System/All/RAM breakdown, P/E/GPU clocks and activity, 60-second power history and a clear empty state when `macmon` is missing.
 - **Weather & astronomy:** Open-Meteo without an API key (async `curl`, every 10 minutes); six preset cities (Budapest, London, New York, Los Angeles, Tokyo, Sydney) plus **Custom Location…** — enter a city name (geocoded through Open-Meteo) or coordinates as `lat, lon`. Current temperature, feels-like, WMO description and SF Symbol, daily high/low, wind and direction, humidity, pressure, cloud cover, precipitation and chance, **next 5 hours** and **next 4 days** forecast, sunrise/sunset and moon phase + illumination computed locally from the synodic cycle.
 - **Clock:** large local time, localized date, time zone, five world clocks and a month calendar with today marked.
-- **Alerts & rules:** five rules (CPU, memory pressure, free disk space, battery, temperature) with hold times and a cooldown. Thresholds are editable under Settings → Rules (CPU 70/80/90/95%, free disk 5/8/10/15%, battery 10/15/20/25%, temperature 85/90/95/100 °C) and cooldown can be set to 1, 5 or 15 minutes. Notifications are delivered through `UNUserNotificationCenter` and can be switched off.
+- **Alerts & rules:** five rules (CPU, memory pressure, free disk space, battery, temperature) with hold times and a cooldown. Every rule can be switched off individually with the checkbox on the Rules page or under Settings → Rules. Thresholds are editable under Settings → Rules (CPU 70/80/90/95%, free disk 5/8/10/15%, battery 10/15/20/25%, temperature 85/90/95/100 °C) and cooldown can be set to 1, 5 or 15 minutes. Notifications are delivered through `UNUserNotificationCenter` and can be switched off.
 
 **Interaction and customization**
 - Header: Pause/Resume, Refresh, Settings menu (appearance, °C/°F, weather location with Custom Location…, rule thresholds, menu bar mode, Pages visibility, Launch at Login via `SMAppService`, notification toggle). All preferences persist in `NSUserDefaults`.
@@ -100,7 +100,7 @@ The hot path spawns no helper processes; there is no `ioreg`/`df`/`netstat`/`pms
 
 ## Compatibility
 
-- **Universal release:** `build/Prism.app` is an `x86_64 arm64` universal binary; both slices target `minos 15.0` (verified with `otool -l`). The x86_64 slice also passed the 23-check native self-test under Rosetta 2 and rendered all 26 screenshots. Intel Macs (up to macOS 26 Tahoe) run the x86_64 slice natively; Apple Silicon runs the arm64 slice natively.
+- **Universal release:** `build/Prism.app` is an `x86_64 arm64` universal binary; both slices target `minos 15.0` (verified with `otool -l`). The x86_64 slice also passed the 24-check native self-test under Rosetta 2 and rendered all 26 screenshots. Intel Macs (up to macOS 26 Tahoe) run the x86_64 slice natively; Apple Silicon runs the arm64 slice natively.
 - **Local install is arm64-only by default:** `./scripts/build.sh --install` strips the Intel slice from `~/Applications/Prism.app`. macOS 27 warns after an x86_64 slice is launched under Rosetta (“App Update Required … will not open in macOS 28”); an arm64-only local install avoids that. Use `--install-universal` for a universal local install.
 - **Liquid Glass:** `NSGlassEffectView` on macOS 26+, `NSVisualEffectView` + toolbar buttons as fallback. Both paths pass `PRISM_LEGACY_UI=1` self-test.
 - **Desktop Mac:** no battery → empty state; the power tile appears on Overview and the Bluetooth card stays visible.
@@ -112,7 +112,7 @@ The hot path spawns no helper processes; there is no `ioreg`/`df`/`netstat`/`pms
 ## Build, test, run
 
 ```sh
-./scripts/build.sh                      # check + 35 tests + universal build -> build/Prism.app
+./scripts/build.sh                      # check + 36 tests + universal build -> build/Prism.app
 ./scripts/build.sh --install            # + arm64-only ~/Applications/Prism.app (recommended on Apple Silicon)
 ./scripts/build.sh --install-universal  # + universal ~/Applications/Prism.app (also for Intel Macs)
 BLOOD=/path/to/blood ./scripts/build.sh
@@ -124,9 +124,9 @@ Manual run / verification:
 ```sh
 BLOOD=~/.blood/toolchains/v0.0.25/blood
 $BLOOD check
-$BLOOD test                     # 35 tests (formatting, rules, weather + geocoding, moon, CPU breakdown, fan clamp, …)
+$BLOOD test                     # 36 tests (formatting, rules, weather + geocoding, moon, CPU breakdown, fan clamp, …)
 PRISM_SELFTEST=1 ~/Applications/Prism.app/Contents/MacOS/prism
-# -> SELFTEST RESULT pass=23 fail=0 (panel toggle, hover card open/close, 13 pages, menus, custom location, hidden pages, settings)
+# -> SELFTEST RESULT pass=24 fail=0 (panel toggle, hover card open/close, 13 pages, menus, custom location, hidden pages, rule toggles, settings)
 ```
 
 **Off-screen render harness:**
@@ -152,7 +152,7 @@ The GitHub Pages site lives in [`docs/`](docs/) and is served from the `main` br
 - Dashboard's pressure percentage is a Prism metric — wired, compressed and swapped memory as a share of physical RAM — while its colour follows the kernel memory-pressure level. The CPU User/System split is computed from the same Mach tick counters as total CPU usage.
 - S.M.A.R.T. reads the boot volume (`/`) only.
 - Bluetooth batteries only appear for connected accessories that expose IOKit battery properties; none was connected on the test machine, so only the empty state was verified live (collector and UI path are covered by compilation and unit-level checks).
-- The rule editor offers preset thresholds and cooldowns in Settings → Rules; hold times and the memory-pressure threshold are fixed. Delivery through `UNUserNotificationCenter` could not be verified end-to-end automatically because it depends on a system permission prompt; the rule engine and alert states are unit- and UI-tested.
+- Each rule has its own on/off toggle on the Rules page and in Settings → Rules; thresholds and cooldowns are presets and hold times and the memory-pressure threshold are fixed. Delivery through `UNUserNotificationCenter` could not be verified end-to-end automatically because it depends on a system permission prompt; the rule engine and alert states are unit- and UI-tested.
 - Further modules common in desktop system monitors (a separate Astronomy page, multi-day hourly detail, arbitrary world clocks, Bluetooth device lists, detailed S.M.A.R.T. attributes, a free-form rule editor) are not part of this project.
 - Ad-hoc signed for local use, not notarized.
 - The icon and interface are original work. The project is independent and not affiliated with or endorsed by Bjango.

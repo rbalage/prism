@@ -27,7 +27,7 @@
       "cap.power": "Chip, CPU, GPU, ANE, system, RAM and total power, P/E/GPU clocks and activity.",
       "cap.weather": "Six preset cities plus a custom location, the next five hours, next four days, sun and moon.",
       "cap.clock": "Local time and zone, five world clocks and a month calendar with today marked.",
-      "cap.rules": "Five threshold rules with hold times and a cooldown; notifications can be switched off.",
+      "cap.rules": "Five threshold rules with hold times and a cooldown; each rule and notifications can be switched off.",
 
       "mb.kicker": "Menu bar", "mb.title": "One menu bar, four ways to read it.",
       "mb.lead": "Pick what Prism shows beside the clock. The text refreshes once a second; the sparkline is redrawn every fourth tick so the status item stays cheap.",
@@ -63,10 +63,10 @@
 
       "f4.kicker": "Alerts",
       "f4.title": "Rules that wait for a pattern, not a spike.",
-      "f4.body": "Five rules watch CPU, memory pressure, free disk space, battery and temperature. A rule fires only after its condition holds for the full hold time, then stays quiet for the cooldown. Thresholds and cooldown are editable under Settings → Rules; notifications go through UNUserNotificationCenter.",
+      "f4.body": "Five rules watch CPU, memory pressure, free disk space, battery and temperature. A rule fires only after its condition holds for the full hold time, then stays quiet for the cooldown. Each rule can be switched off from the Rules page or Settings → Rules; thresholds and cooldown are editable there too. Notifications go through UNUserNotificationCenter.",
       "f4.b1": "10 s hold for CPU, memory and temperature; 30 s for disk and battery",
       "f4.b2": "Cooldown adjustable to 1, 5 or 15 minutes",
-      "f4.b3": "The Rules page shows live value, threshold and state",
+      "f4.b3": "The Rules page shows live value, threshold and state, with an on/off checkbox per rule",
       "f4.alt1": "Prism rules panel in dark mode", "f4.alt2": "Prism CPU panel in dark mode",
 
       "pf.kicker": "Performance", "pf.title": "Measured, not promised.",
@@ -75,7 +75,7 @@
       "pf.bar1": "First version", "pf.bar2": "Prism 1.0",
       "pf.stat1.l": "CPU · panel closed", "pf.stat2.l": "CPU · panel open", "pf.stat3.l": "Resident memory",
       "pf.stat4.l": "Helper processes on the hot path",
-      "pf.foot": "35 unit tests · 23 native self-check items on arm64 and x86_64 · 1 Hz snapshot",
+      "pf.foot": "36 unit tests · 24 native self-check items on arm64 and x86_64 · 1 Hz snapshot",
 
       "in.kicker": "Inside", "in.title": "A Blood core, a thin AppKit shell.",
       "in.body": "Collection, history, scheduling, fan limits, rules and the snapshot encoder live in Blood. Once a second the core encodes one JSON document for the native layer; the native side answers with a single integer action code. Nothing else crosses the bridge.",
@@ -88,7 +88,7 @@
       "in.spec3.t": "Bridge", "in.spec3.b": "Callback-free: UiSys.pump returns one integer action",
       "in.spec4.t": "Probes", "in.spec4.b": "macmon 15 s · weather 10 min · public IP 5 min · SMART 5 min — all non-blocking",
       "in.spec5.t": "Build", "in.spec5.b": "Universal arm64 + x86_64, minimum macOS 15.0, Liquid Glass on macOS 26+",
-      "in.spec6.t": "Verification", "in.spec6.b": "35 unit tests, 23 native self-check items on arm64 and x86_64",
+      "in.spec6.t": "Verification", "in.spec6.b": "36 unit tests, 24 native self-check items on arm64 and x86_64",
       "in.github": "Browse the source",
 
       "inst.kicker": "Install", "inst.title": "Download it, or build it in four commands.",
@@ -97,7 +97,7 @@
       "inst.dl.button": "Download from GitHub Releases",
       "inst.dl.note": "The archive contains Prism.app. Optional: brew install macmon adds temperatures and chip power.",
       "inst.src.title": "Build from source", "inst.copy": "Copy", "inst.copied": "Copied",
-      "inst.src.note": "Needs Xcode Command Line Tools and the Blood 0.0.25 toolchain. The script looks in ~/.blood and accepts BLOOD=/path/to/blood. It runs 35 tests, builds both slices and installs an arm64-only copy for local use.",
+      "inst.src.note": "Needs Xcode Command Line Tools and the Blood 0.0.25 toolchain. The script looks in ~/.blood and accepts BLOOD=/path/to/blood. It runs 36 tests, builds both slices and installs an arm64-only copy for local use.",
       "inst.req1": "macOS 15 or later", "inst.req2": "Universal: arm64 + x86_64",
       "inst.req3": "macmon optional — brew install macmon", "inst.req4": "Source build: Xcode Command Line Tools",
 
@@ -128,7 +128,7 @@
       "cap.power": "Chip-, CPU-, GPU-, ANE-, rendszer-, RAM- és összes energia, P/E/GPU órajel és aktivitás.",
       "cap.weather": "Hat előre beállított város és egyéni hely, következő öt óra, következő négy nap, nap és hold.",
       "cap.clock": "Helyi idő és időzóna, öt világóra és havi naptár a mai nap kiemelésével.",
-      "cap.rules": "Öt küszöbszabály tartásidővel és szünettel; az értesítések kikapcsolhatók.",
+      "cap.rules": "Öt küszöbszabály tartásidővel és szünettel; minden szabály és az értesítések is kikapcsolhatók.",
 
       "mb.kicker": "Menüsáv", "mb.title": "Egy menüsáv, négy olvasata.",
       "mb.lead": "Válaszd ki, mit mutasson a Prism az óra mellett. A szöveg másodpercenként frissül, a sparkline minden negyedik ciklusban rajzolódik újra, hogy a menüsáv-elem olcsó maradjon.",
@@ -164,7 +164,7 @@
 
       "f4.kicker": "Értesítések",
       "f4.title": "Szabályok, amelyek mintát várnak, nem egyetlen kiugrást.",
-      "f4.body": "Öt szabály figyeli a CPU-t, a memórianyomást, a szabad lemezhelyet, az akkumulátort és a hőmérsékletet. Egy szabály csak akkor szól, ha az állapot a teljes tartásidő alatt fennáll, utána pedig a szünet idejére elhallgat. A küszöbök és a szünet a Beállítások → Szabályok alatt szerkeszthetők; az értesítéseket az UNUserNotificationCenter kézbesíti.",
+      "f4.body": "Öt szabály figyeli a CPU-t, a memórianyomást, a szabad lemezhelyet, az akkumulátort és a hőmérsékletet. Egy szabály csak akkor szól, ha az állapot a teljes tartásidő alatt fennáll, utána pedig a szünet idejére elhallgat. Minden szabály külön kikapcsolható a Szabályok oldalon vagy a Beállítások → Szabályok alatt; a küszöbök és a szünet is ott szerkeszthetők. Az értesítéseket az UNUserNotificationCenter kézbesíti.",
       "f4.b1": "10 mp tartás a CPU, memória és hőmérséklet esetén; 30 mp a lemez és az akku esetén",
       "f4.b2": "A szünet 1, 5 vagy 15 percre állítható",
       "f4.b3": "A Szabályok oldal élő értéket, küszöböt és állapotot mutat",
@@ -176,7 +176,7 @@
       "pf.bar1": "Első verzió", "pf.bar2": "Prism 1.0",
       "pf.stat1.l": "CPU · panel zárva", "pf.stat2.l": "CPU · panel nyitva", "pf.stat3.l": "Memóriahasználat",
       "pf.stat4.l": "Segédfolyamat a meleg úton",
-      "pf.foot": "35 unit teszt · 23 natív önteszt arm64-en és x86_64-en · 1 Hz-es pillanatkép",
+      "pf.foot": "36 unit teszt · 24 natív önteszt arm64-en és x86_64-en · 1 Hz-es pillanatkép",
 
       "in.kicker": "Működés", "in.title": "Blood mag, vékony AppKit héj.",
       "in.body": "A gyűjtés, az előzmények, az ütemezés, a ventilátorhatárok, a szabályok és a pillanatkép-kódoló Bloodban élnek. A mag másodpercenként egy JSON dokumentumot kódol a natív rétegnek; a natív oldal egyetlen egész akciókóddal válaszol. Semmi más nem kel át a hídon.",
@@ -189,7 +189,7 @@
       "in.spec3.t": "Híd", "in.spec3.b": "Callback nélküli: a UiSys.pump egy egész akciókódot ad vissza",
       "in.spec4.t": "Próbák", "in.spec4.b": "macmon 15 mp · időjárás 10 perc · nyilvános IP 5 perc · SMART 5 perc — mind nem blokkoló",
       "in.spec5.t": "Build", "in.spec5.b": "Univerzális arm64 + x86_64, minimum macOS 15.0, Liquid Glass macOS 26-tól",
-      "in.spec6.t": "Ellenőrzés", "in.spec6.b": "35 unit teszt, 23 natív önteszt arm64-en és x86_64-en",
+      "in.spec6.t": "Ellenőrzés", "in.spec6.b": "36 unit teszt, 24 natív önteszt arm64-en és x86_64-en",
       "in.github": "Forráskód a GitHubon",
 
       "inst.kicker": "Telepítés", "inst.title": "Töltsd le, vagy fordítsd négy paranccsal.",
@@ -198,7 +198,7 @@
       "inst.dl.button": "Letöltés a GitHub Releases oldalról",
       "inst.dl.note": "Az archívum a Prism.app-ot tartalmazza. Opcionális: a brew install macmon hozzáadja a hőmérsékleteket és a chip-energiát.",
       "inst.src.title": "Fordítás forrásból", "inst.copy": "Másolás", "inst.copied": "Másolva",
-      "inst.src.note": "Xcode Command Line Tools és Blood 0.0.25 toolchain kell hozzá. A szkript a ~/.blood alatt keresi, vagy elfogadja a BLOOD=/path/to/blood értéket. Lefuttat 35 tesztet, lefordítja mindkét szeletet, és helyi használatra arm64-only példányt telepít.",
+      "inst.src.note": "Xcode Command Line Tools és Blood 0.0.25 toolchain kell hozzá. A szkript a ~/.blood alatt keresi, vagy elfogadja a BLOOD=/path/to/blood értéket. Lefuttat 36 tesztet, lefordítja mindkét szeletet, és helyi használatra arm64-only példányt telepít.",
       "inst.req1": "macOS 15 vagy újabb", "inst.req2": "Univerzális: arm64 + x86_64",
       "inst.req3": "macmon opcionális — brew install macmon", "inst.req4": "Forrásból: Xcode Command Line Tools",
 

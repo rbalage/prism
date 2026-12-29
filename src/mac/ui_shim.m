@@ -14,6 +14,7 @@
 
 int prism_weather_site(char *out, size_t cap);
 int prism_hidden_pages_mask(void);
+int prism_rule_settings(char *out, size_t cap);
 
 #pragma mark - Localization
 
@@ -114,13 +115,13 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"city.london": @"London", @"city.newyork": @"New York", @"city.losangeles": @"Los Angeles",
             @"city.tokyo": @"Tokyo", @"city.sydney": @"Sydney",
             @"rules": @"Alerts", @"alerts.rules": @"ALERTS & RULES",
-            @"alerts.sub": @"An alert fires when a metric stays past its limit. Each rule has a five-minute cooldown.",
+            @"alerts.sub": @"An alert fires when a metric stays past its limit. Toggle any rule off below; each has a five-minute cooldown.",
             @"rule.cpu": @"CPU usage", @"rule.cpu.desc": @"Above 90% for 10 seconds",
             @"rule.memory": @"Memory pressure", @"rule.memory.desc": @"Warning or critical for 10 seconds",
             @"rule.disk": @"Disk space", @"rule.disk.desc": @"Less than 8% free for 30 seconds",
             @"rule.battery": @"Battery level", @"rule.battery.desc": @"Below 20% while discharging for 30 seconds",
             @"rule.temperature": @"Temperature", @"rule.temperature.desc": @"95 °C or higher for 10 seconds",
-            @"rule.ok": @"OK", @"rule.active": @"Over limit", @"rule.value.free": @"%@ free",
+            @"rule.ok": @"OK", @"rule.active": @"Over limit", @"rule.off": @"Off", @"rule.toggle.hint": @"Enable or disable this rule", @"rule.value.free": @"%@ free",
             @"alerts.enable": @"Enable Alerts",
             @"notify.cpu.title": @"High CPU usage", @"notify.cpu.body": @"CPU usage is %@.",
             @"notify.memory.title": @"Memory pressure", @"notify.memory.body": @"Memory pressure is %@.",
@@ -135,7 +136,7 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"public.ip": @"Public IP", @"ping": @"Latency", @"connection": @"Internet",
             @"net.online": @"Online", @"net.offline": @"Offline", @"net.checking": @"Checking…",
             @"net.stale": @"Last known (offline)", @"city.budapest": @"Budapest",
-            @"alerts.sub.fmt": @"An alert fires when a metric stays past its limit. Cooldown: %@ minutes.",
+            @"alerts.sub.fmt": @"An alert fires when a metric stays past its limit. Toggle any rule below. Cooldown: %@ minutes.",
             @"rule.cpu.desc.fmt": @"Above %@ for %llu s", @"rule.mem.desc.fmt": @"Warning or critical for %llu s",
             @"rule.disk.desc.fmt": @"Less than %@ free for %llu s", @"rule.bat.desc.fmt": @"Below %@ while discharging for %llu s",
             @"rule.temp.desc.fmt": @"%@ or higher for %llu s",
@@ -239,13 +240,13 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"city.london": @"London", @"city.newyork": @"New York", @"city.losangeles": @"Los Angeles",
             @"city.tokyo": @"Tokió", @"city.sydney": @"Sydney",
             @"rules": @"Értesítések", @"alerts.rules": @"ÉRTESÍTÉSEK ÉS SZABÁLYOK",
-            @"alerts.sub": @"Az értesítés akkor jön, ha egy érték tartósan átlépi a korlátot. Minden szabálynak 5 perces szünete van.",
+            @"alerts.sub": @"Az értesítés akkor jön, ha egy érték tartósan átlépi a korlátot. Bármelyik szabály kikapcsolható; szünet: 5 perc.",
             @"rule.cpu": @"CPU-használat", @"rule.cpu.desc": @"90% felett 10 másodpercig",
             @"rule.memory": @"Memórianyomás", @"rule.memory.desc": @"Figyelmeztetés vagy kritikus 10 másodpercig",
             @"rule.disk": @"Lemezhely", @"rule.disk.desc": @"Kevesebb mint 8% szabad 30 másodpercig",
             @"rule.battery": @"Akkumulátor", @"rule.battery.desc": @"20% alatt merülés közben 30 másodpercig",
             @"rule.temperature": @"Hőmérséklet", @"rule.temperature.desc": @"95 °C vagy magasabb 10 másodpercig",
-            @"rule.ok": @"Rendben", @"rule.active": @"Korlát felett", @"rule.value.free": @"%@ szabad",
+            @"rule.ok": @"Rendben", @"rule.active": @"Korlát felett", @"rule.off": @"Kikapcsolva", @"rule.toggle.hint": @"Szabály be- vagy kikapcsolása", @"rule.value.free": @"%@ szabad",
             @"alerts.enable": @"Értesítések engedélyezése",
             @"notify.cpu.title": @"Magas CPU-használat", @"notify.cpu.body": @"A CPU-használat %@.",
             @"notify.memory.title": @"Memórianyomás", @"notify.memory.body": @"A memórianyomás: %@.",
@@ -260,8 +261,8 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"public.ip": @"Nyilvános IP", @"ping": @"Késleltetés", @"connection": @"Internet",
             @"net.online": @"Online", @"net.offline": @"Offline", @"net.checking": @"Ellenőrzés…",
             @"net.stale": @"Utolsó ismert (offline)", @"city.budapest": @"Budapest",
-            @"alerts.sub.fmt": @"Az értesítés akkor jön, ha egy érték tartósan átlépi a korlátot. Szünet: %@ perc.",
-            @"rule.cpu.desc.fmt": @"%@ felett %llu mp-ig", @"rule.mem.desc.fmt": @"Figyelmeztetés vagy kritikus %llu mp-ig",
+            @"alerts.sub.fmt": @"Az értesítés akkor jön, ha egy érték tartósan átlépi a korlátot. Bármelyik szabály kikapcsolható. Szünet: %@ perc.",
+            @"rule.cpu.desc.fmt": @"%@ felett %llu mp-ig", @"rule.mem.desc.fmt": @"Figyelmeztetés/kritikus %llu mp-ig",
             @"rule.disk.desc.fmt": @"Kevesebb mint %@ szabad %llu mp-ig", @"rule.bat.desc.fmt": @"%@ alatt merüléskor %llu mp-ig",
             @"rule.temp.desc.fmt": @"%@ vagy magasabb %llu mp-ig",
             @"weather.location": @"Időjárás helye", @"weather.custom.menu": @"Egyéni hely…", @"weather.custom.title": @"Időjárás helye", @"weather.custom.hint": @"Adj meg egy várost (pl. Szeged) vagy koordinátákat (szélesség, hosszúság).", @"weather.custom.placeholder": @"Város vagy 47.4979, 19.0402", @"common.ok": @"OK", @"common.cancel": @"Mégse", @"pages": @"Oldalak", @"rules.menu": @"Szabályok",
@@ -2944,7 +2945,7 @@ static PZPageView *PZBuildClock(PZApplyBlock *outApply) {
     return page;
 }
 
-static PZPageView *PZBuildRules(PZApplyBlock *outApply) {
+static PZPageView *PZBuildRules(PZApplyBlock *outApply, id target) {
     PZPageView *page = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, 476)];
     PZCardView *intro = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 66)];
     [page addSubview:intro];
@@ -2954,18 +2955,30 @@ static PZPageView *PZBuildRules(PZApplyBlock *outApply) {
     NSTextField *sub = PZAddLabel(intro, NSMakeRect(14, 28, 340, 32), PZLoc(@"alerts.sub"), PZText(11.0, NSFontWeightRegular), PZSecondaryText());
     sub.maximumNumberOfLines = 2;
     sub.lineBreakMode = NSLineBreakByWordWrapping;
-    NSMutableArray<NSTextField *> *descLabels = [NSMutableArray array];
 
     PZCardView *list = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 76, 368, 400)];
     [page addSubview:list];
     NSArray<NSString *> *nameKeys = @[@"rule.cpu", @"rule.memory", @"rule.disk", @"rule.battery", @"rule.temperature"];
     NSArray<NSString *> *descKeys = @[@"rule.cpu.desc", @"rule.memory.desc", @"rule.disk.desc", @"rule.battery.desc", @"rule.temperature.desc"];
+    NSMutableArray<NSTextField *> *nameLabels = [NSMutableArray array];
+    NSMutableArray<NSTextField *> *descLabels = [NSMutableArray array];
     NSMutableArray<NSTextField *> *valueLabels = [NSMutableArray array];
     NSMutableArray<NSTextField *> *statusLabels = [NSMutableArray array];
+    NSMutableArray<NSButton *> *toggleButtons = [NSMutableArray array];
     for (int i = 0; i < 5; i++) {
         CGFloat y = 10 + i * 76;
-        PZAddLabel(list, NSMakeRect(14, y, 220, 18), PZLoc(nameKeys[i]), PZText(13.0, NSFontWeightSemibold), NSColor.labelColor);
-        NSTextField *d = PZAddLabel(list, NSMakeRect(14, y + 21, 220, 30), PZLoc(descKeys[i]), PZText(10.5, NSFontWeightRegular), PZSecondaryText());
+        NSButton *toggle = [NSButton checkboxWithTitle:@"" target:target action:@selector(toggleRuleButton:)];
+        toggle.frame = NSMakeRect(12, y + 1, 18, 18);
+        toggle.controlSize = NSControlSizeSmall;
+        toggle.tag = i + 1;
+        toggle.state = NSControlStateValueOn;
+        toggle.toolTip = PZLoc(@"rule.toggle.hint");
+        toggle.accessibilityLabel = PZLoc(nameKeys[i]);
+        [list addSubview:toggle];
+        [toggleButtons addObject:toggle];
+        NSTextField *name = PZAddLabel(list, NSMakeRect(36, y, 190, 18), PZLoc(nameKeys[i]), PZText(13.0, NSFontWeightSemibold), NSColor.labelColor);
+        [nameLabels addObject:name];
+        NSTextField *d = PZAddLabel(list, NSMakeRect(36, y + 21, 190, 30), PZLoc(descKeys[i]), PZText(10.5, NSFontWeightRegular), PZSecondaryText());
         d.maximumNumberOfLines = 2;
         d.lineBreakMode = NSLineBreakByWordWrapping;
         [descLabels addObject:d];
@@ -2987,6 +3000,8 @@ static PZPageView *PZBuildRules(PZApplyBlock *outApply) {
             if (kind < 1 || kind > 5) continue;
             double v = PZNum(r, @"value");
             BOOL active = PZBool(r, @"active");
+            id enabledValue = r[@"enabled"];
+            BOOL enabled = [enabledValue isKindOfClass:NSNumber.class] ? [enabledValue boolValue] : YES;
             NSString *vt = @"—";
             switch (kind) {
                 case 1: vt = PZFormatPercent(v); break;
@@ -3000,12 +3015,23 @@ static PZPageView *PZBuildRules(PZApplyBlock *outApply) {
                 case 5: vt = v > 0.0 ? PZFormatTemp(v, YES) : @"—"; break;
                 default: break;
             }
+            NSTextField *nl = nameLabels[kind - 1];
+            NSTextField *dl = descLabels[kind - 1];
             NSTextField *vl = valueLabels[kind - 1];
             NSTextField *sl = statusLabels[kind - 1];
+            NSButton *tb = toggleButtons[kind - 1];
+            tb.state = enabled ? NSControlStateValueOn : NSControlStateValueOff;
             vl.stringValue = vt;
-            sl.stringValue = active ? PZLoc(@"rule.active") : PZLoc(@"rule.ok");
-            vl.textColor = active ? PZAccent(PZAccentTemperature) : NSColor.labelColor;
-            sl.textColor = active ? PZAccent(PZAccentTemperature) : PZSecondaryText();
+            if (!enabled) {
+                sl.stringValue = PZLoc(@"rule.off");
+            } else {
+                sl.stringValue = active ? PZLoc(@"rule.active") : PZLoc(@"rule.ok");
+            }
+            BOOL alerting = enabled && active;
+            nl.textColor = enabled ? NSColor.labelColor : PZSecondaryText();
+            dl.textColor = enabled ? PZSecondaryText() : PZTertiaryText();
+            vl.textColor = alerting ? PZAccent(PZAccentTemperature) : (enabled ? NSColor.labelColor : PZSecondaryText());
+            sl.textColor = alerting ? PZAccent(PZAccentTemperature) : (enabled ? PZSecondaryText() : PZTertiaryText());
             double threshold = PZNum(r, @"threshold");
             unsigned long long hold = (unsigned long long)PZNum(r, @"hold_s");
             NSString *desc = @"";
@@ -3017,7 +3043,7 @@ static PZPageView *PZBuildRules(PZApplyBlock *outApply) {
                 case 5: desc = PZLocFormat(@"rule.temp.desc.fmt", PZFormatTemp(threshold, YES), hold); break;
                 default: break;
             }
-            descLabels[kind - 1].stringValue = desc;
+            dl.stringValue = desc;
             if (kind == 1 && rules.count > 0) {
                 double coolS = PZNum(rules[0], @"cooldown_s");
                 NSString *cool = [NSString stringWithFormat:@"%ld", (long)llround(coolS / 60.0)];
@@ -3091,6 +3117,11 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 - (NSArray<NSNumber *> *)visiblePageIndexes;
 - (void)rebuildTabs;
 - (void)togglePageMenu:(NSMenuItem *)sender;
+- (NSUInteger)ruleEnabledMask;
+- (BOOL)ruleEnabled:(NSInteger)kind;
+- (void)setRule:(NSInteger)kind enabled:(BOOL)enabled;
+- (void)toggleRuleMenu:(NSMenuItem *)sender;
+- (void)toggleRuleButton:(NSButton *)sender;
 - (void)applyHeader:(NSDictionary *)snap;
 - (void)applyVisiblePage;
 - (void)showPage:(NSInteger)index;
@@ -3290,6 +3321,15 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 
     NSMenuItem *rulesItem = [[NSMenuItem alloc] initWithTitle:PZLoc(@"rules.menu") action:nil keyEquivalent:@""];
     NSMenu *rulesMenu = [[NSMenu alloc] initWithTitle:PZLoc(@"rules.menu")];
+    NSArray<NSString *> *ruleToggleKeys = @[@"rule.cpu", @"rule.memory", @"rule.disk", @"rule.battery", @"rule.temperature"];
+    for (NSInteger i = 0; i < 5; i++) {
+        NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:PZLoc(ruleToggleKeys[(NSUInteger)i]) action:@selector(toggleRuleMenu:) keyEquivalent:@""];
+        item.target = self;
+        item.tag = i + 1;
+        item.state = [self ruleEnabled:i + 1] ? NSControlStateValueOn : NSControlStateValueOff;
+        [rulesMenu addItem:item];
+    }
+    [rulesMenu addItem:NSMenuItem.separatorItem];
     [self addChoiceSubmenuToMenu:rulesMenu title:PZLoc(@"rule.thr.cpu") action:@selector(ruleCpuMenu:) key:@"PZRuleCpu" values:@[@70, @80, @90, @95] labels:@[@"70%", @"80%", @"90%", @"95%"] defaultValue:90];
     [self addChoiceSubmenuToMenu:rulesMenu title:PZLoc(@"rule.thr.disk") action:@selector(ruleDiskMenu:) key:@"PZRuleDisk" values:@[@5, @8, @10, @15] labels:@[@"5%", @"8%", @"10%", @"15%"] defaultValue:8];
     [self addChoiceSubmenuToMenu:rulesMenu title:PZLoc(@"rule.thr.battery") action:@selector(ruleBatteryMenu:) key:@"PZRuleBattery" values:@[@10, @15, @20, @25] labels:@[@"10%", @"15%", @"20%", @"25%"] defaultValue:20];
@@ -3417,6 +3457,39 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 - (void)ruleBatteryMenu:(NSMenuItem *)sender { [[NSUserDefaults standardUserDefaults] setInteger:sender.tag forKey:@"PZRuleBattery"]; }
 - (void)ruleTempMenu:(NSMenuItem *)sender { [[NSUserDefaults standardUserDefaults] setInteger:sender.tag forKey:@"PZRuleTemp"]; }
 - (void)ruleCooldownMenu:(NSMenuItem *)sender { [[NSUserDefaults standardUserDefaults] setInteger:sender.tag forKey:@"PZRuleCooldown"]; }
+
+- (NSUInteger)ruleEnabledMask {
+    id value = [[NSUserDefaults standardUserDefaults] objectForKey:@"PZRuleEnabledMask"];
+    NSUInteger mask = [value isKindOfClass:NSNumber.class] ? (NSUInteger)[value unsignedIntegerValue] : 0x1Fu;
+    return mask & 0x1Fu;
+}
+
+- (BOOL)ruleEnabled:(NSInteger)kind {
+    if (kind < 1 || kind > 5) return NO;
+    return ([self ruleEnabledMask] & (1u << (NSUInteger)(kind - 1))) != 0u;
+}
+
+- (void)setRule:(NSInteger)kind enabled:(BOOL)enabled {
+    if (kind < 1 || kind > 5) return;
+    NSUInteger bit = 1u << (NSUInteger)(kind - 1);
+    NSUInteger mask = [self ruleEnabledMask];
+    mask = enabled ? (mask | bit) : (mask & ~bit);
+    [[NSUserDefaults standardUserDefaults] setInteger:(NSInteger)mask forKey:@"PZRuleEnabledMask"];
+}
+
+- (void)toggleRuleMenu:(NSMenuItem *)sender {
+    if (sender.tag < 1 || sender.tag > 5) return;
+    BOOL next = ![self ruleEnabled:sender.tag];
+    [self setRule:sender.tag enabled:next];
+    sender.state = next ? NSControlStateValueOn : NSControlStateValueOff;
+}
+
+- (void)toggleRuleButton:(NSButton *)sender {
+    if (sender.tag < 1 || sender.tag > 5) return;
+    BOOL next = ![self ruleEnabled:sender.tag];
+    [self setRule:sender.tag enabled:next];
+    sender.state = next ? NSControlStateValueOn : NSControlStateValueOff;
+}
 
 - (void)menuBarModeMenu:(NSMenuItem *)sender {
     [[NSUserDefaults standardUserDefaults] setInteger:sender.tag forKey:@"PZMenuBarMode"];
@@ -3597,7 +3670,7 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     apply = nil; p = PZBuildPower(&apply); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
     apply = nil; p = PZBuildWeather(&apply); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
     apply = nil; p = PZBuildClock(&apply); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
-    apply = nil; p = PZBuildRules(&apply); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
+    apply = nil; p = PZBuildRules(&apply, self); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
 
     _pages = [pages copy];
     _appliers = [appliers copy];
@@ -4351,7 +4424,8 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     NSMenu *statusMenu = [self buildStatusMenu];
     check(@"status menu builds", statusMenu.numberOfItems >= 7);
     NSMenu *settings = [self buildSettingsMenu];
-    check(@"settings menu has appearance, temperature, weather, rules, menu bar, pages, login, alerts", settings.numberOfItems == 9 && settings.itemArray[0].submenu != nil && settings.itemArray[1].submenu != nil && settings.itemArray[2].submenu != nil && settings.itemArray[3].submenu != nil && settings.itemArray[4].submenu != nil && settings.itemArray[5].submenu != nil && [settings.itemArray[5].title isEqualToString:PZLoc(@"pages")] && [settings.itemArray[8].title isEqualToString:PZLoc(@"alerts.enable")]);
+    NSMenu *rulesSub = settings.itemArray[3].submenu;
+    check(@"settings menu has appearance, temperature, weather, rules, menu bar, pages, login, alerts", settings.numberOfItems == 9 && settings.itemArray[0].submenu != nil && settings.itemArray[1].submenu != nil && settings.itemArray[2].submenu != nil && rulesSub != nil && rulesSub.numberOfItems == 11 && [rulesSub.itemArray[0].title isEqualToString:PZLoc(@"rule.cpu")] && settings.itemArray[4].submenu != nil && settings.itemArray[5].submenu != nil && [settings.itemArray[5].title isEqualToString:PZLoc(@"pages")] && [settings.itemArray[8].title isEqualToString:PZLoc(@"alerts.enable")]);
 
     [self refreshNow:nil];
     check(@"refresh action code", _pendingAction == (int)((1u << 8) | 7u));
@@ -4474,6 +4548,29 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     [self ruleCpuMenu:mi];
     check(@"rule threshold preference updates", [[NSUserDefaults standardUserDefaults] integerForKey:@"PZRuleCpu"] == 95);
     [[NSUserDefaults standardUserDefaults] setInteger:savedCpuRule forKey:@"PZRuleCpu"];
+
+    // Individual rules can be switched off from the Rules page or Settings → Rules.
+    {
+        NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+        id oldRuleMask = [ud objectForKey:@"PZRuleEnabledMask"];
+        [ud removeObjectForKey:@"PZRuleEnabledMask"];
+        NSMenuItem *ruleItem = [[NSMenuItem alloc] init];
+        ruleItem.tag = 4; // battery rule
+        [self toggleRuleMenu:ruleItem];
+        NSButton *ruleButton = [NSButton checkboxWithTitle:@"" target:nil action:nil];
+        ruleButton.tag = 1; // CPU rule
+        [self toggleRuleButton:ruleButton];
+        char ruleOut[160];
+        int rc = prism_rule_settings(ruleOut, sizeof(ruleOut));
+        const char *lastComma = strrchr(ruleOut, ',');
+        BOOL offOK = ![self ruleEnabled:4] && ![self ruleEnabled:1] && [self ruleEnabled:2] &&
+            ruleItem.state == NSControlStateValueOff && ruleButton.state == NSControlStateValueOff &&
+            rc == 0 && lastComma != NULL && strcmp(lastComma, ",22") == 0;
+        [self toggleRuleMenu:ruleItem];
+        BOOL onOK = [self ruleEnabled:4] && ruleItem.state == NSControlStateValueOn && [self ruleEnabledMask] == 30u;
+        if (oldRuleMask) [ud setObject:oldRuleMask forKey:@"PZRuleEnabledMask"]; else [ud removeObjectForKey:@"PZRuleEnabledMask"];
+        check(@"rule enables can be toggled off individually and persist", offOK && onOK);
+    }
 
     BOOL pageFailure = NO;
     for (NSInteger i = 0; i < (NSInteger)_appliers.count; i++) {
@@ -4666,6 +4763,7 @@ int prism_rule_settings(char *out, size_t cap) {
     NSInteger bat = [d objectForKey:@"PZRuleBattery"] ? [d integerForKey:@"PZRuleBattery"] : 20;
     NSInteger temp = [d objectForKey:@"PZRuleTemp"] ? [d integerForKey:@"PZRuleTemp"] : 95;
     NSInteger cool = [d objectForKey:@"PZRuleCooldown"] ? [d integerForKey:@"PZRuleCooldown"] : 300;
-    snprintf(out, cap, "%ld,10,%ld,30,%ld,30,%ld,10,%ld", (long)cpu, (long)disk, (long)bat, (long)temp, (long)cool);
+    NSInteger mask = [d objectForKey:@"PZRuleEnabledMask"] ? ([d integerForKey:@"PZRuleEnabledMask"] & 0x1F) : 0x1F;
+    snprintf(out, cap, "%ld,10,%ld,30,%ld,30,%ld,10,%ld,%ld", (long)cpu, (long)disk, (long)bat, (long)temp, (long)cool, (long)mask);
     return 0;
 }

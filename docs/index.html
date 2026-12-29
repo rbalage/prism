@@ -201,11 +201,11 @@
         <div class="feature-copy">
           <p class="kicker" data-i18n="f4.kicker">Alerts</p>
           <h2 data-i18n="f4.title">Rules that wait for a pattern, not a spike.</h2>
-          <p data-i18n="f4.body">Five rules watch CPU, memory pressure, free disk space, battery and temperature. A rule fires only after its condition holds for the full hold time, then stays quiet for the cooldown. Thresholds and cooldown are editable under Settings → Rules; notifications go through UNUserNotificationCenter.</p>
+          <p data-i18n="f4.body">Five rules watch CPU, memory pressure, free disk space, battery and temperature. A rule fires only after its condition holds for the full hold time, then stays quiet for the cooldown. Each rule can be switched off from the Rules page or Settings → Rules; thresholds and cooldown are editable there too. Notifications go through UNUserNotificationCenter.</p>
           <ul class="ticks">
             <li data-i18n="f4.b1">10 s hold for CPU, memory and temperature; 30 s for disk and battery</li>
             <li data-i18n="f4.b2">Cooldown adjustable to 1, 5 or 15 minutes</li>
-            <li data-i18n="f4.b3">The Rules page shows live value, threshold and state</li>
+            <li data-i18n="f4.b3">The Rules page shows live value, threshold and state, with an on/off checkbox per rule</li>
           </ul>
         </div>
       </article>
@@ -239,7 +239,7 @@
           <div><dt data-i18n="pf.stat4.l">Helper processes on the hot path</dt><dd>0</dd></div>
         </dl>
       </div>
-      <p class="perf-foot mono" data-i18n="pf.foot">35 unit tests · 23 native self-check items on arm64 and x86_64 · 1 Hz snapshot</p>
+      <p class="perf-foot mono" data-i18n="pf.foot">36 unit tests · 24 native self-check items on arm64 and x86_64 · 1 Hz snapshot</p>
     </section>
 
     <section class="band band-inside" id="inside" aria-labelledby="in-title">
@@ -295,7 +295,7 @@
             <div><dt data-i18n="in.spec3.t">Bridge</dt><dd data-i18n="in.spec3.b">Callback-free: UiSys.pump returns one integer action</dd></div>
             <div><dt data-i18n="in.spec4.t">Probes</dt><dd data-i18n="in.spec4.b">macmon 15 s · weather 10 min · public IP 5 min · SMART 5 min — all non-blocking</dd></div>
             <div><dt data-i18n="in.spec5.t">Build</dt><dd data-i18n="in.spec5.b">Universal arm64 + x86_64, minimum macOS 15.0, Liquid Glass on macOS 26+</dd></div>
-            <div><dt data-i18n="in.spec6.t">Verification</dt><dd data-i18n="in.spec6.b">35 unit tests, 23 native self-check items on arm64 and x86_64</dd></div>
+            <div><dt data-i18n="in.spec6.t">Verification</dt><dd data-i18n="in.spec6.b">36 unit tests, 24 native self-check items on arm64 and x86_64</dd></div>
           </dl>
         </div>
 
@@ -328,7 +328,7 @@ cd prism
 ./scripts/build.sh --install
 open ~/Applications/Prism.app</code></pre>
           </div>
-          <p class="small" data-i18n="inst.src.note">Needs Xcode Command Line Tools and the Blood 0.0.25 toolchain. The script looks in ~/.blood and accepts BLOOD=/path/to/blood. It runs 35 tests, builds both slices and installs an arm64-only copy for local use.</p>
+          <p class="small" data-i18n="inst.src.note">Needs Xcode Command Line Tools and the Blood 0.0.25 toolchain. The script looks in ~/.blood and accepts BLOOD=/path/to/blood. It runs 36 tests, builds both slices and installs an arm64-only copy for local use.</p>
         </div>
       </div>
       <ul class="requirements">
