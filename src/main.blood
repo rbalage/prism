@@ -113,6 +113,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
         let battery: BatteryData = battery_sample()
         if battery.present { hist.push_battery(battery.clone()) }
         let ups: UpsData = ups_sample()
+        let ifaces: Vec<NetInterface> = net_interfaces()
         let fans: Vec<FanReading> = read_fans(smc)
         let fan_key: str = fan_status_key(smc, fans.clone())
         let fan_can_control: bool = smc != 0u32 && fans.len() > 0u64
@@ -196,6 +197,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                     state.last_battery_ns = now
                     battery = next_battery
                     ups = ups_sample()
+                    ifaces = net_interfaces()
                     dirty = true
                 }
                 if refresh_due(now, state.last_fan_ns, FAN_INTERVAL_NS) {
@@ -279,6 +281,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                     probe.status_key.clone(), weather_probe.data.clone(), smart_key.clone(), bt.clone(),
                     rule_rows.clone(), fired_alerts.clone(),
                     net_probe.public_ip.clone(), net_probe.ping_ms, net_probe.status_key.clone(),
+                    ifaces.clone(),
                     hist.clone(), state.paused, update_probe.data.clone(),
                 )
                 let json: str = std.json.encode(snap)

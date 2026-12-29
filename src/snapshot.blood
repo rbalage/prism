@@ -59,6 +59,15 @@ pub struct MemSnapshot {
 }
 
 @derive(std.Json)
+pub struct NetInterfaceSnapshot {
+    pub name: str = "",
+    pub bsd: str = "",
+    pub kind: i32 = 0i32,
+    pub ipv4: str = "",
+    pub ipv6: str = "",
+}
+
+@derive(std.Json)
 pub struct NetSnapshot {
     pub rx_bps: f64 = 0.0,
     pub tx_bps: f64 = 0.0,
@@ -71,6 +80,7 @@ pub struct NetSnapshot {
     pub public_ip: str = "",
     pub ping_ms: f64 = 0.0,
     pub status_key: str = "net.checking",
+    pub ifaces: Vec<NetInterfaceSnapshot> = [],
 }
 
 @derive(std.Json)
@@ -317,6 +327,7 @@ pub fn build_snapshot(
     power_status_key: str, weather: WeatherData, smart_key: str, bt: Vec<BtDevice>,
     rules: Vec<RuleStatus>, fired: Vec<RuleEvent>,
     net_public_ip: str, net_ping_ms: f64, net_status_key: str,
+    ifaces: Vec<NetInterface>,
     h: Histories, paused: bool, update: UpdateData,
 ) -> UiSnapshot {
     let temps: Vec<TempSnapshot> = []
@@ -405,6 +416,13 @@ pub fn build_snapshot(
     let cpu_system_pct: f64 = (sys.cpu.system.to_f64() * 10.0 + 0.5).to_u64().to_f64() / 10.0
     let cpu_top: Vec<ProcSnapshot> = proc_list(sys.top_by_cpu(5u64), 5u64)
     let mem_top: Vec<ProcSnapshot> = proc_list(sys.top_by_memory(5u64), 5u64)
+    let iface_rows: Vec<NetInterfaceSnapshot> = []
+    for it in ifaces.clone() {
+        iface_rows.push(NetInterfaceSnapshot {
+            name: it.name.clone(), bsd: it.bsd.clone(), kind: it.kind,
+            ipv4: it.ipv4.clone(), ipv6: it.ipv6.clone(),
+        })
+    }
     UiSnapshot {
         app: AppInfo {
             hostname: sys.host.hostname.clone(), os: sys.host.os.clone(), arch: sys.host.arch.clone(),
@@ -430,6 +448,7 @@ pub fn build_snapshot(
             rx_total: sys.net_rx_total, tx_total: sys.net_tx_total,
             interfaces: sys.net_if_count, ip: sys.net_ip.clone(),
             public_ip: net_public_ip.clone(), ping_ms: net_ping_ms, status_key: net_status_key.clone(),
+            ifaces: iface_rows,
         },
         disk: DiskSnapshot {
             smart_key: smart_key.clone(),
@@ -516,7 +535,9 @@ test "snapshot encodes to json with every section" {
         UpsData { present: true, name: "Eaton 5E".clone(), percent: 100i32, on_ac: true, voltage_v: 235.0, transport: "USB".clone() },
         "".clone(), SmcThermal {}, SmcPower {}, [], [], false,
         "fan.unsupported".clone(), false, "macmon.missing".clone(),
-        WeatherData {}, "smart.verified".clone(), [], [], [], "203.0.113.5".clone(), 12.5, "net.online".clone(), h, false,
+        WeatherData {}, "smart.verified".clone(), [], [], [], "203.0.113.5".clone(), 12.5, "net.online".clone(),
+        [NetInterface { name: "Wi-Fi".clone(), bsd: "en0".clone(), kind: 1i32, ipv4: "192.168.1.20".clone(), ipv6: "".clone() }],
+        h, false,
         UpdateData {},
     )
     let text: str = std.json.encode(snap)
@@ -528,6 +549,9 @@ test "snapshot encodes to json with every section" {
     assert text.contains("\"memory\":")
     assert text.contains("\"pressure_pct\":40.0")
     assert text.contains("\"network\":")
+    assert text.contains("\"ifaces\":")
+    assert text.contains("\"bsd\":\"en0\"")
+    assert snap.network.ifaces.len() == 1u64
     assert text.contains("\"disk\":")
     assert text.contains("\"volumes\":[]")
     assert text.contains("\"gpu\":")

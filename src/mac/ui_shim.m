@@ -58,6 +58,9 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"capacity.total": @"Capacity", @"available": @"Available",
             @"network.bandwidth": @"BANDWIDTH — LAST 60 s", @"download": @"Download", @"upload": @"Upload",
             @"network.details": @"CONNECTION", @"ip.address": @"IP address", @"interfaces": @"Interfaces",
+            @"net.ifaces": @"Network interfaces", @"net.noifaces": @"No active network interfaces",
+            @"net.noip": @"No IP", @"net.type.ethernet": @"Ethernet", @"net.type.wifi": @"Wi-Fi",
+            @"net.type.vpn": @"VPN", @"net.type.bridge": @"Bridge",
             @"interfaces.value": @"%d active", @"received.total": @"Received since boot",
             @"sent.total": @"Sent since boot",
             @"gpu.renderer": @"Renderer", @"gpu.tiler": @"Tiler", @"gpu.temp": @"Temperature",
@@ -242,6 +245,9 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"capacity.total": @"Kapacitás", @"available": @"Elérhető",
             @"network.bandwidth": @"SÁVSZÉLESSÉG — UTOLSÓ 60 s", @"download": @"Letöltés", @"upload": @"Feltöltés",
             @"network.details": @"KAPCSOLAT", @"ip.address": @"IP-cím", @"interfaces": @"Interfészek",
+            @"net.ifaces": @"Hálózati interfészek", @"net.noifaces": @"Nincs aktív hálózati interfész",
+            @"net.noip": @"Nincs IP", @"net.type.ethernet": @"Ethernet", @"net.type.wifi": @"Wi-Fi",
+            @"net.type.vpn": @"VPN", @"net.type.bridge": @"Híd",
             @"interfaces.value": @"%d aktív", @"received.total": @"Fogadva indulás óta",
             @"sent.total": @"Küldve indulás óta",
             @"gpu.renderer": @"Renderer", @"gpu.tiler": @"Tiler", @"gpu.temp": @"Hőmérséklet",
@@ -1394,6 +1400,119 @@ static NSString *PZVolumeFSLabel(NSString *fs) {
         PZVolumeRowView *row = _rows[0];
         row.hidden = NO;
         [row configureName:@"—" detail:@"—" percent:@"—" fraction:-1.0 color:PZSecondaryText() symbol:@"internaldrive"];
+    }
+    NSInteger visible = MAX(n, 1);
+    _doc.frame = NSMakeRect(0, 26, NSWidth(self.bounds), visible * PZVolumeRowHeight);
+    return visible;
+}
+@end
+
+static NSString *PZNetInterfaceTypeLabel(NSInteger kind) {
+    if (kind == 1) return PZLoc(@"net.type.wifi");
+    if (kind == 2) return PZLoc(@"net.type.vpn");
+    if (kind == 3) return PZLoc(@"net.type.bridge");
+    return PZLoc(@"net.type.ethernet");
+}
+
+@interface PZNetInterfaceRowView : NSView
+- (void)configureName:(NSString *)name detail:(NSString *)detail address:(NSString *)address
+                symbol:(NSString *)symbol color:(NSColor *)color active:(BOOL)active tooltip:(NSString *)tooltip;
+@end
+@implementation PZNetInterfaceRowView {
+    NSImageView *_icon;
+    NSTextField *_nameLabel, *_detailLabel, *_addressLabel;
+}
+- (BOOL)isFlipped { return YES; }
+- (instancetype)initWithFrame:(NSRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        _icon = [[NSImageView alloc] initWithFrame:NSMakeRect(12, 10, 20, 20)];
+        _icon.imageScaling = NSImageScaleProportionallyUpOrDown;
+        _icon.accessibilityElement = NO;
+        [self addSubview:_icon];
+        _nameLabel = PZAddLabel(self, NSMakeRect(40, 4, 172, 16), @"", PZText(12.0, NSFontWeightSemibold), NSColor.labelColor);
+        _nameLabel.lineBreakMode = NSLineBreakByTruncatingMiddle;
+        _addressLabel = PZAddRightLabel(self, NSMakeRect(214, 4, 142, 16), @"", PZDigits(10.5, NSFontWeightSemibold), PZAccent(PZAccentNetwork));
+        _addressLabel.lineBreakMode = NSLineBreakByTruncatingMiddle;
+        _detailLabel = PZAddLabel(self, NSMakeRect(40, 21, 316, 13), @"", PZText(9.5, NSFontWeightRegular), PZSecondaryText());
+        _detailLabel.lineBreakMode = NSLineBreakByTruncatingMiddle;
+    }
+    return self;
+}
+- (void)configureName:(NSString *)name detail:(NSString *)detail address:(NSString *)address
+                symbol:(NSString *)symbol color:(NSColor *)color active:(BOOL)active tooltip:(NSString *)tooltip {
+    _nameLabel.stringValue = name ?: @"";
+    _nameLabel.textColor = active ? NSColor.labelColor : PZSecondaryText();
+    _detailLabel.stringValue = detail ?: @"";
+    _addressLabel.stringValue = address ?: @"";
+    _addressLabel.textColor = active ? (color ?: PZAccent(PZAccentNetwork)) : PZTertiaryText();
+    _icon.contentTintColor = color ?: PZSecondaryText();
+    NSImageSymbolConfiguration *cfg = [NSImageSymbolConfiguration configurationWithPointSize:13 weight:NSFontWeightMedium];
+    NSImage *img = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil];
+    _icon.image = [img imageWithSymbolConfiguration:cfg];
+    self.toolTip = tooltip;
+    _nameLabel.accessibilityLabel = name;
+    _detailLabel.accessibilityLabel = detail;
+    _addressLabel.accessibilityLabel = address;
+}
+@end
+
+@interface PZNetInterfacesCard : PZCardView
+- (instancetype)initWithFrame:(NSRect)frame;
+- (NSInteger)reloadWithInterfaces:(NSArray *)ifaces;
+@end
+@implementation PZNetInterfacesCard {
+    PZPageView *_doc;
+    NSMutableArray<PZNetInterfaceRowView *> *_rows;
+}
+- (instancetype)initWithFrame:(NSRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        NSTextField *cap = PZCaptionLabel(PZLoc(@"net.ifaces"), nil);
+        cap.frame = NSMakeRect(14, 8, 300, 14);
+        [self addSubview:cap];
+        _doc = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 26, NSWidth(frame), PZVolumeRowHeight)];
+        _doc.autoresizingMask = NSViewWidthSizable;
+        [self addSubview:_doc];
+        _rows = [NSMutableArray array];
+        for (NSInteger i = 0; i < 16; i++) {
+            PZNetInterfaceRowView *row = [[PZNetInterfaceRowView alloc] initWithFrame:NSMakeRect(0, i * PZVolumeRowHeight, NSWidth(frame), PZVolumeRowHeight)];
+            row.autoresizingMask = NSViewWidthSizable;
+            row.hidden = YES;
+            [_doc addSubview:row];
+            [_rows addObject:row];
+        }
+    }
+    return self;
+}
+- (NSInteger)reloadWithInterfaces:(NSArray *)ifaces {
+    NSInteger n = MIN((NSInteger)ifaces.count, (NSInteger)_rows.count);
+    for (NSInteger i = 0; i < (NSInteger)_rows.count; i++) {
+        PZNetInterfaceRowView *row = _rows[(NSUInteger)i];
+        row.hidden = i >= n;
+        if (i >= n) continue;
+        id item = ifaces[(NSUInteger)i];
+        if (![item isKindOfClass:NSDictionary.class]) { row.hidden = YES; continue; }
+        NSDictionary *d = item;
+        NSInteger kind = (NSInteger)PZNum(d, @"kind");
+        NSString *name = PZStr(d, @"name"), *bsd = PZStr(d, @"bsd");
+        NSString *ipv4 = PZStr(d, @"ipv4"), *ipv6 = PZStr(d, @"ipv6");
+        NSString *typeLabel = PZNetInterfaceTypeLabel(kind);
+        if (name.length == 0) name = typeLabel;
+        NSString *detail = bsd.length > 0 ? [NSString stringWithFormat:@"%@ · %@", typeLabel, bsd] : typeLabel;
+        NSString *address = ipv4.length > 0 ? ipv4 : (ipv6.length > 0 ? ipv6 : PZLoc(@"net.noip"));
+        NSColor *color = kind == 2 ? PZAccent(PZAccentDisk) : PZAccent(PZAccentNetwork);
+        NSString *symbol = kind == 1 ? @"wifi" : (kind == 2 ? @"lock.shield" : (kind == 3 ? @"point.3.connected.trianglepath.dotted" : @"cable.connector"));
+        NSMutableArray<NSString *> *tips = [NSMutableArray arrayWithObject:[NSString stringWithFormat:@"%@ · %@", name, detail]];
+        if (ipv4.length > 0) [tips addObject:[@"IPv4: " stringByAppendingString:ipv4]];
+        if (ipv6.length > 0) [tips addObject:[@"IPv6: " stringByAppendingString:ipv6]];
+        [row configureName:name detail:detail address:address symbol:symbol color:color active:YES tooltip:[tips componentsJoinedByString:@"\n"]];
+        row.frame = NSMakeRect(0, i * PZVolumeRowHeight, NSWidth(self.bounds), PZVolumeRowHeight);
+    }
+    if (n == 0) {
+        PZNetInterfaceRowView *row = _rows[0];
+        row.hidden = NO;
+        [row configureName:PZLoc(@"net.noifaces") detail:@"" address:@"" symbol:@"network.slash" color:PZSecondaryText() active:NO tooltip:nil];
     }
     NSInteger visible = MAX(n, 1);
     _doc.frame = NSMakeRect(0, 26, NSWidth(self.bounds), visible * PZVolumeRowHeight);
@@ -2778,7 +2897,9 @@ static PZPageView *PZBuildNetwork(PZApplyBlock *outApply) {
     chart.color = PZAccent(PZAccentNetwork); chart.secondColor = PZSecondarySeriesColor();
     [chartCard addSubview:chart];
 
-    PZCardView *detCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 310, 368, 166)];
+    PZNetInterfacesCard *ifaceCard = [[PZNetInterfacesCard alloc] initWithFrame:NSMakeRect(0, 310, 368, 34.0 + PZVolumeRowHeight)];
+    [page addSubview:ifaceCard];
+    PZCardView *detCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 394, 368, 166)];
     [page addSubview:detCard];
     NSTextField *detCap = PZCaptionLabel(PZLoc(@"network.details"), nil);
     detCap.frame = NSMakeRect(14, 10, 300, 14);
@@ -2799,6 +2920,10 @@ static PZPageView *PZBuildNetwork(PZApplyBlock *outApply) {
         txVal.stringValue = [NSString stringWithFormat:@"↑ %@", PZFormatBytes(tx, YES)];
         sub.stringValue = [NSString stringWithFormat:@"%@ ↓ %@   ↑ %@", PZLoc(@"total"), PZFormatBytes(PZNum(n, @"rx_total"), NO), PZFormatBytes(PZNum(n, @"tx_total"), NO)];
         [chart updateValues:PZArr(n, @"rx_history") second:PZArr(n, @"tx_history")];
+        NSInteger nIf = [ifaceCard reloadWithInterfaces:PZArr(n, @"ifaces")];
+        CGFloat ifaceH = 34.0 + (CGFloat)nIf * PZVolumeRowHeight;
+        ifaceCard.frame = NSMakeRect(0, 310, 368, ifaceH);
+        detCard.frame = NSMakeRect(0, 310.0 + ifaceH + 10.0, 368, 166);
         NSString *ip = PZStr(n, @"ip");
         rows[0].valueLabel.stringValue = ip.length > 0 ? ip : @"—";
         NSString *pub = PZStr(n, @"public_ip");
@@ -4305,9 +4430,13 @@ static PZPageView *PZBuildDetailedNetwork(PZApplyBlock *outApply) {
     chart.mirrored = YES; chart.minScale = 1024.0; chart.grid = YES; chart.slotCount = 60;
     chart.color = PZAccent(PZAccentNetwork); chart.secondColor = PZSecondarySeriesColor(); [chartCard addSubview:chart];
 
-    NSMutableArray<NSTextField *> *gridVals = PZAddMetricGrid(page, 370, 100, @"detail.cap.network", PZDetailFooterLabelKeys(5), 4);
+    PZNetInterfacesCard *ifaceCard = [[PZNetInterfacesCard alloc] initWithFrame:NSMakeRect(0, 370, 368, 34.0 + PZVolumeRowHeight)];
+    [page addSubview:ifaceCard];
 
-    PZCardView *detCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 478, 368, 154)];
+    NSMutableArray<NSTextField *> *gridVals = PZAddMetricGrid(page, 506, 100, @"detail.cap.network", PZDetailFooterLabelKeys(5), 4);
+    PZCardView *gridCard = (PZCardView *)gridVals.firstObject.superview;
+
+    PZCardView *detCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 616, 368, 154)];
     [page addSubview:detCard];
     NSTextField *detCap = PZCaptionLabel(PZLoc(@"network.details"), nil);
     detCap.frame = NSMakeRect(12, 6, 300, 14); [detCard addSubview:detCap];
@@ -4328,6 +4457,12 @@ static PZPageView *PZBuildDetailedNetwork(PZApplyBlock *outApply) {
         NSString *status = PZStr(n, @"status_key"); if (status.length == 0) status = @"net.checking";
         sub2.stringValue = [NSString stringWithFormat:@"%@ · %@ · %@", PZLoc(status), ip.length > 0 ? ip : @"—", pub.length > 0 ? pub : @"—"];
         [chart updateValues:PZArr(n, @"rx_history") second:PZArr(n, @"tx_history")];
+        NSInteger nIf = [ifaceCard reloadWithInterfaces:PZArr(n, @"ifaces")];
+        CGFloat ifaceH = 34.0 + (CGFloat)nIf * PZVolumeRowHeight;
+        ifaceCard.frame = NSMakeRect(0, 370, 368, ifaceH);
+        CGFloat gridY = 370.0 + ifaceH + 10.0;
+        if (gridCard) gridCard.frame = NSMakeRect(0, gridY, 368, 100);
+        detCard.frame = NSMakeRect(0, gridY + 110.0, 368, 154);
         PZApplyMetricValues(gridVals, PZDetailFooterValues(5, snap));
         BOOL online = [status isEqualToString:@"net.online"];
         rows[0].valueLabel.stringValue = ip.length > 0 ? ip : @"—";
@@ -4616,6 +4751,12 @@ static CGFloat PZSensorsPageHeightForSnapshot(NSDictionary *snap) {
     if (fans > 2) fans = 2;
     CGFloat y = tempH + 10.0 + (CGFloat)fans * 96.0;
     return MAX(632.0, y + 32.0);
+}
+
+static CGFloat PZNetworkPageHeightForInterfaces(NSInteger count, BOOL detailed) {
+    NSInteger n = MAX(1, MIN(count, (NSInteger)16));
+    if (detailed) return MAX(632.0, 678.0 + (CGFloat)n * PZVolumeRowHeight);
+    return MAX(476.0, 520.0 + (CGFloat)n * PZVolumeRowHeight);
 }
 
 static CGFloat PZDiskPageHeightForVolumes(NSInteger volumes, BOOL detailed) {
@@ -6224,6 +6365,9 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
         if (page == 4) {
             NSInteger n = (NSInteger)PZArr(PZDict(snap, @"disk"), @"volumes").count;
             need = MAX(need, PZDiskPageHeightForVolumes(n, YES));
+        } else if (page == 5) {
+            NSInteger n = (NSInteger)PZArr(PZDict(snap, @"network"), @"ifaces").count;
+            need = MAX(need, PZNetworkPageHeightForInterfaces(n, YES));
         } else if (page == 8) {
             need = MAX(need, PZSensorsPageHeightForSnapshot(snap));
         }
@@ -6231,6 +6375,9 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
         if (page == 4) {
             NSInteger n = (NSInteger)PZArr(PZDict(snap, @"disk"), @"volumes").count;
             need = MAX(need, PZDiskPageHeightForVolumes(n, NO));
+        } else if (page == 5) {
+            NSInteger n = (NSInteger)PZArr(PZDict(snap, @"network"), @"ifaces").count;
+            need = MAX(need, PZNetworkPageHeightForInterfaces(n, NO));
         } else if (page == 9 && PZBool(PZDict(snap, @"ups"), @"present")) {
             need = MAX(need, 654.0);
         }
@@ -8243,6 +8390,50 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
         [self rebuildPagesForDensity];
         [self showPage:0];
         check(@"disk volumes grow the panel to fit and clamp to the screen", detailGrow && minGrow && clampOK);
+    }
+
+    // Network interfaces: active adapters are listed with their addresses and
+    // the Network page grows for the list in both detailed and minimal modes.
+    {
+        NSDictionary *savedSnap = _snapshot ?: @{};
+        NSArray *realIfaces = PZArr(PZDict(savedSnap, @"network"), @"ifaces");
+        BOOL realOK = realIfaces.count > 0;
+        for (id it in realIfaces) {
+            if (![it isKindOfClass:NSDictionary.class]) { realOK = NO; continue; }
+            if (PZStr(it, @"bsd").length == 0) realOK = NO;
+        }
+        NSMutableArray *mock = [NSMutableArray array];
+        NSArray<NSString *> *names = @[@"Ethernet", @"USB 10/100/1000 LAN", @"Wi-Fi", @"Tailscale", @"Thunderbolt Bridge", @"VPN"];
+        for (int i = 0; i < 6; i++) {
+            NSInteger kind = (i == 3 || i == 5) ? 2 : (i == 2 ? 1 : (i == 4 ? 3 : 0));
+            [mock addObject:@{@"name": names[(NSUInteger)i], @"bsd": [NSString stringWithFormat:@"en%d", i],
+                              @"kind": @(kind), @"ipv4": [NSString stringWithFormat:@"192.168.1.%d", 20 + i],
+                              @"ipv6": i == 3 ? @"fd7a:115c:a1e0::1" : @""}];
+        }
+        NSMutableDictionary *m = [savedSnap mutableCopy];
+        NSMutableDictionary *net = [PZDict(savedSnap, @"network") mutableCopy];
+        net[@"ifaces"] = mock;
+        m[@"network"] = net;
+        _snapshot = [m copy];
+        [self showPage:5];
+        CGFloat detailNeed = PZNetworkPageHeightForInterfaces(6, YES);
+        BOOL detailOK = fabs(NSHeight(_contentView.frame) - detailNeed) < 0.5 &&
+            fabs(NSHeight(((NSView *)_pages[5]).frame) - detailNeed) < 0.5 &&
+            detailNeed > 632.0;
+        NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+        id oldUiMode = [ud objectForKey:@"PZUIMode"];
+        [ud setInteger:1 forKey:@"PZUIMode"];
+        [self rebuildPagesForDensity];
+        [self showPage:5];
+        CGFloat minNeed = PZNetworkPageHeightForInterfaces(6, NO);
+        BOOL minOK = fabs(NSHeight(_contentView.frame) - minNeed) < 0.5 &&
+            fabs(NSHeight(((NSView *)_pages[5]).frame) - minNeed) < 0.5 &&
+            minNeed > 476.0;
+        if (oldUiMode) [ud setObject:oldUiMode forKey:@"PZUIMode"]; else [ud removeObjectForKey:@"PZUIMode"];
+        _snapshot = savedSnap;
+        [self rebuildPagesForDensity];
+        [self showPage:0];
+        check(@"network interfaces are listed and grow the Network page", realOK && detailOK && minOK);
     }
 
     // Customizable menu bar: module mask, labels and graph toggles.

@@ -1,0 +1,46 @@
+/// Active network adapters (Ethernet, Wi-Fi, USB LAN, bridges, VPN tunnels)
+/// with friendly names from SystemConfiguration and primary addresses.
+namespace prism
+
+@derive(std.Json)
+pub struct NetInterface {
+    pub name: str = "",
+    pub bsd: str = "",
+    pub kind: i32 = 0i32,
+    pub ipv4: str = "",
+    pub ipv6: str = "",
+}
+
+/// Reads active interfaces from the SystemConfiguration/getifaddrs shim.
+/// Fixed buffer strides: names 64, BSD names 16, IPv4 64, IPv6 96.
+pub fn net_interfaces() -> Vec<NetInterface> needs { HostStats } {
+    let out: Vec<NetInterface> = []
+    let max: u64 = 16u64
+    let names: Vec<u8> = Vec.filled<u8>(max * 64u64, 0u8)
+    let bsds: Vec<u8> = Vec.filled<u8>(max * 16u64, 0u8)
+    let kinds: Vec<i32> = Vec.filled<i32>(max, 0i32)
+    let v4s: Vec<u8> = Vec.filled<u8>(max * 64u64, 0u8)
+    let v6s: Vec<u8> = Vec.filled<u8>(max * 96u64, 0u8)
+    let nbuf: [u8] = names.slice_mut(0u64, max * 64u64)
+    let bbuf: [u8] = bsds.slice_mut(0u64, max * 16u64)
+    let kbuf: [i32] = kinds.slice_mut(0u64, max)
+    let v4buf: [u8] = v4s.slice_mut(0u64, max * 64u64)
+    let v6buf: [u8] = v6s.slice_mut(0u64, max * 96u64)
+    let count: i32 = HostStats.net_interfaces(mut nbuf, mut bbuf, mut kbuf, mut v4buf, mut v6buf, 16)
+    if count <= 0i32 { return out }
+    let n: u64 = if count.to_u64() > max { max } else { count.to_u64() }
+    for i in 0..n {
+        let nOff: u64 = i * 64u64
+        let bOff: u64 = i * 16u64
+        let v4Off: u64 = i * 64u64
+        let v6Off: u64 = i * 96u64
+        out.push(NetInterface {
+            name: c_bytes_to_str(nbuf[nOff..nOff + 64u64]).clone(),
+            bsd: c_bytes_to_str(bbuf[bOff..bOff + 16u64]).clone(),
+            kind: kinds[i],
+            ipv4: c_bytes_to_str(v4buf[v4Off..v4Off + 64u64]).clone(),
+            ipv6: c_bytes_to_str(v6buf[v6Off..v6Off + 96u64]).clone(),
+        })
+    }
+    out
+}

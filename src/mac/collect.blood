@@ -77,6 +77,8 @@ pub shareable extern service HostStats {
     @target(os: "macos")
     priv fn primary_ipv4(mut out: [u8]) -> i32 = "prism_primary_ipv4";
     @target(os: "macos")
+    priv fn net_interfaces(@ptr mut names: [u8], @ptr mut bsds: [u8], @ptr mut kinds: [i32], @ptr mut ipv4s: [u8], @ptr mut ipv6s: [u8], max: i32) -> i32 = "prism_net_interfaces";
+    @target(os: "macos")
     priv fn disk_info(mut out: DiskInfoRaw) -> i32 = "prism_disk_info";
     @target(os: "macos")
     priv fn disk_volumes(@ptr mut names: [u8], @ptr mut mounts: [u8], @ptr mut fstypes: [u8], @ptr mut kinds: [i32], @ptr mut totals: [u64], @ptr mut available: [u64], max: i32) -> i32 = "prism_disk_volumes";
