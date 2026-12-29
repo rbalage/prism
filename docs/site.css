@@ -518,7 +518,6 @@ section[id] { scroll-margin-top: 92px; }
   .flow-arrow { flex: none; width: auto; flex-direction: row; padding: 2px 0; }
   .flow-arrow svg { transform: rotate(90deg); }
   .install-grid { grid-template-columns: minmax(0, 1fr); }
-  .changelog-grid { grid-template-columns: 1fr; }
   .download-card { max-width: 560px; }
   .mb-notes { grid-template-columns: 1fr; gap: 22px; }
 }
@@ -533,6 +532,7 @@ section[id] { scroll-margin-top: 92px; }
   .perf { padding: 36px 18px 76px; gap: 30px; }
   .install { padding: 76px 18px 72px; }
   .changelog { padding: 24px 18px 68px; }
+  .changelog-box { padding: 22px 20px; border-radius: 22px; max-height: 520px; }
   .hero-stats { gap: 16px 0; }
   .hero-stats > div { padding: 0 16px; }
   .hero-stats > div:nth-child(1) { padding-left: 0; }
@@ -563,6 +563,7 @@ section[id] { scroll-margin-top: 92px; }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
+  .changelog-box { scroll-behavior: auto; }
   .js .hero-copy, .js .hero-visual { animation: none; }
   .js .bar-fill { transform: scaleX(var(--w)); transition: none; }
   .gallery-screen img, .spark i, .mock-text, .panel-tab, .mode-btn, .btn, .lang-toggle { transition: none; }
@@ -570,8 +571,22 @@ section[id] { scroll-margin-top: 92px; }
 
 /* Changelog */
 .changelog { padding: 36px 24px 84px; }
-.changelog-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr); gap: 22px; align-items: start; margin-top: 32px; }
-.release-card { padding: 26px 28px; border-radius: 22px; }
+.changelog-box {
+  margin-top: 32px; padding: 30px 34px; border-radius: 26px;
+  max-height: 560px; overflow-y: auto; overscroll-behavior: contain;
+  scroll-behavior: smooth; -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin; scrollbar-color: rgba(15, 32, 38, 0.28) transparent;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 24px 48px -34px rgba(7, 28, 34, 0.35);
+}
+.changelog-box:focus-visible { outline: 2px solid #27a186; outline-offset: 3px; }
+.changelog-box::-webkit-scrollbar { width: 10px; }
+.changelog-box::-webkit-scrollbar-track { background: transparent; }
+.changelog-box::-webkit-scrollbar-thumb {
+  background: rgba(15, 32, 38, 0.24); border-radius: 999px;
+  border: 3px solid transparent; background-clip: padding-box;
+}
+.changelog-box::-webkit-scrollbar-thumb:hover { background: rgba(15, 32, 38, 0.4); background-clip: padding-box; }
+.release + .release { margin-top: 26px; padding-top: 24px; border-top: 1px solid var(--line); }
 .release-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
 .release-head h3 { font-size: 1.18rem; font-weight: 650; letter-spacing: -0.02em; color: var(--ink); }
 .release-head .mono { margin-left: auto; font-size: 0.78rem; color: var(--ink-3); }
