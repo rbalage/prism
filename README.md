@@ -39,7 +39,7 @@ More screenshots live in [`docs/screenshots/`](docs/screenshots/): all 13 pages 
 - **Disk:** capacity bar, S.M.A.R.T. status (async `diskutil`, every 5 minutes), read/write rate with a mirrored history graph and totals since launch.
 - **Network:** download/upload rates, mirrored bandwidth history, active interface count, local IP, **public IP, latency and internet connectivity** (async `curl`, every 5 minutes) and totals since boot.
 - **GPU:** usage ring, renderer/tiler, temperature and frequency (from macmon when present), history and GPU memory (in use / allocated / Metal device).
-- **Battery:** charge ring, state, time remaining, health, cycle count and history. On desktops it shows a “Running on AC power” empty state. Bluetooth accessory batteries appear in a card at the bottom (IOKit `AppleDeviceManagementHIDEventService` / `IOBluetoothDevice` battery properties).
+- **Battery:** charge and health rings, state-dependent colors (green charging, orange discharging, blue on AC/charged), a 60-second history chart colored per sample by charge state, and details for power source, state, time remaining or time to full, battery power in watts, energy mode (Automatic / Low Power), battery temperature, health with condition, cycle count and full/design capacity in mAh. Health reads the macOS 27 nested `BatteryData` capacities (`FccComp1` / `NominalChargeCapacity` / `AppleRawMaxCapacity` against `DesignCapacity`) with older-key fallbacks. On desktops it shows a “Running on AC power” empty state. Bluetooth accessory batteries appear in a card at the bottom (IOKit `AppleDeviceManagementHIDEventService` / `IOBluetoothDevice` battery properties).
 - **Sensors:** CPU/GPU temperatures (macmon), per-fan RPM, target and min–max range bar with Auto / Quiet / Balanced / Max control. A write failure immediately disables the control and explains that the SMC endpoint is read-only. The “Power & Clocks” strip adds P/E/GPU clocks, CPU/GPU activity and total board power.
 - **Power:** chip-power ring, CPU/GPU/ANE/System/All/RAM breakdown, P/E/GPU clocks and activity, 60-second power history and a clear empty state when `macmon` is missing.
 - **Weather & astronomy:** Open-Meteo without an API key (async `curl`, every 10 minutes); six preset cities (Budapest, London, New York, Los Angeles, Tokyo, Sydney) plus **Custom Location…** — enter a city name (geocoded through Open-Meteo) or coordinates as `lat, lon`. Current temperature, feels-like, WMO description and SF Symbol, daily high/low, wind and direction, humidity, pressure, cloud cover, precipitation and chance, **next 5 hours** and **next 4 days** forecast, sunrise/sunset and moon phase + illumination computed locally from the synodic cycle.
@@ -83,7 +83,7 @@ src/
 - **Native → Blood:** `UiSys.pump` returns a single integer action code (`(index+1)<<8 | action`), keeping the bridge callback-free.
 - **Real history:** every graph reads the last 60 samples from Blood ring buffers.
 - **Non-blocking external work:** `macmon` (15 s), `curl` for Open-Meteo (10 min), `curl` for public IP (5 min) and `diskutil` for SMART (5 min) are short-lived child processes read without blocking the main loop, with timeouts and cancellation. Disk, network, GPU, battery and Bluetooth collection are in-process.
-- **Efficiency:** pages only update while the panel is visible; the menu bar sparkline redraws every fourth tick; the pump waits at 1 Hz; hover detection is a lightweight 60 ms pointer check; processes refresh every 10 s, fans every 3 s, battery every 10 s, Bluetooth every 30 s.
+- **Efficiency:** pages only update while the panel is visible; the menu bar capsule redraws at most once per snapshot tick (1 Hz); the pump waits at 1 Hz; hover detection is a lightweight 60 ms pointer check; processes refresh every 10 s, fans every 3 s, battery every 10 s, Bluetooth every 30 s.
 - **Memory management:** the Objective-C bridge is built with ARC (`c_flags: ["-fobjc-arc"]`); native collectors use static IOKit-handle and sysctl-buffer caches.
 
 ## Performance
@@ -112,7 +112,7 @@ The hot path spawns no helper processes; there is no `ioreg`/`df`/`netstat`/`pms
 ## Build, test, run
 
 ```sh
-./scripts/build.sh                      # check + 36 tests + universal build -> build/Prism.app
+./scripts/build.sh                      # check + 37 tests + universal build -> build/Prism.app
 ./scripts/build.sh --install            # + arm64-only ~/Applications/Prism.app (recommended on Apple Silicon)
 ./scripts/build.sh --install-universal  # + universal ~/Applications/Prism.app (also for Intel Macs)
 BLOOD=/path/to/blood ./scripts/build.sh
@@ -124,7 +124,7 @@ Manual run / verification:
 ```sh
 BLOOD=~/.blood/toolchains/v0.0.25/blood
 $BLOOD check
-$BLOOD test                     # 36 tests (formatting, rules, weather + geocoding, moon, CPU breakdown, fan clamp, …)
+$BLOOD test                     # 37 tests (formatting, rules, weather + geocoding, moon, CPU breakdown, fan clamp, battery state history, …)
 PRISM_SELFTEST=1 ~/Applications/Prism.app/Contents/MacOS/prism
 # -> SELFTEST RESULT pass=24 fail=0 (panel toggle, hover card open/close, 13 pages, menus, custom location, hidden pages, rule toggles, settings)
 ```
@@ -148,10 +148,11 @@ The GitHub Pages site lives in [`docs/`](docs/) and is served from the `main` br
 
 - Weather ships six preset cities plus Custom Location: a city name is geocoded through Open-Meteo (network required) or coordinates can be entered directly as `lat, lon`; there is no automatic geolocation. The forecast covers the next 5 hours and 4 days. Hiding the Weather, Network, Disk or Battery page skips its background probe until the page is shown again.
 - World clocks are a fixed list of five cities; the calendar shows the current month only.
-- Temperature sensors are the CPU/GPU averages provided by `macmon`; additional sensors (per-core temperatures, SSD/battery temperature, voltages/currents) are not available from the sources used. Power, clock and activity sensors appear on the Power and Sensors pages. Because battery temperature is not exposed, the compact Dashboard's BAT mini ring shows battery charge and time remaining instead. The hover card reads the boot volume only (Prism does not track multiple volumes or per-process disk I/O) and lists top CPU / memory processes rather than GPU processes.
+- Temperature sensors are the CPU/GPU averages provided by `macmon`; additional per-core, SSD, voltage and current sensors are not available from the sources used. Battery temperature is read from the `AppleSmartBatteryPack` `BatteryData` `Temperature` field (hundredths of °C) when macOS exposes it. Health, battery power, capacity and temperature depend on IOKit fields that Apple may move between macOS releases; the macOS 27 nested `BatteryData` layout is handled and missing fields show as “—”. Power, clock and activity sensors appear on the Power and Sensors pages. The hover card reads the boot volume only (Prism does not track multiple volumes or per-process disk I/O) and lists top CPU / memory processes rather than GPU processes.
 - Dashboard's pressure percentage is a Prism metric — wired, compressed and swapped memory as a share of physical RAM — while its colour follows the kernel memory-pressure level. The CPU User/System split is computed from the same Mach tick counters as total CPU usage.
 - S.M.A.R.T. reads the boot volume (`/`) only.
 - Bluetooth batteries only appear for connected accessories that expose IOKit battery properties; none was connected on the test machine, so only the empty state was verified live (collector and UI path are covered by compilation and unit-level checks).
+- The build/test machine has no internal battery. The battery page screenshots and visual checks use a synthetic snapshot (`PRISM_MOCK_BATTERY=1`); the IOPowerSources/AppleSmartBattery collector and battery state decoding are covered by unit tests and the live health/capacity fallbacks.
 - Each rule has its own on/off toggle on the Rules page and in Settings → Rules; thresholds and cooldowns are presets and hold times and the memory-pressure threshold are fixed. Delivery through `UNUserNotificationCenter` could not be verified end-to-end automatically because it depends on a system permission prompt; the rule engine and alert states are unit- and UI-tested.
 - The menu bar draws all enabled modules inside one frosted status item in a fixed order; separate reorderable status items are not supported.
 - Further modules common in desktop system monitors (a separate Astronomy page, multi-day hourly detail, arbitrary world clocks, Bluetooth device lists, detailed S.M.A.R.T. attributes, a free-form rule editor) are not part of this project.

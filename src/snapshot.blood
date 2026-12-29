@@ -119,7 +119,13 @@ pub struct BatterySnapshot {
     pub minutes: i64 = -1i64,
     pub health: u8 = 0u8,
     pub cycles: u32 = 0u32,
+    pub power_mw: i32 = 0i32,
+    pub temperature_c: f64 = -1.0,
+    pub full_mah: u32 = 0u32,
+    pub design_mah: u32 = 0u32,
+    pub low_power: bool = false,
     pub history: Vec<f64> = [],
+    pub history_state: Vec<f64> = [],
     pub bt: Vec<BtSnapshot> = [],
 }
 
@@ -203,6 +209,7 @@ pub struct Histories {
     pub gpu: History,
     pub power: History,
     pub battery: History,
+    pub battery_state: History,
 }
 
 pub fn Histories.new() -> Histories {
@@ -211,6 +218,7 @@ pub fn Histories.new() -> Histories {
         mem: History.new(60u64), net_rx: History.new(60u64), net_tx: History.new(60u64),
         disk_read: History.new(60u64), disk_write: History.new(60u64),
         gpu: History.new(60u64), power: History.new(60u64), battery: History.new(60u64),
+        battery_state: History.new(60u64),
     }
 }
 
@@ -237,7 +245,11 @@ pub fn Histories.push_power(mut h: Histories, sample: Option<PowerSample>) {
 }
 
 pub fn Histories.push_battery(mut h: Histories, b: BatteryData) {
-    if b.present { h.battery.push(b.percent.to_f32()) }
+    if b.present {
+        h.battery.push(b.percent.to_f32())
+        let st: f32 = if b.charging { 1.0f32 } else if !b.on_ac { 2.0f32 } else { 0.0f32 }
+        h.battery_state.push(st)
+    }
 }
 
 fn proc_list(rows: Vec<ProcRow>, n: u64) -> Vec<ProcSnapshot> {
@@ -363,7 +375,10 @@ pub fn build_snapshot(
         battery: BatterySnapshot {
             present: battery.present, percent: battery.percent, charging: battery.charging,
             on_ac: battery.on_ac, state: battery.state.clone(), minutes: battery.minutes_remaining,
-            health: battery.health_percent, cycles: battery.cycle_count, history: h.battery.to_f64(),
+            health: battery.health_percent, cycles: battery.cycle_count,
+            power_mw: battery.power_mw, temperature_c: battery.temperature_c,
+            full_mah: battery.full_mah, design_mah: battery.design_mah, low_power: battery.low_power,
+            history: h.battery.to_f64(), history_state: h.battery_state.to_f64(),
             bt: bt_rows,
         },
         sensors: SensorsSnapshot {
@@ -380,6 +395,19 @@ pub fn build_snapshot(
         rules: rules.clone(),
         fired: fired_rows,
     }
+}
+
+test "battery history keeps charge states aligned" {
+    let h: Histories = Histories.new()
+    h.push_battery(BatteryData { present: true, percent: 48u8, on_ac: false, charging: false })
+    h.push_battery(BatteryData { present: true, percent: 49u8, on_ac: true, charging: true })
+    h.push_battery(BatteryData { present: true, percent: 50u8, on_ac: true, charging: false })
+    h.push_battery(BatteryData { present: false })
+    assert h.battery.values.len() == 3u64
+    assert h.battery_state.values.len() == 3u64
+    assert h.battery_state.values[0] == 2.0
+    assert h.battery_state.values[1] == 1.0
+    assert h.battery_state.values[2] == 0.0
 }
 
 test "snapshot encodes to json with every section" {

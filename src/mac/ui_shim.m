@@ -61,7 +61,13 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"battery.charging": @"Charging", @"battery.charged": @"Charged",
             @"battery.ac": @"On AC power", @"battery.discharging": @"Discharging",
             @"battery.unknown": @"Battery", @"battery.history": @"BATTERY LEVEL — LAST 60 s",
-            @"battery.details": @"BATTERY DETAILS", @"time.remaining": @"Time remaining",
+            @"battery.details": @"BATTERY DETAILS", @"time.remaining": @"Time remaining", @"time.full": @"Time to full",
+            @"battery.power": @"Battery power", @"battery.power.short": @"Power %@",
+            @"battery.temperature": @"Battery temperature", @"battery.capacity": @"Capacity (full / design)",
+            @"battery.energy": @"Energy mode", @"battery.energy.auto": @"Automatic", @"battery.energy.low": @"Low Power",
+            @"battery.condition.normal": @"Normal", @"battery.condition.service": @"Service",
+            @"battery.remaining.fmt": @"%@ remaining", @"battery.tofull.fmt": @"%@ to full",
+            @"battery.acpower": @"AC Power", @"battery.battpower": @"Battery Power",
             @"health": @"Health", @"cycles": @"Cycle count", @"source": @"Power source",
             @"state": @"State", @"battery.none": @"Running on AC power",
             @"battery.none.sub": @"No battery was detected on this Mac.",
@@ -189,9 +195,15 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"battery.charging": @"Töltés", @"battery.charged": @"Feltöltve",
             @"battery.ac": @"Hálózatról", @"battery.discharging": @"Merülés",
             @"battery.unknown": @"Akkumulátor", @"battery.history": @"AKKUMULÁTOR — UTOLSÓ 60 s",
-            @"battery.details": @"AKKUMULÁTOR RÉSZLETEI", @"time.remaining": @"Hátralévő idő",
+            @"battery.details": @"AKKUMULÁTOR RÉSZLETEI", @"time.remaining": @"Hátralévő idő", @"time.full": @"Teljes töltésig",
+            @"battery.power": @"Akkumulátor teljesítmény", @"battery.power.short": @"Teljesítmény %@",
+            @"battery.temperature": @"Akkumulátor hőmérséklet", @"battery.capacity": @"Kapacitás (teljes / terv.)",
+            @"battery.energy": @"Energiamód", @"battery.energy.auto": @"Automatikus", @"battery.energy.low": @"Energiatakarékos",
+            @"battery.condition.normal": @"Normál", @"battery.condition.service": @"Szerviz",
+            @"battery.remaining.fmt": @"%@ hátra", @"battery.tofull.fmt": @"%@ a teljes töltésig",
+            @"battery.acpower": @"Hálózati táp", @"battery.battpower": @"Akkumulátor",
             @"health": @"Állapot", @"cycles": @"Töltési ciklusok", @"source": @"Energiaforrás",
-            @"state": @"Állapot", @"battery.none": @"Hálózati tápellátás",
+            @"state": @"Töltési állapot", @"battery.none": @"Hálózati tápellátás",
             @"battery.none.sub": @"Ezen a Macen nincs akkumulátor.",
             @"temps": @"HŐMÉRSÉKLETEK", @"cpu.avg": @"CPU átlag", @"gpu.avg": @"GPU átlag",
             @"temps.need.macmon": @"A hőmérséklethez macmon kell",
@@ -327,6 +339,7 @@ static NSColor *PZDynamic(NSColor *(^make)(BOOL dark)) {
 typedef NS_ENUM(NSInteger, PZAccentKind) {
     PZAccentCPU = 0, PZAccentMemory, PZAccentNetwork, PZAccentDisk, PZAccentGPU,
     PZAccentBattery, PZAccentPower, PZAccentTemperature, PZAccentNeutral,
+    PZAccentCharge, PZAccentDischarge,
 };
 
 static NSColor *PZAccent(PZAccentKind kind) {
@@ -339,8 +352,25 @@ static NSColor *PZAccent(PZAccentKind kind) {
         case PZAccentBattery: return PZDynamic(^NSColor *(BOOL d){ return d ? PZRGB(1.00, 0.82, 0.36, 1) : PZRGB(0.66, 0.42, 0.00, 1); });
         case PZAccentPower: return PZDynamic(^NSColor *(BOOL d){ return d ? PZRGB(1.00, 0.62, 0.30, 1) : PZRGB(0.77, 0.32, 0.00, 1); });
         case PZAccentTemperature: return PZDynamic(^NSColor *(BOOL d){ return d ? PZRGB(1.00, 0.42, 0.40, 1) : PZRGB(0.78, 0.10, 0.10, 1); });
+        case PZAccentCharge: return PZDynamic(^NSColor *(BOOL d){ return d ? PZRGB(0.34, 0.88, 0.52, 1) : PZRGB(0.08, 0.56, 0.26, 1); });
+        case PZAccentDischarge: return PZDynamic(^NSColor *(BOOL d){ return d ? PZRGB(1.00, 0.52, 0.32, 1) : PZRGB(0.80, 0.28, 0.04, 1); });
         default: return NSColor.labelColor;
     }
+}
+
+static NSColor *PZSecondaryText(void);
+
+static NSColor *PZAccentBatteryState(NSString *state) {
+    if ([state isEqualToString:@"charging"]) return PZAccent(PZAccentCharge);
+    if ([state isEqualToString:@"discharging"]) return PZAccent(PZAccentDischarge);
+    return PZAccent(PZAccentMemory);
+}
+
+static NSColor *PZAccentBatteryHealth(double health) {
+    if (health <= 0.0) return PZSecondaryText();
+    if (health >= 80.0) return PZAccent(PZAccentCharge);
+    if (health >= 60.0) return PZAccent(PZAccentBattery);
+    return PZAccent(PZAccentTemperature);
 }
 
 static NSColor *PZCardBackground(void) {
@@ -405,6 +435,12 @@ static NSString *PZFormatWatts(double milliwatts) {
 
 static NSString *PZFormatWattsValue(double milliwatts) {
     return PZFormatWatts(milliwatts);
+}
+
+static NSString *PZFormatBatteryPower(double mw) {
+    if (!isfinite(mw) || mw == 0.0) return @"—";
+    NSString *base = PZFormatWatts(fabs(mw));
+    return mw > 0.0 ? [@"+" stringByAppendingString:base] : [@"−" stringByAppendingString:base];
 }
 
 static NSString *PZFormatFreq(double mhz) {
@@ -814,6 +850,7 @@ static NSTextField *PZCaptionLabel(NSString *text, NSColor *color) {
 @interface PZBarChartView : NSView
 @property (nonatomic, copy) NSArray<NSNumber *> *values;
 @property (nonatomic, copy) NSArray<NSNumber *> *secondValues;
+@property (nonatomic, copy) NSArray<NSColor *> *barColors;
 @property (nonatomic, strong) NSColor *color;
 @property (nonatomic, strong) NSColor *secondColor;
 @property (nonatomic) double maxValue;
@@ -933,7 +970,9 @@ static NSTextField *PZCaptionLabel(NSString *text, NSColor *color) {
         } else if (up > 0.0 || self.showZeroTicks) {
             CGFloat avail = h - 4.0;
             CGFloat bh = up > 0.0 ? MIN(avail, (CGFloat)(up / scale) * avail) : 1.0;
-            [self.color setFill];
+            NSColor *fill = self.color;
+            if (i < (NSInteger)self.barColors.count && self.barColors[(NSUInteger)i] != nil) fill = self.barColors[(NSUInteger)i];
+            [fill setFill];
             NSRectFill(NSMakeRect(x, 2.0 + avail - bh, barW, bh));
         }
     }
@@ -1299,17 +1338,20 @@ static PZPageView *PZBuildOverview(PZApplyBlock *outApply) {
             double pct = PZNum(batt, @"percent");
             lastCap.attributedStringValue = [[NSAttributedString alloc] initWithString:[PZLoc(@"battery") uppercaseString] attributes:@{
                 NSFontAttributeName: PZText(10.0, NSFontWeightSemibold), NSForegroundColorAttributeName: PZSecondaryText(), NSKernAttributeName: @0.5 }];
-            lastRing.accent = PZAccent(PZAccentBattery);
+            NSString *state = PZStr(batt, @"state");
+            NSColor *battColor = PZAccentBatteryState(state);
+            lastRing.accent = battColor;
             lastRing.progress = pct / 100.0;
             lastRing.valueText = PZFormatPercent(pct);
             lastRing.a11yTitle = PZLoc(@"battery");
-            NSString *state = PZStr(batt, @"state");
             lastLine1.stringValue = PZLoc([@"battery." stringByAppendingString:(state.length > 0 ? state : @"unknown")]);
+            lastLine1.textColor = battColor;
             NSInteger minutes = (NSInteger)PZNum(batt, @"minutes");
             lastLine2.stringValue = minutes >= 0 ? PZFormatMinutes(minutes) : @"";
             double health = PZNum(batt, @"health");
             lastLine3.stringValue = health > 0 ? [NSString stringWithFormat:@"%@ %@", PZLoc(@"health"), PZFormatPercent(health)] : @"";
         } else {
+            lastLine1.textColor = NSColor.labelColor;
             lastCap.attributedStringValue = [[NSAttributedString alloc] initWithString:[PZLoc(@"power") uppercaseString] attributes:@{
                 NSFontAttributeName: PZText(10.0, NSFontWeightSemibold), NSForegroundColorAttributeName: PZSecondaryText(), NSKernAttributeName: @0.5 }];
             lastRing.accent = PZAccent(PZAccentPower);
@@ -1540,6 +1582,9 @@ static PZPageView *PZBuildDashboard(PZApplyBlock *outApply) {
         double battPct = PZNum(batt, @"percent");
         NSInteger minutes = (NSInteger)PZNum(batt, @"minutes");
         if (battPresent) {
+            NSColor *battColor = PZAccentBatteryState(PZStr(batt, @"state"));
+            batMini.accent = battColor;
+            battBar.accent = battColor;
             batMini.progress = battPct / 100.0;
             batMini.valueText = PZFormatPercent(battPct);
             batMini.captionText = minutes >= 0 ? PZFormatClockMinutes(minutes) : PZLoc(@"battery.ac");
@@ -2268,51 +2313,59 @@ static PZPageView *PZBuildGPU(PZApplyBlock *outApply) {
 static PZPageView *PZBuildBattery(PZApplyBlock *outApply) {
     PZPageView *page = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, 476)];
     NSMutableArray<NSView *> *batteryContent = [NSMutableArray array];
-    PZCardView *top = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 150)];
+    PZCardView *top = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 120)];
     [page addSubview:top]; [batteryContent addObject:top];
-    PZRingView *ring = [[PZRingView alloc] initWithFrame:NSMakeRect(18, 25, 100, 100)];
-    ring.ringWidth = 9.0; ring.valueFontSize = 25.0; ring.captionText = @"";
-    ring.accent = PZAccent(PZAccentBattery); ring.a11yTitle = PZLoc(@"battery");
+    PZRingView *ring = [[PZRingView alloc] initWithFrame:NSMakeRect(12, 14, 92, 92)];
+    ring.ringWidth = 8.5; ring.titleFontSize = 8.2; ring.valueFontSize = 22.0; ring.captionFontSize = 8.2;
+    ring.titleText = [PZLoc(@"battery") uppercaseString]; ring.captionText = @"—";
+    ring.accent = PZAccentBatteryState(@"discharging"); ring.a11yTitle = PZLoc(@"battery");
     [top addSubview:ring];
-    NSTextField *stateVal = PZAddLabel(top, NSMakeRect(136, 34, 218, 26), @"—", PZDigits(21.0, NSFontWeightSemibold), NSColor.labelColor);
-    NSTextField *stateSub = PZAddLabel(top, NSMakeRect(136, 64, 218, 18), @"", PZText(12.0, NSFontWeightRegular), PZSecondaryText());
-    NSTextField *stateSub2 = PZAddLabel(top, NSMakeRect(136, 88, 218, 18), @"", PZText(11.0, NSFontWeightRegular), PZTertiaryText());
+    PZRingView *healthRing = [[PZRingView alloc] initWithFrame:NSMakeRect(110, 14, 92, 92)];
+    healthRing.ringWidth = 8.5; healthRing.titleFontSize = 8.2; healthRing.valueFontSize = 22.0; healthRing.captionFontSize = 8.2;
+    healthRing.titleText = [PZLoc(@"health") uppercaseString]; healthRing.captionText = @"";
+    healthRing.accent = PZAccentBatteryHealth(100.0); healthRing.a11yTitle = PZLoc(@"health");
+    [top addSubview:healthRing];
+    NSTextField *stateVal = PZAddLabel(top, NSMakeRect(204, 16, 152, 24), @"—", PZDigits(19.0, NSFontWeightSemibold), NSColor.labelColor);
+    NSTextField *stateSub = PZAddLabel(top, NSMakeRect(204, 44, 152, 16), @"", PZText(11.0, NSFontWeightRegular), PZSecondaryText());
+    NSTextField *stateSub2 = PZAddLabel(top, NSMakeRect(204, 64, 152, 16), @"", PZText(10.5, NSFontWeightRegular), PZTertiaryText());
+    NSTextField *stateSub3 = PZAddLabel(top, NSMakeRect(204, 84, 152, 16), @"", PZText(10.5, NSFontWeightMedium), PZAccentBatteryState(@"discharging"));
 
-    PZCardView *histCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 160, 368, 104)];
+    PZCardView *histCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 128, 368, 90)];
     [page addSubview:histCard]; [batteryContent addObject:histCard];
     NSTextField *histCap = PZCaptionLabel(PZLoc(@"battery.history"), nil);
-    histCap.frame = NSMakeRect(14, 8, 270, 14);
+    histCap.frame = NSMakeRect(14, 7, 270, 14);
     [histCard addSubview:histCap];
-    NSTextField *histVal = PZAddRightLabel(histCard, NSMakeRect(272, 6, 82, 18), @"—", PZDigits(13.0, NSFontWeightSemibold), PZAccent(PZAccentBattery));
-    PZBarChartView *chart = [[PZBarChartView alloc] initWithFrame:NSMakeRect(14, 28, 340, 64)];
-    chart.maxValue = 100.0; chart.grid = YES; chart.color = PZAccent(PZAccentBattery); chart.slotCount = 60;
+    NSTextField *histVal = PZAddRightLabel(histCard, NSMakeRect(272, 5, 82, 18), @"—", PZDigits(13.0, NSFontWeightSemibold), PZAccentBatteryState(@"discharging"));
+    PZBarChartView *chart = [[PZBarChartView alloc] initWithFrame:NSMakeRect(14, 25, 340, 56)];
+    chart.maxValue = 100.0; chart.grid = YES; chart.color = PZAccentBatteryState(@"discharging"); chart.slotCount = 60;
     [histCard addSubview:chart];
 
-    PZCardView *detCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 274, 368, 126)];
+    PZCardView *detCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 226, 368, 182)];
     [page addSubview:detCard]; [batteryContent addObject:detCard];
     NSTextField *detCap = PZCaptionLabel(PZLoc(@"battery.details"), nil);
-    detCap.frame = NSMakeRect(14, 8, 300, 14);
+    detCap.frame = NSMakeRect(14, 7, 300, 14);
     [detCard addSubview:detCap];
-    NSArray<NSString *> *rowKeys = @[@"source", @"state", @"time.remaining", @"health", @"cycles"];
+    NSArray<NSString *> *rowKeys = @[@"source", @"state", @"time.remaining", @"battery.power", @"battery.energy",
+                                     @"battery.temperature", @"health", @"cycles", @"battery.capacity"];
     NSMutableArray<PZKeyValueRow *> *rows = [NSMutableArray array];
-    for (int i = 0; i < 5; i++) {
-        PZKeyValueRow *row = [[PZKeyValueRow alloc] initWithTitle:PZLoc(rowKeys[i]) value:@"—" valueWidth:170];
-        row.frame = NSMakeRect(14, 26 + i * 20, 340, 20);
+    for (int i = 0; i < 9; i++) {
+        PZKeyValueRow *row = [[PZKeyValueRow alloc] initWithTitle:PZLoc(rowKeys[i]) value:@"—" valueWidth:185];
+        row.frame = NSMakeRect(14, 24 + i * 17, 340, 17);
         [detCard addSubview:row];
         [rows addObject:row];
     }
 
-    PZCardView *btCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 410, 368, 66)];
+    PZCardView *btCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 416, 368, 60)];
     [page addSubview:btCard];
     NSTextField *btCap = PZCaptionLabel(PZLoc(@"bt.accessories"), nil);
-    btCap.frame = NSMakeRect(14, 8, 300, 14);
+    btCap.frame = NSMakeRect(14, 6, 300, 14);
     [btCard addSubview:btCap];
-    NSTextField *btNone = PZAddLabel(btCard, NSMakeRect(14, 26, 340, 16), PZLoc(@"bt.none"), PZText(11.0, NSFontWeightRegular), PZTertiaryText());
+    NSTextField *btNone = PZAddLabel(btCard, NSMakeRect(14, 22, 340, 16), PZLoc(@"bt.none"), PZText(11.0, NSFontWeightRegular), PZTertiaryText());
     NSMutableArray<NSTextField *> *btNames = [NSMutableArray array];
     NSMutableArray<NSTextField *> *btVals = [NSMutableArray array];
     for (int i = 0; i < 2; i++) {
-        NSTextField *n = PZAddLabel(btCard, NSMakeRect(14, 24 + i * 18, 260, 16), @"", PZText(11.5, NSFontWeightMedium), NSColor.labelColor);
-        NSTextField *v = PZAddRightLabel(btCard, NSMakeRect(280, 24 + i * 18, 74, 16), @"", PZDigits(11.5, NSFontWeightSemibold), PZAccent(PZAccentBattery));
+        NSTextField *n = PZAddLabel(btCard, NSMakeRect(14, 21 + i * 17, 250, 16), @"", PZText(11.0, NSFontWeightMedium), NSColor.labelColor);
+        NSTextField *v = PZAddRightLabel(btCard, NSMakeRect(274, 21 + i * 17, 80, 16), @"", PZDigits(11.0, NSFontWeightSemibold), PZAccent(PZAccentBattery));
         [btNames addObject:n]; [btVals addObject:v];
     }
 
@@ -2327,23 +2380,81 @@ static PZPageView *PZBuildBattery(PZApplyBlock *outApply) {
         for (NSView *v in batteryContent) v.hidden = !present;
         if (present) {
             double pct = PZNum(b, @"percent");
-            ring.progress = pct / 100.0; ring.valueText = PZFormatPercent(pct);
+            double health = PZNum(b, @"health");
+            BOOL onAC = PZBool(b, @"on_ac");
+            BOOL charging = PZBool(b, @"charging");
             NSString *state = PZStr(b, @"state");
             NSString *stateKey = [@"battery." stringByAppendingString:(state.length > 0 ? state : @"unknown")];
-            stateVal.stringValue = PZLoc(stateKey);
-            BOOL onAC = PZBool(b, @"on_ac");
-            stateSub.stringValue = onAC ? PZLoc(@"battery.ac") : PZLoc(@"battery.discharging");
+            NSColor *stateColor = PZAccentBatteryState(state);
+            NSColor *healthColor = PZAccentBatteryHealth(health);
             NSInteger minutes = (NSInteger)PZNum(b, @"minutes");
-            stateSub2.stringValue = minutes >= 0 ? [NSString stringWithFormat:@"%@ %@", PZLoc(@"time.remaining"), PZFormatMinutes(minutes)] : @"";
+            double powerMw = PZNum(b, @"power_mw");
+            double tempC = PZNum(b, @"temperature_c");
+            double fullMah = PZNum(b, @"full_mah"), designMah = PZNum(b, @"design_mah");
+            BOOL lowPower = PZBool(b, @"low_power");
+
+            ring.accent = stateColor;
+            ring.progress = pct / 100.0;
+            ring.valueText = PZFormatPercent(pct);
+            ring.captionText = minutes >= 0 ? PZFormatClockMinutes(minutes) : (onAC ? PZLoc(@"battery.ac") : @"—");
+            ring.a11yTitle = [NSString stringWithFormat:@"%@ %@", PZLoc(@"battery"), ring.valueText];
+
+            NSString *condition = health > 0.0 ? PZLoc(health >= 80.0 ? @"battery.condition.normal" : @"battery.condition.service") : @"";
+            healthRing.accent = healthColor;
+            healthRing.progress = health > 0.0 ? health / 100.0 : 0.0;
+            healthRing.valueText = health > 0.0 ? PZFormatPercent(health) : @"—";
+            healthRing.captionText = condition;
+            healthRing.a11yTitle = [NSString stringWithFormat:@"%@ %@", PZLoc(@"health"), healthRing.valueText];
+
+            stateVal.stringValue = PZLoc(stateKey);
+            stateVal.textColor = stateColor;
+            stateSub.stringValue = onAC ? PZLoc(@"battery.acpower") : PZLoc(@"battery.battpower");
+            NSString *timeText = @"";
+            if (minutes >= 0) {
+                timeText = charging ? PZLocFormat(@"battery.tofull.fmt", PZFormatMinutes(minutes))
+                                    : PZLocFormat(@"battery.remaining.fmt", PZFormatMinutes(minutes));
+            }
+            stateSub2.stringValue = timeText;
+            NSString *powerText = PZFormatBatteryPower(powerMw);
+            stateSub3.stringValue = powerMw != 0.0 ? PZLocFormat(@"battery.power.short", powerText) : @"";
+            stateSub3.textColor = stateColor;
+
             histVal.stringValue = PZFormatPercent(pct);
-            [chart updateValues:PZArr(b, @"history") second:nil];
-            rows[0].valueLabel.stringValue = onAC ? @"AC Power" : @"Battery Power";
+            histVal.textColor = stateColor;
+            chart.color = stateColor;
+            NSArray *values = PZArr(b, @"history");
+            NSArray *states = PZArr(b, @"history_state");
+            NSMutableArray<NSColor *> *barColors = [NSMutableArray arrayWithCapacity:values.count];
+            for (NSUInteger i = 0; i < values.count; i++) {
+                double s = i < states.count ? [states[i] doubleValue] : (charging ? 1.0 : (onAC ? 0.0 : 2.0));
+                NSColor *c = s == 1.0 ? PZAccent(PZAccentCharge) : (s == 2.0 ? PZAccent(PZAccentDischarge) : PZAccent(PZAccentMemory));
+                [barColors addObject:c];
+            }
+            chart.barColors = barColors;
+            [chart updateValues:values second:nil];
+
+            rows[0].valueLabel.stringValue = onAC ? PZLoc(@"battery.acpower") : PZLoc(@"battery.battpower");
+            rows[0].valueLabel.textColor = NSColor.labelColor;
             rows[1].valueLabel.stringValue = PZLoc(stateKey);
+            rows[1].valueLabel.textColor = stateColor;
+            rows[2].titleLabel.stringValue = charging ? PZLoc(@"time.full") : PZLoc(@"time.remaining");
             rows[2].valueLabel.stringValue = minutes >= 0 ? PZFormatMinutes(minutes) : @"—";
-            double health = PZNum(b, @"health");
-            rows[3].valueLabel.stringValue = health > 0 ? PZFormatPercent(health) : @"—";
+            rows[2].valueLabel.textColor = NSColor.labelColor;
+            rows[3].valueLabel.stringValue = powerText;
+            rows[3].valueLabel.textColor = powerMw != 0.0 ? stateColor : NSColor.labelColor;
+            rows[4].valueLabel.stringValue = lowPower ? PZLoc(@"battery.energy.low") : PZLoc(@"battery.energy.auto");
+            rows[4].valueLabel.textColor = lowPower ? PZAccent(PZAccentBattery) : NSColor.labelColor;
+            rows[5].valueLabel.stringValue = tempC > -100.0 ? PZFormatTemp(tempC, YES) : @"—";
+            rows[5].valueLabel.textColor = NSColor.labelColor;
+            rows[6].valueLabel.stringValue = health > 0.0 ? (condition.length > 0 ? [NSString stringWithFormat:@"%@ · %@", PZFormatPercent(health), condition] : PZFormatPercent(health)) : @"—";
+            rows[6].valueLabel.textColor = health > 0.0 ? healthColor : NSColor.labelColor;
             double cycles = PZNum(b, @"cycles");
-            rows[4].valueLabel.stringValue = cycles > 0 ? [NSString stringWithFormat:@"%.0f", cycles] : @"—";
+            rows[7].valueLabel.stringValue = cycles > 0.0 ? [NSString stringWithFormat:@"%.0f", cycles] : @"—";
+            rows[7].valueLabel.textColor = NSColor.labelColor;
+            if (fullMah > 0.0 && designMah > 0.0) rows[8].valueLabel.stringValue = [NSString stringWithFormat:@"%.0f / %.0f mAh", fullMah, designMah];
+            else if (fullMah > 0.0) rows[8].valueLabel.stringValue = [NSString stringWithFormat:@"%.0f mAh", fullMah];
+            else rows[8].valueLabel.stringValue = @"—";
+            rows[8].valueLabel.textColor = NSColor.labelColor;
         }
         NSArray *bt = PZArr(b, @"bt");
         btNone.hidden = bt.count > 0;
@@ -4575,6 +4686,32 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 
 - (void)applySnapshot:(NSDictionary *)snap {
     if (![snap isKindOfClass:NSDictionary.class]) return;
+    const char *mockBattery = getenv("PRISM_MOCK_BATTERY");
+    if (mockBattery != NULL) {
+        BOOL charging = strcmp(mockBattery, "charging") == 0;
+        NSMutableArray<NSNumber *> *vals = [NSMutableArray arrayWithCapacity:60];
+        NSMutableArray<NSNumber *> *states = [NSMutableArray arrayWithCapacity:60];
+        for (int i = 0; i < 60; i++) {
+            if (charging) {
+                [vals addObject:@(i < 24 ? 42.0 + i * 0.35 : 50.0 + (i - 24) * 0.45)];
+                [states addObject:@(i < 24 ? 2.0 : 1.0)];
+            } else {
+                [vals addObject:@(i < 18 ? 36.0 + i * 0.7 : 48.5 - (i - 18) * 0.01)];
+                [states addObject:@(i < 18 ? 1.0 : 2.0)];
+            }
+        }
+        NSDictionary *batt = @{
+            @"present": @YES, @"percent": charging ? @64 : @48, @"charging": charging ? @YES : @NO,
+            @"on_ac": charging ? @YES : @NO, @"state": charging ? @"charging" : @"discharging",
+            @"minutes": charging ? @72 : @167, @"health": @94, @"cycles": @150,
+            @"power_mw": charging ? @45300 : @(-7420), @"temperature_c": charging ? @32.5 : @30.8,
+            @"full_mah": @7048, @"design_mah": @8694, @"low_power": @NO,
+            @"history": vals, @"history_state": states, @"bt": @[]
+        };
+        NSMutableDictionary *m = [snap mutableCopy];
+        m[@"battery"] = batt;
+        snap = [m copy];
+    }
     _snapshot = snap;
     _hasSnapshot = YES;
     NSDictionary *app = PZDict(snap, @"app");
@@ -5131,6 +5268,10 @@ int prism_hidden_pages_mask(void) {
     id value = [d objectForKey:@"PZHiddenPagesMask"];
     NSInteger mask = [value isKindOfClass:NSNumber.class] ? [value integerValue] : 0;
     return (int)(mask & 0x1FFF);
+}
+
+int prism_low_power_mode(void) {
+    return NSProcessInfo.processInfo.isLowPowerModeEnabled ? 1 : 0;
 }
 
 int prism_rule_settings(char *out, size_t cap) {

@@ -56,6 +56,10 @@ typedef struct {
     int32_t minutes_remaining;
     int32_t cycle_count;
     int32_t health_percent;
+    int32_t power_mw;
+    int32_t temperature_c_x100;
+    int32_t design_mah;
+    int32_t full_mah;
     int32_t reserved;
     char state[48];
     char source[32];
@@ -314,23 +318,80 @@ int prism_gpu_info(PrismGpuInfo *out) {
     return 0;
 }
 
-// Cycles and health from AppleSmartBattery, when the platform exposes it.
-static void prism_battery_health(int *cycles, int *health_percent) {
-    *cycles = -1;
-    *health_percent = -1;
+// Looks up an integer at the top level or inside AppleSmartBattery's nested
+// BatteryData dictionary (macOS 27 moved DesignCapacity and the charge
+// capacities there).
+static int prism_battery_int(CFDictionaryRef props, CFStringRef key, int *out) {
+    if (prism_cf_int(props, key, out)) return 1;
+    CFTypeRef bd = CFDictionaryGetValue(props, CFSTR("BatteryData"));
+    if (bd != NULL && CFGetTypeID(bd) == CFDictionaryGetTypeID()) {
+        return prism_cf_int((CFDictionaryRef)bd, key, out);
+    }
+    return 0;
+}
+
+// macOS 27 moved battery temperature into the BatteryData of the
+// AppleSmartBatteryPack child entry (hundredths of a degree Celsius).
+static int prism_battery_pack_temp(void) {
+    int temp = -10000;
+    io_service_t pack = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBatteryPack"));
+    if (pack == 0) return temp;
+    CFMutableDictionaryRef props = NULL;
+    if (IORegistryEntryCreateCFProperties(pack, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS && props != NULL) {
+        int v = 0;
+        if ((prism_battery_int(props, CFSTR("Temperature"), &v) || prism_battery_int(props, CFSTR("VirtualTemperature"), &v)) &&
+            v >= 500 && v <= 10000) {
+            temp = v;
+        }
+        CFRelease(props);
+    }
+    IOObjectRelease(pack);
+    return temp;
+}
+
+// Cycles, health, power and capacity from AppleSmartBattery, when the platform
+// exposes it. Health prefers the compensated full-charge capacity used by
+// macOS and falls back through older capacity keys.
+static void prism_battery_smart(PrismBatteryInfo *out) {
+    out->cycle_count = -1;
+    out->health_percent = -1;
+    out->power_mw = 0;
+    out->temperature_c_x100 = -10000;
+    out->design_mah = 0;
+    out->full_mah = 0;
     io_service_t svc = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"));
     if (svc == 0) return;
     CFMutableDictionaryRef props = NULL;
     if (IORegistryEntryCreateCFProperties(svc, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS && props != NULL) {
-        int cyc = -1;
-        if (prism_cf_int(props, CFSTR("CycleCount"), &cyc)) *cycles = cyc;
-        int max_cap = 0, design_cap = 0;
-        if (!prism_cf_int(props, CFSTR("AppleRawMaxCapacity"), &max_cap)) prism_cf_int(props, CFSTR("MaxCapacity"), &max_cap);
-        if (prism_cf_int(props, CFSTR("DesignCapacity"), &design_cap) && design_cap > 0 && max_cap > 0) {
-            int pct = (int)(((int64_t)max_cap * 100 + design_cap / 2) / design_cap);
-            if (pct > 200) pct = 200;
-            *health_percent = pct;
+        int cycles = -1;
+        if (prism_battery_int(props, CFSTR("CycleCount"), &cycles)) out->cycle_count = cycles;
+        int design = 0;
+        if (prism_battery_int(props, CFSTR("DesignCapacity"), &design) && design > 0) out->design_mah = design;
+        int full = 0;
+        const CFStringRef fullKeys[4] = { CFSTR("FccComp1"), CFSTR("NominalChargeCapacity"), CFSTR("AppleRawMaxCapacity"), CFSTR("FullChargeCapacity") };
+        for (int i = 0; i < 4 && full <= 0; i++) {
+            int v = 0;
+            if (prism_battery_int(props, fullKeys[i], &v) && v > 0) full = v;
         }
+        if (full > 0) out->full_mah = full;
+        if (out->design_mah > 0 && out->full_mah > 0) {
+            int pct = (int)(((int64_t)out->full_mah * 100 + out->design_mah / 2) / out->design_mah);
+            if (pct > 100) pct = 100;
+            if (pct > 0) out->health_percent = pct;
+        }
+        int voltage = 0, amp = 0, instant = 0;
+        prism_battery_int(props, CFSTR("Voltage"), &voltage);
+        if (prism_battery_int(props, CFSTR("InstantAmperage"), &instant) && instant != 0) amp = instant;
+        else prism_battery_int(props, CFSTR("Amperage"), &amp);
+        if (voltage > 0 && amp != 0) {
+            int64_t mw = ((int64_t)voltage * (int64_t)amp) / 1000;
+            if (mw > -200000 && mw < 200000) out->power_mw = (int32_t)mw;
+        }
+        int temp = -10000;
+        int v = 0;
+        if (prism_battery_int(props, CFSTR("Temperature"), &v) && v >= 500 && v <= 10000) temp = v;
+        if (temp == -10000) temp = prism_battery_pack_temp();
+        out->temperature_c_x100 = temp;
         CFRelease(props);
     }
     IOObjectRelease(svc);
@@ -342,6 +403,7 @@ int prism_battery_info(PrismBatteryInfo *out) {
     out->minutes_remaining = -1;
     out->cycle_count = -1;
     out->health_percent = -1;
+    out->temperature_c_x100 = -10000;
     snprintf(out->source, sizeof(out->source), "AC Power");
     CFTypeRef blob = IOPSCopyPowerSourcesInfo();
     if (blob == NULL) return -1;
@@ -381,10 +443,7 @@ int prism_battery_info(PrismBatteryInfo *out) {
             else if (out->on_ac && out->percent >= 100) snprintf(out->state, sizeof(out->state), "Charged");
             else if (out->on_ac) snprintf(out->state, sizeof(out->state), "AC attached");
             else snprintf(out->state, sizeof(out->state), "Discharging");
-            int cycles = -1, health = -1;
-            prism_battery_health(&cycles, &health);
-            out->cycle_count = cycles;
-            out->health_percent = health;
+            prism_battery_smart(out);
             found = 1;
         }
         CFRelease(list);

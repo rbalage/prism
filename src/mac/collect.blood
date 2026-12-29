@@ -46,6 +46,10 @@ pub struct BatteryInfoRaw {
     pub minutes_remaining: i32 = -1i32,
     pub cycle_count: i32 = -1i32,
     pub health_percent: i32 = -1i32,
+    pub power_mw: i32 = 0i32,
+    pub temperature_c_x100: i32 = -10000i32,
+    pub design_mah: i32 = 0i32,
+    pub full_mah: i32 = 0i32,
     pub reserved: i32 = 0i32,
     pub state: [u8; 48] = [0u8; 48],
     pub source: [u8; 32] = [0u8; 32],
@@ -72,6 +76,8 @@ pub shareable extern service HostStats {
     priv fn rule_settings(mut out: [u8]) -> i32 = "prism_rule_settings";
     @target(os: "macos")
     priv fn hidden_pages_mask() -> i32 = "prism_hidden_pages_mask";
+    @target(os: "macos")
+    priv fn low_power_mode() -> i32 = "prism_low_power_mode";
 }
 
 /// Decodes a NUL-terminated UTF-8 string stored in a fixed byte array.

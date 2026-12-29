@@ -12,21 +12,31 @@ pub struct BatteryData {
     pub minutes_remaining: i64 = -1i64,
     pub health_percent: u8 = 0u8,
     pub cycle_count: u32 = 0u32,
+    pub power_mw: i32 = 0i32,
+    pub temperature_c: f64 = -1.0,
+    pub full_mah: u32 = 0u32,
+    pub design_mah: u32 = 0u32,
+    pub low_power: bool = false,
     pub error: Option<str> = .None,
 }
 
 pub fn battery_sample() -> BatteryData needs { HostStats } {
     let raw: BatteryInfoRaw = BatteryInfoRaw {}
     let rc: i32 = HostStats.battery_info(mut raw)
-    battery_from_raw(raw, rc)
+    battery_from_raw_lp(raw, rc, HostStats.low_power_mode() != 0i32)
 }
 
 pub fn battery_from_raw(raw: BatteryInfoRaw, rc: i32) -> BatteryData {
+    battery_from_raw_lp(raw, rc, false)
+}
+
+fn battery_from_raw_lp(raw: BatteryInfoRaw, rc: i32, low_power: bool) -> BatteryData {
     if rc != 0 || raw.present == 0 {
         return BatteryData {
             present: false, percent: 0u8, source: "AC Power".clone(), state: "ac".clone(),
             charging: false, on_ac: true, minutes_remaining: -1i64, health_percent: 0u8,
-            cycle_count: 0u32, error: .None,
+            cycle_count: 0u32, power_mw: 0i32, temperature_c: -1.0, full_mah: 0u32, design_mah: 0u32,
+            low_power: false, error: .None,
         }
     }
     let pct: i32 = if raw.percent < 0i32 { 0i32 } else if raw.percent > 100i32 { 100i32 } else { raw.percent }
@@ -47,6 +57,11 @@ pub fn battery_from_raw(raw: BatteryInfoRaw, rc: i32) -> BatteryData {
         minutes_remaining: raw.minutes_remaining.to_i64(),
         health_percent: if raw.health_percent > 0i32 && raw.health_percent < 256i32 { raw.health_percent.to_u8() } else { 0u8 },
         cycle_count: if raw.cycle_count > 0i32 { raw.cycle_count.to_u32() } else { 0u32 },
+        power_mw: raw.power_mw,
+        temperature_c: if raw.temperature_c_x100 > -1000i32 { raw.temperature_c_x100.to_f64() / 100.0 } else { -1.0 },
+        full_mah: if raw.full_mah > 0i32 { raw.full_mah.to_u32() } else { 0u32 },
+        design_mah: if raw.design_mah > 0i32 { raw.design_mah.to_u32() } else { 0u32 },
+        low_power,
         error: .None,
     }
 }
@@ -62,7 +77,8 @@ test "no battery reports ac power" {
 test "battery percent and state decode" {
     let raw: BatteryInfoRaw = BatteryInfoRaw {
         present: 1i32, percent: 87i32, charging: 1i32, on_ac: 1i32, minutes_remaining: 42i32,
-        cycle_count: 120i32, health_percent: 94i32,
+        cycle_count: 120i32, health_percent: 94i32, power_mw: 45300i32, temperature_c_x100: 3079i32,
+        design_mah: 8694i32, full_mah: 7048i32,
     }
     let b: BatteryData = battery_from_raw(raw, 0)
     assert b.present
@@ -72,6 +88,10 @@ test "battery percent and state decode" {
     assert b.minutes_remaining == 42i64
     assert b.health_percent == 94u8
     assert b.cycle_count == 120u32
+    assert b.power_mw == 45300i32
+    assert b.temperature_c > 30.78 && b.temperature_c < 30.80
+    assert b.full_mah == 7048u32
+    assert b.design_mah == 8694u32
 }
 
 test "battery discharge state and clamping" {

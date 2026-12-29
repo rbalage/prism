@@ -22,7 +22,7 @@
       "cap.disk": "Capacity, SMART status, read and write activity, and totals since launch.",
       "cap.network": "Live rates, a mirrored bandwidth graph, local and public IP, latency and connectivity.",
       "cap.gpu": "Device, renderer and tiler usage, GPU memory, temperature and clock.",
-      "cap.battery": "Charge, health, cycles, time remaining and Bluetooth accessory batteries.",
+      "cap.battery": "Charge and health rings, state-colored history bars, battery power, temperature, capacity, energy mode, cycles and Bluetooth batteries.",
       "cap.sensors": "CPU and GPU temperatures, per-fan RPM with a safe range control, clocks and board power.",
       "cap.power": "Chip, CPU, GPU, ANE, system, RAM and total power, P/E/GPU clocks and activity.",
       "cap.weather": "Six preset cities plus a custom location, the next five hours, next four days, sun and moon.",
@@ -75,7 +75,7 @@
       "pf.bar1": "First version", "pf.bar2": "Prism 1.0",
       "pf.stat1.l": "CPU · panel closed", "pf.stat2.l": "CPU · panel open", "pf.stat3.l": "Resident memory",
       "pf.stat4.l": "Helper processes on the hot path",
-      "pf.foot": "36 unit tests · 24 native self-check items on arm64 and x86_64 · 1 Hz snapshot",
+      "pf.foot": "37 unit tests · 24 native self-check items on arm64 and x86_64 · 1 Hz snapshot",
 
       "in.kicker": "Inside", "in.title": "A Blood core, a thin AppKit shell.",
       "in.body": "Collection, history, scheduling, fan limits, rules and the snapshot encoder live in Blood. Once a second the core encodes one JSON document for the native layer; the native side answers with a single integer action code. Nothing else crosses the bridge.",
@@ -88,7 +88,7 @@
       "in.spec3.t": "Bridge", "in.spec3.b": "Callback-free: UiSys.pump returns one integer action",
       "in.spec4.t": "Probes", "in.spec4.b": "macmon 15 s · weather 10 min · public IP 5 min · SMART 5 min — all non-blocking",
       "in.spec5.t": "Build", "in.spec5.b": "Universal arm64 + x86_64, minimum macOS 15.0, Liquid Glass on macOS 26+",
-      "in.spec6.t": "Verification", "in.spec6.b": "36 unit tests, 24 native self-check items on arm64 and x86_64",
+      "in.spec6.t": "Verification", "in.spec6.b": "37 unit tests, 24 native self-check items on arm64 and x86_64",
       "in.github": "Browse the source",
 
       "inst.kicker": "Install", "inst.title": "Download it, or build it in four commands.",
@@ -97,7 +97,7 @@
       "inst.dl.button": "Download from GitHub Releases",
       "inst.dl.note": "The archive contains Prism.app. Optional: brew install macmon adds temperatures and chip power.",
       "inst.src.title": "Build from source", "inst.copy": "Copy", "inst.copied": "Copied",
-      "inst.src.note": "Needs Xcode Command Line Tools and the Blood 0.0.25 toolchain. The script looks in ~/.blood and accepts BLOOD=/path/to/blood. It runs 36 tests, builds both slices and installs an arm64-only copy for local use.",
+      "inst.src.note": "Needs Xcode Command Line Tools and the Blood 0.0.25 toolchain. The script looks in ~/.blood and accepts BLOOD=/path/to/blood. It runs 37 tests, builds both slices and installs an arm64-only copy for local use.",
       "inst.req1": "macOS 15 or later", "inst.req2": "Universal: arm64 + x86_64",
       "inst.req3": "macmon optional — brew install macmon", "inst.req4": "Source build: Xcode Command Line Tools",
 
@@ -123,7 +123,7 @@
       "cap.disk": "Kapacitás, S.M.A.R.T. állapot, olvasási és írási aktivitás, indulás óta összesen.",
       "cap.network": "Élő sebességek, tükrözött sávszélesség-grafikon, helyi és nyilvános IP, késleltetés és elérhetőség.",
       "cap.gpu": "Device, renderer és tiler használat, GPU-memória, hőmérséklet és órajel.",
-      "cap.battery": "Töltöttség, állapot, ciklusok, hátralévő idő és Bluetooth-kellékek akkuja.",
+      "cap.battery": "Töltöttség- és állapot-ring, állapot szerint színezett előzmény, teljesítmény, hőmérséklet, kapacitás, energiamód, ciklusok és Bluetooth-akkuk.",
       "cap.sensors": "CPU- és GPU-hőmérséklet, ventilátoronkénti RPM biztonságos tartományvezérléssel, órajelek és lapkaenergia.",
       "cap.power": "Chip-, CPU-, GPU-, ANE-, rendszer-, RAM- és összes energia, P/E/GPU órajel és aktivitás.",
       "cap.weather": "Hat előre beállított város és egyéni hely, következő öt óra, következő négy nap, nap és hold.",
@@ -176,7 +176,7 @@
       "pf.bar1": "Első verzió", "pf.bar2": "Prism 1.0",
       "pf.stat1.l": "CPU · panel zárva", "pf.stat2.l": "CPU · panel nyitva", "pf.stat3.l": "Memóriahasználat",
       "pf.stat4.l": "Segédfolyamat a meleg úton",
-      "pf.foot": "36 unit teszt · 24 natív önteszt arm64-en és x86_64-en · 1 Hz-es pillanatkép",
+      "pf.foot": "37 unit teszt · 24 natív önteszt arm64-en és x86_64-en · 1 Hz-es pillanatkép",
 
       "in.kicker": "Működés", "in.title": "Blood mag, vékony AppKit héj.",
       "in.body": "A gyűjtés, az előzmények, az ütemezés, a ventilátorhatárok, a szabályok és a pillanatkép-kódoló Bloodban élnek. A mag másodpercenként egy JSON dokumentumot kódol a natív rétegnek; a natív oldal egyetlen egész akciókóddal válaszol. Semmi más nem kel át a hídon.",
@@ -189,7 +189,7 @@
       "in.spec3.t": "Híd", "in.spec3.b": "Callback nélküli: a UiSys.pump egy egész akciókódot ad vissza",
       "in.spec4.t": "Próbák", "in.spec4.b": "macmon 15 mp · időjárás 10 perc · nyilvános IP 5 perc · SMART 5 perc — mind nem blokkoló",
       "in.spec5.t": "Build", "in.spec5.b": "Univerzális arm64 + x86_64, minimum macOS 15.0, Liquid Glass macOS 26-tól",
-      "in.spec6.t": "Ellenőrzés", "in.spec6.b": "36 unit teszt, 24 natív önteszt arm64-en és x86_64-en",
+      "in.spec6.t": "Ellenőrzés", "in.spec6.b": "37 unit teszt, 24 natív önteszt arm64-en és x86_64-en",
       "in.github": "Forráskód a GitHubon",
 
       "inst.kicker": "Telepítés", "inst.title": "Töltsd le, vagy fordítsd négy paranccsal.",
@@ -198,7 +198,7 @@
       "inst.dl.button": "Letöltés a GitHub Releases oldalról",
       "inst.dl.note": "Az archívum a Prism.app-ot tartalmazza. Opcionális: a brew install macmon hozzáadja a hőmérsékleteket és a chip-energiát.",
       "inst.src.title": "Fordítás forrásból", "inst.copy": "Másolás", "inst.copied": "Másolva",
-      "inst.src.note": "Xcode Command Line Tools és Blood 0.0.25 toolchain kell hozzá. A szkript a ~/.blood alatt keresi, vagy elfogadja a BLOOD=/path/to/blood értéket. Lefuttat 36 tesztet, lefordítja mindkét szeletet, és helyi használatra arm64-only példányt telepít.",
+      "inst.src.note": "Xcode Command Line Tools és Blood 0.0.25 toolchain kell hozzá. A szkript a ~/.blood alatt keresi, vagy elfogadja a BLOOD=/path/to/blood értéket. Lefuttat 37 tesztet, lefordítja mindkét szeletet, és helyi használatra arm64-only példányt telepít.",
       "inst.req1": "macOS 15 vagy újabb", "inst.req2": "Univerzális: arm64 + x86_64",
       "inst.req3": "macmon opcionális — brew install macmon", "inst.req4": "Forrásból: Xcode Command Line Tools",
 
