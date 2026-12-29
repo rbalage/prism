@@ -247,16 +247,7 @@
   const $ = (sel, root) => (root || document).querySelector(sel);
   const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
 
-  function savedLang() {
-    try {
-      const v = localStorage.getItem("prism-lang");
-      if (v === "en" || v === "hu") return v;
-    } catch (e) { /* storage can be unavailable */ }
-    // English-first: only an explicit toggle switches the page to Hungarian.
-    return "en";
-  }
-
-  let lang = savedLang();
+  let lang = "en";
   let currentPanel = "overview";
   const state = { mode: 0, copyTimer: 0, copied: false };
 
@@ -434,13 +425,10 @@
     });
   }
 
-  /* Language */
-  const langToggle = $("#langToggle");
-
-  function applyLang(next) {
-    lang = next === "hu" ? "hu" : "en";
-    try { localStorage.setItem("prism-lang", lang); } catch (e) { /* ignore */ }
-    document.documentElement.lang = lang;
+  /* Language: English only */
+  function applyLang() {
+    lang = "en";
+    document.documentElement.lang = "en";
     const dict = I18N[lang];
     $$("[data-i18n]").forEach((el) => {
       const key = el.getAttribute("data-i18n");
@@ -454,16 +442,8 @@
       const key = el.getAttribute("data-i18n-alt");
       if (dict[key] != null) el.setAttribute("alt", dict[key]);
     });
-    if (langToggle) {
-      langToggle.textContent = lang === "en" ? "HU" : "EN";
-      langToggle.setAttribute("aria-label", lang === "en" ? "Magyar verzió" : "English version");
-    }
     paintGalleryMeta();
     if (copyBtn && !state.copied) copyBtn.textContent = dict["inst.copy"];
-  }
-
-  if (langToggle) {
-    langToggle.addEventListener("click", () => applyLang(lang === "en" ? "hu" : "en"));
   }
 
   /* Changelog scroll fade */
@@ -481,7 +461,7 @@
   }
 
   /* Init */
-  applyLang(lang);
+  applyLang();
   selectPanel("overview", false);
   panelTabs.forEach((tab) => { tab.tabIndex = tab.classList.contains("is-active") ? 0 : -1; });
   setSpark("cpu");
