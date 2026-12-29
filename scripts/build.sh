@@ -58,6 +58,12 @@ fi
 
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+if [ -f "$ROOT/Resources/macmon" ]; then
+    cp "$ROOT/Resources/macmon" "$APP/Contents/Resources/macmon"
+    chmod 755 "$APP/Contents/Resources/macmon"
+    cp "$ROOT/Resources/macmon-LICENSE.txt" "$APP/Contents/Resources/macmon-LICENSE.txt"
+    codesign --force --sign - "$APP/Contents/Resources/macmon" >/dev/null 2>&1 || true
+fi
 echo "== build fan helper (universal)"
 clang -O2 -arch arm64 -arch x86_64 -o "$APP/Contents/Resources/prism-fanhelper" "$ROOT/src/mac/prism_fanhelper.c" -framework IOKit -framework CoreFoundation
 codesign --force --sign - "$APP/Contents/Resources/prism-fanhelper" >/dev/null 2>&1 || true

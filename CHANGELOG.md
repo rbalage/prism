@@ -1,5 +1,10 @@
 # Changelog
 
+## Prism 1.1.2 — 2026-12-29
+
+- **Fan control fixed on M4 Macs:** the helper now probes both `F0Md`/`F0md` mode keys, runs as a persistent root daemon with an open SMC connection over a user-only socket, performs the `Ftst` unlock/poll sequence, and restores automatic mode on quit or disconnect. Successful status is shown in green.
+- **Power data works out of the box:** bundled `macmon` 0.13.0 (MIT, Apple Silicon) supplies CPU/GPU/ANE/RAM power, P/E/GPU clocks and activity without requiring Homebrew. The SMC fallback now reads per-die `PZD1..PZD9` DRAM rails and `PD0R` DC-in.
+
 ## Prism 1.1.1 — 2026-12-29
 
 - **Fan control:** first change prompts for administrator authorization once and installs a small setuid-root helper (`/Library/PrivilegedHelperTools/com.rbalage.prism.fanhelper`) that performs validated Apple Silicon SMC writes; Max/Balanced/Quiet/Auto then work without repeated prompts. The helper is restored to automatic on quit.

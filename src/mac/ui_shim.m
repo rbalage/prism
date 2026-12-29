@@ -4,7 +4,11 @@
 #import <AppKit/AppKit.h>
 #import <ServiceManagement/ServiceManagement.h>
 #import <UserNotifications/UserNotifications.h>
+#include <errno.h>
 #include <math.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stddef.h>
@@ -1268,11 +1272,16 @@ static NSString *PZDetailFanText(NSDictionary *snap, NSUInteger index) {
     return actual > 0.0 ? PZFormatRPM(actual) : @"—";
 }
 
-static NSString *PZDetailPowerText(NSDictionary *snap, NSString *key) {
-    NSDictionary *p = PZDict(snap, @"power");
+static NSString *PZPowerValueText(NSDictionary *p, NSString *key) {
     if (!PZBool(p, @"available")) return @"—";
     double v = PZNum(p, key);
-    return v > 0.0 ? PZFormatWatts(v) : @"—";
+    BOOL macmon = ![PZStr(p, @"source") isEqualToString:@"smc"];
+    BOOL knownZero = macmon && ([key isEqualToString:@"cpu_mw"] || [key isEqualToString:@"gpu_mw"] || [key isEqualToString:@"ane_mw"]);
+    return (v > 0.0 || knownZero) ? PZFormatWatts(v) : @"—";
+}
+
+static NSString *PZDetailPowerText(NSDictionary *snap, NSString *key) {
+    return PZPowerValueText(PZDict(snap, @"power"), key);
 }
 
 static NSString *PZDetailTopProc(NSDictionary *snap, NSString *section, NSString *field) {
@@ -3097,12 +3106,12 @@ static PZPageView *PZBuildPower(PZApplyBlock *outApply) {
         histCap.stringValue = smcSource ? PZLoc(@"power.system.history") : PZLoc(@"power.history");
         ring.progress = MIN(1.0, chip / 100000.0);
         ring.valueText = PZFormatWatts(chip);
-        rows[0].valueLabel.stringValue = PZNum(p, @"cpu_mw") > 0.0 ? PZFormatWatts(PZNum(p, @"cpu_mw")) : @"—";
-        rows[1].valueLabel.stringValue = PZNum(p, @"gpu_mw") > 0.0 ? PZFormatWatts(PZNum(p, @"gpu_mw")) : @"—";
-        rows[2].valueLabel.stringValue = PZNum(p, @"ane_mw") > 0.0 ? PZFormatWatts(PZNum(p, @"ane_mw")) : @"—";
-        rows[3].valueLabel.stringValue = PZNum(p, @"sys_mw") > 0.0 ? PZFormatWatts(PZNum(p, @"sys_mw")) : @"—";
-        rows[4].valueLabel.stringValue = PZNum(p, @"all_mw") > 0.0 ? PZFormatWatts(PZNum(p, @"all_mw")) : @"—";
-        rows[5].valueLabel.stringValue = PZNum(p, @"ram_mw") > 0.0 ? PZFormatWatts(PZNum(p, @"ram_mw")) : @"—";
+        rows[0].valueLabel.stringValue = PZPowerValueText(p, @"cpu_mw");
+        rows[1].valueLabel.stringValue = PZPowerValueText(p, @"gpu_mw");
+        rows[2].valueLabel.stringValue = PZPowerValueText(p, @"ane_mw");
+        rows[3].valueLabel.stringValue = PZPowerValueText(p, @"sys_mw");
+        rows[4].valueLabel.stringValue = PZPowerValueText(p, @"all_mw");
+        rows[5].valueLabel.stringValue = PZPowerValueText(p, @"ram_mw");
         clockVals[0].stringValue = smcSource ? @"—" : PZFormatFreq(PZNum(p, @"p_mhz"));
         clockVals[1].stringValue = smcSource ? @"—" : PZFormatFreq(PZNum(p, @"e_mhz"));
         clockVals[2].stringValue = smcSource ? @"—" : PZFormatFreq(PZNum(p, @"gpu_mhz"));
@@ -4386,7 +4395,8 @@ static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
         NSString *fanKey = PZStr(s, @"status_key");
         fanStatusLabel.stringValue = fanKey.length > 0 ? PZLoc(fanKey) : @"";
         BOOL warn = [fanKey isEqualToString:@"fan.auth_needed"] || [fanKey isEqualToString:@"fan.write_failed"];
-        fanStatusLabel.textColor = warn ? PZAccent(PZAccentTemperature) : PZSecondaryText();
+        BOOL ok = [fanKey isEqualToString:@"fan.ready"] || [fanKey isEqualToString:@"fan.updated"];
+        fanStatusLabel.textColor = warn ? PZAccent(PZAccentTemperature) : (ok ? NSColor.systemGreenColor : PZSecondaryText());
     };
     return page;
 }
@@ -4453,12 +4463,12 @@ static PZPageView *PZBuildDetailedPower(PZApplyBlock *outApply) {
         ring.captionText = smcSource ? PZLoc(@"detail.syspower") : PZLoc(@"power.chip");
         histCap.stringValue = smcSource ? PZLoc(@"power.system.history") : PZLoc(@"power.history");
         ring.progress = MIN(1.0, chip / 100000.0); ring.valueText = PZFormatWatts(chip);
-        rows[0].valueLabel.stringValue = PZNum(p, @"cpu_mw") > 0.0 ? PZFormatWatts(PZNum(p, @"cpu_mw")) : @"—";
-        rows[1].valueLabel.stringValue = PZNum(p, @"gpu_mw") > 0.0 ? PZFormatWatts(PZNum(p, @"gpu_mw")) : @"—";
-        rows[2].valueLabel.stringValue = PZNum(p, @"ane_mw") > 0.0 ? PZFormatWatts(PZNum(p, @"ane_mw")) : @"—";
-        rows[3].valueLabel.stringValue = PZNum(p, @"sys_mw") > 0.0 ? PZFormatWatts(PZNum(p, @"sys_mw")) : @"—";
-        rows[4].valueLabel.stringValue = PZNum(p, @"all_mw") > 0.0 ? PZFormatWatts(PZNum(p, @"all_mw")) : @"—";
-        rows[5].valueLabel.stringValue = PZNum(p, @"ram_mw") > 0.0 ? PZFormatWatts(PZNum(p, @"ram_mw")) : @"—";
+        rows[0].valueLabel.stringValue = PZPowerValueText(p, @"cpu_mw");
+        rows[1].valueLabel.stringValue = PZPowerValueText(p, @"gpu_mw");
+        rows[2].valueLabel.stringValue = PZPowerValueText(p, @"ane_mw");
+        rows[3].valueLabel.stringValue = PZPowerValueText(p, @"sys_mw");
+        rows[4].valueLabel.stringValue = PZPowerValueText(p, @"all_mw");
+        rows[5].valueLabel.stringValue = PZPowerValueText(p, @"ram_mw");
         clockVals[0].stringValue = smcSource ? @"—" : PZFormatFreq(PZNum(p, @"p_mhz"));
         clockVals[1].stringValue = smcSource ? @"—" : PZFormatFreq(PZNum(p, @"e_mhz"));
         clockVals[2].stringValue = smcSource ? @"—" : PZFormatFreq(PZNum(p, @"gpu_mhz"));
@@ -4806,7 +4816,10 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 
 static NSString *PZEmbeddedChangelog(void) {
     if (PZIsHungarian()) {
-        return @"## Prism 1.1.1\n"
+        return @"## Prism 1.1.2\n"
+               "- Ventilátorvezérlés javítva M4 Macen: a helper mindkét módkulcsot (F0Md/F0md) felismeri, perzisztens root daemonként fut nyitott SMC-kapcsolattal és felhasználói socketon, elvégzi az Ftst nyitást/lekérdezést, kilépéskor vagy megszakadáskor pedig automatikus módba állít vissza. A sikeres állapot zöld.\n"
+               "- Az energiaadatok alapból működnek: a beépített macmon 0.13.0 (MIT, Apple Silicon) adja a CPU/GPU/ANE/RAM energiát, a P/E/GPU órajeleket és aktivitást Homebrew nélkül; az SMC fallback a PZD1..PZD9 DRAM síneket és a PD0R DC-in értéket olvassa.\n\n"
+               "## Prism 1.1.1\n"
                "- Ventilátorvezérlés: egyszeri rendszergazdai engedélyezéssel települő helper (setuid root) végzi az Apple Silicon SMC-írásokat, így a Max/Balanced/Auto váltás működik; a részletes Érzékelők oldal mutatja a ventilátorvezérlés állapotát.\n"
                "- Stabilabb ventilátor-olvasás (újrapróbálás) és hibaüzenet megszakított engedélyezés esetén.\n\n"
                "## Prism 1.1.0\n"
@@ -4823,7 +4836,10 @@ static NSString *PZEmbeddedChangelog(void) {
                "## Prism 1.0.0\n"
                "- Első nyilvános kiadás: 13 oldal, valós előzménygrafikonok, iStat-stílusú hover kártya, Liquid Glass panel és univerzális arm64 + x86_64 build.\n";
     }
-    return @"## Prism 1.1.1\n"
+    return @"## Prism 1.1.2\n"
+           "- Fan control fixed on M4 Macs: the helper now probes both F0Md/F0md mode keys, runs as a persistent root daemon with an open SMC connection over a user-only socket, performs the Ftst unlock/poll sequence, and restores automatic mode on quit or disconnect. Successful status is shown in green.\n"
+           "- Power data works out of the box: bundled macmon 0.13.0 (MIT, Apple Silicon) supplies CPU/GPU/ANE/RAM power, P/E/GPU clocks and activity without Homebrew; SMC fallback reads PZD1..PZD9 DRAM rails and PD0R DC-in.\n\n"
+           "## Prism 1.1.1\n"
            "- Fan control: one-time admin authorization installs a small setuid-root helper that performs the Apple Silicon SMC writes, so Max/Balanced/Auto switching works; Detailed Sensors shows the fan-control status.\n"
            "- More robust fan reads (retry) and a clear message if authorization is cancelled.\n\n"
            "## Prism 1.1.0\n"
@@ -7611,29 +7627,44 @@ void prism_updates_mark_checked(long ts) {
     [[NSUserDefaults standardUserDefaults] setDouble:(double)ts forKey:@"PZUpdateLastCheck"];
 }
 
+static int pz_fan_socket = -1;
+
 static NSString *PZFanHelperPath(void) {
     return @"/Library/PrivilegedHelperTools/com.rbalage.prism.fanhelper";
 }
 
-static int PZRunFanHelper(NSArray<NSString *> *args) {
-    NSString *path = PZFanHelperPath();
-    if (![[NSFileManager defaultManager] isExecutableFileAtPath:path]) return -1;
-    NSTask *task = [[NSTask alloc] init];
-    task.launchPath = path;
-    task.arguments = args;
-    task.standardOutput = [NSPipe pipe];
-    task.standardError = [NSPipe pipe];
-    @try { [task launch]; } @catch (NSException *e) { (void)e; return -1; }
-    [task waitUntilExit];
-    return task.terminationStatus == 0 ? 0 : -1;
+static NSString *PZFanHelperVersionPath(void) {
+    return @"/Library/PrivilegedHelperTools/com.rbalage.prism.fanhelper.version";
+}
+
+static NSString *PZFanHelperVersion(void) {
+    return @"2";
+}
+
+static NSString *PZFanSocketPath(void) {
+    return [NSString stringWithFormat:@"/tmp/com.rbalage.prism.fanhelper.%u.sock", (unsigned)getuid()];
+}
+
+static BOOL PZFanHelperReady(void) {
+    NSFileManager *fm = NSFileManager.defaultManager;
+    if (![fm isExecutableFileAtPath:PZFanHelperPath()]) return NO;
+    NSString *version = [NSString stringWithContentsOfFile:PZFanHelperVersionPath()
+                                                  encoding:NSUTF8StringEncoding error:nil];
+    version = [version stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    return [version isEqualToString:PZFanHelperVersion()];
 }
 
 static int PZEnsureFanHelper(void) {
-    if ([[NSFileManager defaultManager] isExecutableFileAtPath:PZFanHelperPath()]) return 0;
+    if (PZFanHelperReady()) return 0;
     NSString *src = [[NSBundle mainBundle] pathForResource:@"prism-fanhelper" ofType:nil];
     if (src.length == 0) return -1;
     NSString *quotedSrc = [src stringByReplacingOccurrencesOfString:@"'" withString:@"'\\''"];
-    NSString *shell = [NSString stringWithFormat:@"/bin/mkdir -p /Library/PrivilegedHelperTools && /usr/bin/install -o root -g wheel -m 4755 '%@' '%@'", quotedSrc, PZFanHelperPath()];
+    NSString *shell = [NSString stringWithFormat:
+        @"/bin/mkdir -p /Library/PrivilegedHelperTools && "
+         "/usr/bin/install -o root -g wheel -m 4755 '%@' '%@' && "
+         "{ /usr/bin/xattr -d com.apple.quarantine '%@' 2>/dev/null || true; } && "
+         "/bin/echo -n '%@' > '%@'",
+        quotedSrc, PZFanHelperPath(), PZFanHelperPath(), PZFanHelperVersion(), PZFanHelperVersionPath()];
     NSString *escaped = [shell stringByReplacingOccurrencesOfString:@"\\" withString:@"\\\\"];
     escaped = [escaped stringByReplacingOccurrencesOfString:@"\"" withString:@"\\\""];
     NSString *script = [NSString stringWithFormat:@"do shell script \"%@\" with administrator privileges", escaped];
@@ -7644,18 +7675,124 @@ static int PZEnsureFanHelper(void) {
     task.standardError = [NSPipe pipe];
     @try { [task launch]; } @catch (NSException *e) { (void)e; return -1; }
     [task waitUntilExit];
-    return (task.terminationStatus == 0 && [[NSFileManager defaultManager] isExecutableFileAtPath:PZFanHelperPath()]) ? 0 : -1;
+    return (task.terminationStatus == 0 && PZFanHelperReady()) ? 0 : -1;
+}
+
+static int PZConnectFanSocketOnce(void) {
+    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (fd < 0) return -1;
+    struct sockaddr_un addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sun_family = AF_UNIX;
+    snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", PZFanSocketPath().UTF8String ?: "");
+    if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
+        close(fd);
+        return -1;
+    }
+    struct timeval timeout;
+    timeout.tv_sec = 25;
+    timeout.tv_usec = 0;
+    (void)setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+    (void)setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
+    pz_fan_socket = fd;
+    return 0;
+}
+
+static int PZLaunchFanDaemon(void) {
+    NSString *path = PZFanHelperPath();
+    if (![NSFileManager.defaultManager isExecutableFileAtPath:path]) return -1;
+    NSTask *task = [[NSTask alloc] init];
+    task.launchPath = path;
+    task.arguments = @[@"daemon"];
+    task.standardInput = [NSFileHandle fileHandleWithNullDevice];
+    task.standardOutput = [NSFileHandle fileHandleWithNullDevice];
+    task.standardError = [NSFileHandle fileHandleWithNullDevice];
+    @try { [task launch]; } @catch (NSException *e) { (void)e; return -1; }
+    [task waitUntilExit]; // the helper forks a daemon child and exits immediately
+    return task.terminationStatus == 0 ? 0 : -1;
+}
+
+static int PZEnsureFanConnection(void) {
+    if (pz_fan_socket >= 0) return 0;
+    if (PZConnectFanSocketOnce() == 0) return 0;
+    if (PZEnsureFanHelper() != 0) return -1;
+    if (PZLaunchFanDaemon() != 0) return -1;
+    for (int attempt = 0; attempt < 40; ++attempt) {
+        if (PZConnectFanSocketOnce() == 0) return 0;
+        usleep(100000);
+    }
+    return -1;
+}
+
+static int PZFanSocketWriteAll(int fd, const char *buf, size_t len) {
+    size_t off = 0;
+    while (off < len) {
+        ssize_t n = send(fd, buf + off, len - off, 0);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return -1;
+        }
+        off += (size_t)n;
+    }
+    return 0;
+}
+
+static int PZFanSocketReadReply(int fd, char *line, size_t cap) {
+    size_t len = 0;
+    while (len + 1 < cap) {
+        char c = 0;
+        ssize_t n = recv(fd, &c, 1, 0);
+        if (n <= 0) {
+            if (n < 0 && errno == EINTR) continue;
+            return -1;
+        }
+        if (c == '\n') {
+            line[len] = '\0';
+            return 0;
+        }
+        line[len++] = c;
+    }
+    return -1;
+}
+
+static void PZCloseFanSocket(void) {
+    if (pz_fan_socket >= 0) {
+        close(pz_fan_socket);
+        pz_fan_socket = -1;
+    }
+}
+
+static int PZSendFanCommand(NSString *command) {
+    NSData *payload = [[command stringByAppendingString:@"\n"] dataUsingEncoding:NSUTF8StringEncoding];
+    if (payload.length == 0) return -1;
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        if (PZEnsureFanConnection() != 0) return -1;
+        if (PZFanSocketWriteAll(pz_fan_socket, payload.bytes, payload.length) == 0) {
+            char line[128];
+            if (PZFanSocketReadReply(pz_fan_socket, line, sizeof(line)) == 0) {
+                return [@(line) hasPrefix:@"OK"] ? 0 : -1;
+            }
+        }
+        PZCloseFanSocket();
+    }
+    return -1;
 }
 
 int prism_fan_write_privileged(int fan_index, float rpm) {
     if (fan_index < 0 || fan_index >= 8 || !isfinite(rpm)) return -1;
-    if (PZEnsureFanHelper() != 0) return -1;
-    return PZRunFanHelper(@[@"write", [NSString stringWithFormat:@"%d", fan_index], [NSString stringWithFormat:@"%.1f", rpm]]);
+    return PZSendFanCommand([NSString stringWithFormat:@"WRITE %d %.2f", fan_index, rpm]);
 }
 
 int prism_fan_restore_privileged(void) {
-    if (PZEnsureFanHelper() != 0) return -1;
-    return PZRunFanHelper(@[@"restore"]);
+    int rc;
+    if (pz_fan_socket < 0) {
+        // A restore is only needed after a successful write, so the helper is
+        // already installed. Connect once in case the socket was recreated.
+        if (PZEnsureFanHelper() != 0 || PZConnectFanSocketOnce() != 0) return 0;
+    }
+    rc = PZSendFanCommand(@"RESTORE");
+    PZCloseFanSocket();
+    return rc;
 }
 
 int prism_rule_settings(char *out, size_t cap) {

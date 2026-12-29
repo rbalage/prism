@@ -6,7 +6,7 @@
     en: {
       "skip": "Skip to content",
       "nav.panels": "Panels", "nav.performance": "Performance", "nav.inside": "Inside", "nav.install": "Install",
-      "hero.status": "macOS 15+ · Universal · v1.1.1",
+      "hero.status": "macOS 15+ · Universal · v1.1.2",
       "hero.title": "A calm instrument panel for the macOS menu bar.",
       "hero.lead": "Prism reads the Mac’s sensors, memory, network, power and weather in one native panel. Thirteen pages, real 60-sample history, hover statistics card, Liquid Glass on macOS 26 and later — and 2.0% idle CPU on an M4 Max.",
       "hero.download": "Download Prism", "hero.source": "View source", "hero.build": "Build from source",
@@ -40,6 +40,8 @@
 
       "nav.changelog": "Changelog",
       "ch.kicker": "Changelog", "ch.title": "What’s new in Prism.", "ch.lead": "Release notes for the latest versions. Prism checks GitHub Releases automatically every 24 hours, or on demand from Settings → Updates.", "ch.latest": "Latest",
+      "ch.112.b1": "Fan control fixed on M4 Macs: probes both F0Md/F0md mode keys, runs a persistent root daemon with an open SMC connection over a user-only socket, performs the Ftst unlock sequence and restores automatic mode on quit or disconnect. Successful status is shown in green.",
+      "ch.112.b2": "Power data works out of the box: bundled macmon 0.13.0 (MIT, Apple Silicon) supplies CPU/GPU/ANE/RAM power, P/E/GPU clocks and activity without Homebrew; SMC fallback reads PZD1..PZD9 DRAM rails and PD0R DC-in.",
       "ch.111.b1": "Fan control: one-time admin authorization installs a validated setuid-root helper for Apple Silicon SMC writes, so Max/Balanced/Quiet/Auto work; status is shown on Detailed Sensors and automatic mode is restored on quit.",
       "ch.111.b2": "More robust fan reads and a clear message if authorization is cancelled.",
       "ch.110.b1": "Customizable menu bar capsule with up to 8 toggleable modules, label and graph toggles, Show All Modules and Reset.",
@@ -59,7 +61,7 @@
 
       "f2.kicker": "Sensors & power",
       "f2.title": "Fan control that respects the hardware.",
-      "f2.body": "Temperatures and system power come straight from the SMC — no helper required — with per-fan RPM, target, minimum and maximum. Presets map into the fan’s own range, never below minimum or above maximum. If the SMC endpoint is read-only — common on Apple Silicon — the controls disable themselves and say why. On exit or SIGTERM, any fan touched returns to automatic mode.",
+      "f2.body": "Temperatures and system power come straight from the SMC with per-fan RPM, target, minimum and maximum. Presets map into the fan’s own range, never below minimum or above maximum. On Apple Silicon, the first fan change asks for administrator authorization once and installs a small persistent helper daemon; it probes both F0Md/F0md mode keys, unlocks M4 firmware, and restores automatic mode on exit, SIGTERM or if the app disconnects.",
       "f2.b1": "CPU and GPU temperatures, P/E/GPU clocks and activity",
       "f2.b2": "Chip, CPU, GPU, ANE, system, RAM and total power",
       "f2.b3": "Every probe is a non-blocking child with a timeout",
@@ -83,7 +85,7 @@
 
       "pf.kicker": "Performance", "pf.title": "Measured, not promised.",
       "pf.body": "On a Mac Studio with an M4 Max running macOS 27.4, Prism 1.1 used 2.0% CPU with the panel closed and 2.9% with the detailed Weather page open, over 25-second measurements. The first text-protocol build used 4.5–6.3%. Resident memory is 92 MB; Prism 1.0 measured 1.28% CPU and 74 MB before the rich detailed pages and direct SMC sampling.",
-      "pf.note": "The hot path spawns no helper processes. Temperatures and SMC power rails are read directly; optional macmon, curl and diskutil run only as timed, non-blocking children with timeouts. Pages update only while the panel is open.",
+      "pf.note": "The hot path spawns no helper processes. Temperatures and SMC power rails are read directly; bundled macmon, curl and diskutil run only as timed, non-blocking children with timeouts. Pages update only while the panel is open.",
       "pf.bar1": "First version", "pf.bar2": "Prism 1.1",
       "pf.stat1.l": "CPU · panel closed", "pf.stat2.l": "CPU · panel open", "pf.stat3.l": "Resident memory",
       "pf.stat4.l": "Helper processes on the hot path",
@@ -98,20 +100,20 @@
       "in.spec1.t": "Language", "in.spec1.b": "Blood 0.0.25 core, Objective-C (ARC) shell, C23 shims",
       "in.spec2.t": "Snapshot", "in.spec2.b": "One JSON document per change, parsed with NSJSONSerialization",
       "in.spec3.t": "Bridge", "in.spec3.b": "Callback-free: UiSys.pump returns one integer action",
-      "in.spec4.t": "Probes", "in.spec4.b": "SMC direct · optional macmon 15 s · weather 10 min · public IP 5 min · SMART 5 min — all non-blocking",
+      "in.spec4.t": "Probes", "in.spec4.b": "SMC direct · bundled macmon 15 s · weather 10 min · public IP 5 min · SMART 5 min — all non-blocking",
       "in.spec5.t": "Build", "in.spec5.b": "Universal arm64 + x86_64, minimum macOS 15.0, Liquid Glass on macOS 26+",
       "in.spec6.t": "Verification", "in.spec6.b": "38 unit tests, 27 native self-check items on arm64 and x86_64",
       "in.github": "Browse the source",
 
       "inst.kicker": "Install", "inst.title": "Download it, or build it in four commands.",
-      "inst.dl.title": "Prism 1.1.1 for macOS",
+      "inst.dl.title": "Prism 1.1.2 for macOS",
       "inst.dl.body": "Universal app for Apple Silicon and Intel, macOS 15 or later. Ad-hoc signed: if Gatekeeper asks, right-click the app in Finder and choose Open.",
       "inst.dl.button": "Download from GitHub Releases",
-      "inst.dl.note": "The archive contains Prism.app. Temperatures and SMC power work out of the box; optional brew install macmon adds clocks, activity and per-block power breakdown.",
+      "inst.dl.note": "The archive contains Prism.app and bundled macmon on Apple Silicon, so temperatures, SMC rails, clocks, activity and per-block power work out of the box.",
       "inst.src.title": "Build from source", "inst.copy": "Copy", "inst.copied": "Copied",
       "inst.src.note": "Needs Xcode Command Line Tools and the Blood 0.0.25 toolchain. The script looks in ~/.blood and accepts BLOOD=/path/to/blood. It runs 38 tests, builds both slices and installs an arm64-only copy for local use.",
       "inst.req1": "macOS 15 or later", "inst.req2": "Universal: arm64 + x86_64",
-      "inst.req3": "macmon optional — adds clocks/activity/per-block power", "inst.req4": "Source build: Xcode Command Line Tools",
+      "inst.req3": "macmon bundled — clocks/activity/per-block power out of the box", "inst.req4": "Source build: Xcode Command Line Tools",
 
       "ft.tagline": "A calm instrument panel for the macOS menu bar.", "ft.license": "MIT licensed",
       "ft.disclaimer": "Independent project. Inspired by the density of classic macOS system monitors; not affiliated with or endorsed by Bjango. Instrument Sans and JetBrains Mono are used under the SIL Open Font License."
@@ -119,7 +121,7 @@
     hu: {
       "skip": "Ugrás a tartalomra",
       "nav.panels": "Panelek", "nav.performance": "Teljesítmény", "nav.inside": "Működés", "nav.install": "Telepítés",
-      "hero.status": "macOS 15+ · Univerzális · v1.1.1",
+      "hero.status": "macOS 15+ · Univerzális · v1.1.2",
       "hero.title": "Nyugodt műszerfal a macOS menüsávjában.",
       "hero.lead": "A Prism egyetlen natív panelen olvassa a Mac érzékelőit, memóriáját, hálózatát, energiáját és az időjárást. Tizenhárom oldal, valódi 60 mintás előzmény, hover statisztika-kártya, Liquid Glass a macOS 26-tól — és 2,0% tétlen CPU egy M4 Maxon.",
       "hero.download": "Prism letöltése", "hero.source": "Forráskód", "hero.build": "Fordítás forrásból",
@@ -153,6 +155,8 @@
 
       "nav.changelog": "Változásnapló",
       "ch.kicker": "Változásnapló", "ch.title": "Újdonságok a Prismben.", "ch.lead": "Kiadási jegyzetek a legújabb verziókhoz. A Prism 24 óránként automatikusan, vagy a Beállítások → Frissítések alatt kézzel is ellenőrzi a GitHub kiadásokat.", "ch.latest": "Legújabb",
+      "ch.112.b1": "Ventilátorvezérlés javítva M4 Macen: mindkét módkulcsot (F0Md/F0md) felismeri, perzisztens root daemonként fut nyitott SMC-kapcsolattal és felhasználói socketon, elvégzi az Ftst nyitást, kilépéskor vagy megszakadáskor automatikus módba áll vissza. A sikeres állapot zöld.",
+      "ch.112.b2": "Az energiaadatok alapból működnek: a beépített macmon 0.13.0 (MIT, Apple Silicon) adja a CPU/GPU/ANE/RAM energiát, a P/E/GPU órajeleket és aktivitást Homebrew nélkül; az SMC fallback a PZD1..PZD9 DRAM síneket és a PD0R DC-in értéket olvassa.",
       "ch.111.b1": "Ventilátorvezérlés: egyszeri rendszergazdai engedélyezéssel validált setuid-root helper települ az Apple Silicon SMC-írásokhoz, így a Max/Balanced/Quiet/Auto működik; az állapot a részletes Érzékelők oldalon látszik, kilépéskor automatikus módba áll vissza.",
       "ch.111.b2": "Stabilabb ventilátor-olvasás és érthető üzenet megszakított engedélyezés esetén.",
       "ch.110.b1": "Testreszabható menüsáv-kapszula akár 8 kapcsolható modullal, címke- és grafikonkapcsolókkal, Minden modul és visszaállítás lehetőséggel.",
@@ -172,7 +176,7 @@
 
       "f2.kicker": "Érzékelők és energia",
       "f2.title": "Ventilátorvezérlés, ami tiszteli a hardvert.",
-      "f2.body": "A hőmérsékletek és a rendszer-energia közvetlenül az SMC-ből jönnek — külső segédprogram nélkül —, ventilátoronkénti RPM-mel, célértékkel, minimummal és maximummal. A presetek a ventilátor saját tartományába képződnek, sosem a minimum alá vagy a maximum fölé. Ha az SMC-végpont csak olvasható — Apple Siliconon ez gyakori —, a vezérlők letiltják magukat és megmondják, miért. Kilépéskor vagy SIGTERM-re minden érintett ventilátor visszaáll automatikus módba.",
+      "f2.body": "A hőmérsékletek és a rendszer-energia közvetlenül az SMC-ből jönnek, ventilátoronkénti RPM-mel, célértékkel, minimummal és maximummal. A presetek a ventilátor saját tartományába képződnek, sosem a minimum alá vagy a maximum fölé. Apple Siliconon az első ventilátor-módosítás egyszer rendszergazdai engedélyt kér, és telepít egy kis perzisztens helper daemont; ez mindkét módkulcsot (F0Md/F0md) felismeri, feloldja az M4 firmware-t, és kilépéskor, SIGTERM-re vagy megszakadt kapcsolatnál automatikus módba állít vissza.",
       "f2.b1": "CPU- és GPU-hőmérséklet, P/E/GPU órajel és aktivitás",
       "f2.b2": "Chip-, CPU-, GPU-, ANE-, rendszer-, RAM- és összes energia",
       "f2.b3": "Minden próba nem blokkoló gyermekfolyamat időkorláttal",
@@ -196,7 +200,7 @@
 
       "pf.kicker": "Teljesítmény", "pf.title": "Mérve, nem ígérve.",
       "pf.body": "Egy M4 Max-os Mac Studio-n, macOS 27.4-en a Prism 1.1 2,0% CPU-t használt zárt panellel és 2,9%-ot nyitott részletes Időjárás oldallal, 25 másodperces mérések szerint. Az első, szöveges protokollos build 4,5–6,3%-ot evett. A memóriahasználat 92 MB; a Prism 1.0 még 1,28% CPU-t és 74 MB-ot mért a részletes oldalak és a közvetlen SMC-mintavétel előtt.",
-      "pf.note": "A meleg úton nincs segédfolyamat. A hőmérsékleteket és az SMC energiát közvetlenül olvassuk; az opcionális macmon, curl és diskutil csak időzített, nem blokkoló gyermekfolyamatként fut, időkorláttal. Az oldalak csak nyitott panel mellett frissülnek.",
+      "pf.note": "A meleg úton nincs segédfolyamat. A hőmérsékleteket és az SMC energiát közvetlenül olvassuk; a beépített macmon, curl és diskutil csak időzített, nem blokkoló gyermekfolyamatként fut, időkorláttal. Az oldalak csak nyitott panel mellett frissülnek.",
       "pf.bar1": "Első verzió", "pf.bar2": "Prism 1.1",
       "pf.stat1.l": "CPU · panel zárva", "pf.stat2.l": "CPU · panel nyitva", "pf.stat3.l": "Memóriahasználat",
       "pf.stat4.l": "Segédfolyamat a meleg úton",
@@ -211,20 +215,20 @@
       "in.spec1.t": "Nyelv", "in.spec1.b": "Blood 0.0.25 mag, Objective-C (ARC) héj, C23 shimek",
       "in.spec2.t": "Pillanatkép", "in.spec2.b": "Egy JSON dokumentum változásonként, NSJSONSerialization-nel olvasva",
       "in.spec3.t": "Híd", "in.spec3.b": "Callback nélküli: a UiSys.pump egy egész akciókódot ad vissza",
-      "in.spec4.t": "Próbák", "in.spec4.b": "SMC közvetlen · opcionális macmon 15 mp · időjárás 10 perc · nyilvános IP 5 perc · SMART 5 perc — mind nem blokkoló",
+      "in.spec4.t": "Próbák", "in.spec4.b": "SMC közvetlen · beépített macmon 15 mp · időjárás 10 perc · nyilvános IP 5 perc · SMART 5 perc — mind nem blokkoló",
       "in.spec5.t": "Build", "in.spec5.b": "Univerzális arm64 + x86_64, minimum macOS 15.0, Liquid Glass macOS 26-tól",
       "in.spec6.t": "Ellenőrzés", "in.spec6.b": "38 unit teszt, 27 natív önteszt arm64-en és x86_64-en",
       "in.github": "Forráskód a GitHubon",
 
       "inst.kicker": "Telepítés", "inst.title": "Töltsd le, vagy fordítsd négy paranccsal.",
-      "inst.dl.title": "Prism 1.1.1 macOS-re",
+      "inst.dl.title": "Prism 1.1.2 macOS-re",
       "inst.dl.body": "Univerzális app Apple Siliconra és Intelre, macOS 15 vagy újabb. Ad-hoc aláírt: ha a Gatekeeper kérdez, jobb klikk az appra a Finderben, majd Megnyitás.",
       "inst.dl.button": "Letöltés a GitHub Releases oldalról",
-      "inst.dl.note": "Az archívum a Prism.app-ot tartalmazza. A hőmérsékletek és az SMC-energia külön telepítés nélkül működnek; az opcionális brew install macmon órajeleket, aktivitást és blokkonkénti energiát ad.",
+      "inst.dl.note": "Az archívum a Prism.app-ot és Apple Siliconon a beépített macmont tartalmazza, így a hőmérsékletek, SMC-sínek, órajelek, aktivitás és blokkonkénti energia alapból működnek.",
       "inst.src.title": "Fordítás forrásból", "inst.copy": "Másolás", "inst.copied": "Másolva",
       "inst.src.note": "Xcode Command Line Tools és Blood 0.0.25 toolchain kell hozzá. A szkript a ~/.blood alatt keresi, vagy elfogadja a BLOOD=/path/to/blood értéket. Lefuttat 38 tesztet, lefordítja mindkét szeletet, és helyi használatra arm64-only példányt telepít.",
       "inst.req1": "macOS 15 vagy újabb", "inst.req2": "Univerzális: arm64 + x86_64",
-      "inst.req3": "macmon opcionális — órajelek/aktivitás/blokk-energia", "inst.req4": "Forrásból: Xcode Command Line Tools",
+      "inst.req3": "macmon beépítve — órajelek/aktivitás/blokk-energia alapból", "inst.req4": "Forrásból: Xcode Command Line Tools",
 
       "ft.tagline": "Nyugodt műszerfal a macOS menüsávjában.", "ft.license": "MIT licenc",
       "ft.disclaimer": "Független projekt. A klasszikus macOS-rendszerfigyelők sűrűsége ihlette; nem áll kapcsolatban a Bjangóval, és nem is támogatja azt. Az Instrument Sans és a JetBrains Mono az SIL Open Font License alatt használt betűtípusok."

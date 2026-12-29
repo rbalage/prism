@@ -3,6 +3,8 @@
 // disk I/O and GPU data from IOKit, battery state from IOPowerSources.
 // Everything here avoids spawning helper processes on the hot path.
 #include <CoreFoundation/CoreFoundation.h>
+#include <limits.h>
+#include <mach-o/dyld.h>
 #include <IOKit/IOKitLib.h>
 #include <IOKit/ps/IOPowerSources.h>
 #include <IOKit/ps/IOPSKeys.h>
@@ -520,6 +522,41 @@ int prism_macmon_path(char *out, size_t cap) {
     if (out == NULL || cap == 0) return -1;
     out[0] = '\0';
     if (getenv("PRISM_NO_MACMON") != NULL) return -1;
+#if defined(__arm64__)
+    // Use the bundled macmon 0.13.0 on Apple Silicon so power/clock data works
+    // without requiring Homebrew. Keep it optional via PRISM_NO_MACMON.
+    char exe_path[PATH_MAX];
+    uint32_t exe_size = (uint32_t)sizeof(exe_path);
+    if (_NSGetExecutablePath(exe_path, &exe_size) == 0) {
+        char resolved[PATH_MAX];
+        if (realpath(exe_path, resolved) != NULL) {
+            char *slash = strrchr(resolved, '/');
+            if (slash != NULL) {
+                *slash = '\0';
+                char bundled[PATH_MAX + 32];
+                snprintf(bundled, sizeof(bundled), "%s/../Resources/macmon", resolved);
+                if (access(bundled, X_OK) == 0) {
+                    snprintf(out, cap, "%s", bundled);
+                    return 0;
+                }
+            }
+        }
+    }
+    CFBundleRef bundle = CFBundleGetMainBundle();
+    if (bundle != NULL) {
+        CFURLRef url = CFBundleCopyResourceURL(bundle, CFSTR("macmon"), NULL, NULL);
+        if (url != NULL) {
+            char bundled[PATH_MAX];
+            if (CFURLGetFileSystemRepresentation(url, true, (UInt8 *)bundled, sizeof(bundled)) &&
+                access(bundled, X_OK) == 0) {
+                snprintf(out, cap, "%s", bundled);
+                CFRelease(url);
+                return 0;
+            }
+            CFRelease(url);
+        }
+    }
+#endif
     static const char *candidates[] = {
         "/opt/homebrew/bin/macmon",
         "/usr/local/bin/macmon",
