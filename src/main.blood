@@ -307,14 +307,15 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                         } else if rpm == -2.0 {
                             fan_key = "fan.range_unknown".clone()
                         } else {
-                            let write_result: i32 = SmcSys.set_target(smc, fan.index.to_i32(), rpm)
+                            let direct_result: i32 = SmcSys.set_target(smc, fan.index.to_i32(), rpm)
+                            let write_result: i32 = if direct_result == 0 { 0 } else { HostStats.fan_write(fan.index.to_i32(), rpm) }
                             if write_result == 0 {
                                 fan_key = "fan.updated".clone()
                                 fan_can_control = true
                                 if rpm >= 0.0 { fan_touched = true }
                             } else {
-                                fan_key = "fan.write_failed".clone()
-                                fan_can_control = false
+                                fan_key = "fan.auth_needed".clone()
+                                fan_can_control = true
                             }
                         }
                         fans = read_fans(smc)
@@ -328,7 +329,8 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
 
         if smc != 0u32 {
             if fan_touched {
-                let _ = SmcSys.restore_all_auto(smc)
+                let direct_restore: i32 = SmcSys.restore_all_auto(smc)
+                if direct_restore != 0 { let _ = HostStats.fan_restore() }
             }
             SmcSys.close(smc)
         }

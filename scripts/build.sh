@@ -58,6 +58,9 @@ fi
 
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+echo "== build fan helper (universal)"
+clang -O2 -arch arm64 -arch x86_64 -o "$APP/Contents/Resources/prism-fanhelper" "$ROOT/src/mac/prism_fanhelper.c" -framework IOKit -framework CoreFoundation
+codesign --force --sign - "$APP/Contents/Resources/prism-fanhelper" >/dev/null 2>&1 || true
 codesign --force --sign - "$APP" >/dev/null 2>&1 || true
 echo "Built $APP"
 lipo -info "$APP/Contents/MacOS/prism" 2>/dev/null || true

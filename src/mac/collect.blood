@@ -84,6 +84,10 @@ pub shareable extern service HostStats {
     priv fn updates_last_check() -> i64 = "prism_updates_last_check";
     @target(os: "macos")
     priv fn updates_mark_checked(ts: i64) -> () = "prism_updates_mark_checked";
+    @target(os: "macos")
+    priv fn fan_write(fan_index: i32, rpm: f32) -> i32 = "prism_fan_write_privileged";
+    @target(os: "macos")
+    priv fn fan_restore() -> i32 = "prism_fan_restore_privileged";
 }
 
 /// Decodes a NUL-terminated UTF-8 string stored in a fixed byte array.

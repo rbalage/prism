@@ -79,6 +79,7 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"fan.ready": @"Fan control is ready", @"fan.updated": @"Fan target updated",
             @"fan.write_failed": @"Fan control is not supported on this Mac",
             @"fan.unsupported": @"SMC is not available", @"fan.no_sensor": @"No fan sensors found",
+            @"fan.auth_needed": @"Administrator permission is needed to change fans",
             @"fan.range_unknown": @"Fan range is unknown — nothing was written",
             @"macmon.ok": @"Power data from macmon", @"macmon.missing": @"macmon is not installed",
             @"macmon.failed": @"macmon did not return a sample", @"macmon.waiting": @"Sampling power…",
@@ -252,6 +253,7 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"fan.ready": @"A ventilátorvezérlés kész", @"fan.updated": @"A ventilátor célértéke frissítve",
             @"fan.write_failed": @"Ezen a Macen a ventilátorvezérlés nem támogatott",
             @"fan.unsupported": @"Az SMC nem érhető el", @"fan.no_sensor": @"Nem találhatók ventilátorok",
+            @"fan.auth_needed": @"A ventilátorok módosításához rendszergazdai engedély kell",
             @"fan.range_unknown": @"A ventilátor tartománya ismeretlen — nem történt írás",
             @"macmon.ok": @"Energiaadatok a macmonból", @"macmon.missing": @"A macmon nincs telepítve",
             @"macmon.failed": @"A macmon nem adott mintát", @"macmon.waiting": @"Energiamérés…",
@@ -4287,14 +4289,16 @@ static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
     PZPageView *page = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, 632)];
     PZCardView *tempCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 116)];
     [page addSubview:tempCard];
-    PZRingView *cpuTempRing = [[PZRingView alloc] initWithFrame:NSMakeRect(48, 14, 86, 86)];
+    PZRingView *cpuTempRing = [[PZRingView alloc] initWithFrame:NSMakeRect(48, 10, 86, 86)];
     cpuTempRing.ringWidth = 6.5; cpuTempRing.valueFontSize = 17.0; cpuTempRing.captionFontSize = 7.6;
     cpuTempRing.captionText = PZLoc(@"cpu.avg"); cpuTempRing.accent = PZAccent(PZAccentTemperature); cpuTempRing.a11yTitle = PZLoc(@"cpu.avg"); [tempCard addSubview:cpuTempRing];
-    PZRingView *gpuTempRing = [[PZRingView alloc] initWithFrame:NSMakeRect(234, 14, 86, 86)];
+    PZRingView *gpuTempRing = [[PZRingView alloc] initWithFrame:NSMakeRect(234, 10, 86, 86)];
     gpuTempRing.ringWidth = 6.5; gpuTempRing.valueFontSize = 17.0; gpuTempRing.captionFontSize = 7.6;
     gpuTempRing.captionText = PZLoc(@"gpu.avg"); gpuTempRing.accent = PZAccent(PZAccentTemperature); gpuTempRing.a11yTitle = PZLoc(@"gpu.avg"); [tempCard addSubview:gpuTempRing];
     NSTextField *tempNote = PZAddLabel(tempCard, NSMakeRect(14, 48, 340, 18), PZLoc(@"temps.no.smc"), PZText(11.0, NSFontWeightMedium), PZSecondaryText());
     tempNote.alignment = NSTextAlignmentCenter;
+    NSTextField *fanStatusLabel = PZAddLabel(tempCard, NSMakeRect(12, 98, 344, 14), @"", PZText(9.0, NSFontWeightMedium), PZSecondaryText());
+    fanStatusLabel.alignment = NSTextAlignmentCenter;
 
     NSMutableArray<PZCardView *> *fanCards = [NSMutableArray array];
     NSMutableArray<NSTextField *> *fanCapLabels = [NSMutableArray array], *fanActualLabels = [NSMutableArray array], *fanSubLabels = [NSMutableArray array];
@@ -4379,6 +4383,10 @@ static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
             smcNames[0].hidden = NO; smcNames[0].stringValue = @"—";
             smcVals[0].hidden = YES;
         }
+        NSString *fanKey = PZStr(s, @"status_key");
+        fanStatusLabel.stringValue = fanKey.length > 0 ? PZLoc(fanKey) : @"";
+        BOOL warn = [fanKey isEqualToString:@"fan.auth_needed"] || [fanKey isEqualToString:@"fan.write_failed"];
+        fanStatusLabel.textColor = warn ? PZAccent(PZAccentTemperature) : PZSecondaryText();
     };
     return page;
 }
@@ -4798,7 +4806,10 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 
 static NSString *PZEmbeddedChangelog(void) {
     if (PZIsHungarian()) {
-        return @"## Prism 1.1.0\n"
+        return @"## Prism 1.1.1\n"
+               "- Ventilátorvezérlés: egyszeri rendszergazdai engedélyezéssel települő helper (setuid root) végzi az Apple Silicon SMC-írásokat, így a Max/Balanced/Auto váltás működik; a részletes Érzékelők oldal mutatja a ventilátorvezérlés állapotát.\n"
+               "- Stabilabb ventilátor-olvasás (újrapróbálás) és hibaüzenet megszakított engedélyezés esetén.\n\n"
+               "## Prism 1.1.0\n"
                "- Testreszabható menüsáv-kapszula akár 8 modullal (CPU, memória, lemez, hálózat, hőmérséklet, GPU, akkumulátor, energia), címke/grafikon kapcsolókkal.\n"
                "- Részletes és Minimalista felület: minden oldal gazdag, hover-kártya stílusú nézetet kap alapértelmezésként; a Beállítások → Részletesség vált.\n"
                "- Liquid Glass hover kártya és frissítésablak.\n"
@@ -4812,7 +4823,10 @@ static NSString *PZEmbeddedChangelog(void) {
                "## Prism 1.0.0\n"
                "- Első nyilvános kiadás: 13 oldal, valós előzménygrafikonok, iStat-stílusú hover kártya, Liquid Glass panel és univerzális arm64 + x86_64 build.\n";
     }
-    return @"## Prism 1.1.0\n"
+    return @"## Prism 1.1.1\n"
+           "- Fan control: one-time admin authorization installs a small setuid-root helper that performs the Apple Silicon SMC writes, so Max/Balanced/Auto switching works; Detailed Sensors shows the fan-control status.\n"
+           "- More robust fan reads (retry) and a clear message if authorization is cancelled.\n\n"
+           "## Prism 1.1.0\n"
            "- Customizable menu bar capsule with up to 8 modules (CPU, memory, disk, network, temperature, GPU, battery, power), label/graph toggles and Show All Modules.\n"
            "- Detailed and Minimal interfaces: every page gets a rich hover-card-style layout by default; Settings → Detail level switches back.\n"
            "- Liquid Glass hover card and update window.\n"
@@ -7595,6 +7609,53 @@ long prism_updates_last_check(void) {
 
 void prism_updates_mark_checked(long ts) {
     [[NSUserDefaults standardUserDefaults] setDouble:(double)ts forKey:@"PZUpdateLastCheck"];
+}
+
+static NSString *PZFanHelperPath(void) {
+    return @"/Library/PrivilegedHelperTools/com.rbalage.prism.fanhelper";
+}
+
+static int PZRunFanHelper(NSArray<NSString *> *args) {
+    NSString *path = PZFanHelperPath();
+    if (![[NSFileManager defaultManager] isExecutableFileAtPath:path]) return -1;
+    NSTask *task = [[NSTask alloc] init];
+    task.launchPath = path;
+    task.arguments = args;
+    task.standardOutput = [NSPipe pipe];
+    task.standardError = [NSPipe pipe];
+    @try { [task launch]; } @catch (NSException *e) { (void)e; return -1; }
+    [task waitUntilExit];
+    return task.terminationStatus == 0 ? 0 : -1;
+}
+
+static int PZEnsureFanHelper(void) {
+    if ([[NSFileManager defaultManager] isExecutableFileAtPath:PZFanHelperPath()]) return 0;
+    NSString *src = [[NSBundle mainBundle] pathForResource:@"prism-fanhelper" ofType:nil];
+    if (src.length == 0) return -1;
+    NSString *quotedSrc = [src stringByReplacingOccurrencesOfString:@"'" withString:@"'\\''"];
+    NSString *shell = [NSString stringWithFormat:@"/bin/mkdir -p /Library/PrivilegedHelperTools && /usr/bin/install -o root -g wheel -m 4755 '%@' '%@'", quotedSrc, PZFanHelperPath()];
+    NSString *escaped = [shell stringByReplacingOccurrencesOfString:@"\\" withString:@"\\\\"];
+    escaped = [escaped stringByReplacingOccurrencesOfString:@"\"" withString:@"\\\""];
+    NSString *script = [NSString stringWithFormat:@"do shell script \"%@\" with administrator privileges", escaped];
+    NSTask *task = [[NSTask alloc] init];
+    task.launchPath = @"/usr/bin/osascript";
+    task.arguments = @[@"-e", script];
+    task.standardOutput = [NSPipe pipe];
+    task.standardError = [NSPipe pipe];
+    @try { [task launch]; } @catch (NSException *e) { (void)e; return -1; }
+    [task waitUntilExit];
+    return (task.terminationStatus == 0 && [[NSFileManager defaultManager] isExecutableFileAtPath:PZFanHelperPath()]) ? 0 : -1;
+}
+
+int prism_fan_write_privileged(int fan_index, float rpm) {
+    if (fan_index < 0 || fan_index >= 8 || !isfinite(rpm)) return -1;
+    if (PZEnsureFanHelper() != 0) return -1;
+    return PZRunFanHelper(@[@"write", [NSString stringWithFormat:@"%d", fan_index], [NSString stringWithFormat:@"%.1f", rpm]]);
+}
+
+int prism_fan_restore_privileged(void) {
+    if (PZEnsureFanHelper() != 0) return -1;
+    return PZRunFanHelper(@[@"restore"]);
 }
 
 int prism_rule_settings(char *out, size_t cap) {

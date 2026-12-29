@@ -496,7 +496,11 @@ int32_t prism_smc_read_fans(uint32_t handle, float *actual, float *target,
     int written = 0;
     for (int i = 0; i < count && written < max_fans; ++i) {
         float a, t, m, mn;
-        if (prism_smc_read_float((io_connect_t)handle, keys[i], &a) != 0) continue;
+        int read_ok = 0;
+        for (int attempt = 0; attempt < 2 && !read_ok; ++attempt) {
+            if (prism_smc_read_float((io_connect_t)handle, keys[i], &a) == 0) read_ok = 1;
+        }
+        if (!read_ok) continue;
         char target_key[5], max_key[5], min_key[5], mode_key[5];
         prism_smc_aux_key(keys[i], (char[2]){ 'T', 'g' }, target_key);
         prism_smc_aux_key(keys[i], (char[2]){ 'M', 'x' }, max_key);

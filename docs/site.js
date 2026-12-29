@@ -6,7 +6,7 @@
     en: {
       "skip": "Skip to content",
       "nav.panels": "Panels", "nav.performance": "Performance", "nav.inside": "Inside", "nav.install": "Install",
-      "hero.status": "macOS 15+ · Universal · v1.1.0",
+      "hero.status": "macOS 15+ · Universal · v1.1.1",
       "hero.title": "A calm instrument panel for the macOS menu bar.",
       "hero.lead": "Prism reads the Mac’s sensors, memory, network, power and weather in one native panel. Thirteen pages, real 60-sample history, hover statistics card, Liquid Glass on macOS 26 and later — and 2.0% idle CPU on an M4 Max.",
       "hero.download": "Download Prism", "hero.source": "View source", "hero.build": "Build from source",
@@ -40,6 +40,8 @@
 
       "nav.changelog": "Changelog",
       "ch.kicker": "Changelog", "ch.title": "What’s new in Prism.", "ch.lead": "Release notes for the latest versions. Prism checks GitHub Releases automatically every 24 hours, or on demand from Settings → Updates.", "ch.latest": "Latest",
+      "ch.111.b1": "Fan control: one-time admin authorization installs a validated setuid-root helper for Apple Silicon SMC writes, so Max/Balanced/Quiet/Auto work; status is shown on Detailed Sensors and automatic mode is restored on quit.",
+      "ch.111.b2": "More robust fan reads and a clear message if authorization is cancelled.",
       "ch.110.b1": "Customizable menu bar capsule with up to 8 toggleable modules, label and graph toggles, Show All Modules and Reset.",
       "ch.110.b2": "Detailed and Minimal interfaces: rich hover-card-style layouts on all 13 pages by default; switch under Settings → Detail level.",
       "ch.110.b3": "Liquid Glass hover statistics card and update window.",
@@ -102,7 +104,7 @@
       "in.github": "Browse the source",
 
       "inst.kicker": "Install", "inst.title": "Download it, or build it in four commands.",
-      "inst.dl.title": "Prism 1.1.0 for macOS",
+      "inst.dl.title": "Prism 1.1.1 for macOS",
       "inst.dl.body": "Universal app for Apple Silicon and Intel, macOS 15 or later. Ad-hoc signed: if Gatekeeper asks, right-click the app in Finder and choose Open.",
       "inst.dl.button": "Download from GitHub Releases",
       "inst.dl.note": "The archive contains Prism.app. Temperatures and SMC power work out of the box; optional brew install macmon adds clocks, activity and per-block power breakdown.",
@@ -117,7 +119,7 @@
     hu: {
       "skip": "Ugrás a tartalomra",
       "nav.panels": "Panelek", "nav.performance": "Teljesítmény", "nav.inside": "Működés", "nav.install": "Telepítés",
-      "hero.status": "macOS 15+ · Univerzális · v1.1.0",
+      "hero.status": "macOS 15+ · Univerzális · v1.1.1",
       "hero.title": "Nyugodt műszerfal a macOS menüsávjában.",
       "hero.lead": "A Prism egyetlen natív panelen olvassa a Mac érzékelőit, memóriáját, hálózatát, energiáját és az időjárást. Tizenhárom oldal, valódi 60 mintás előzmény, hover statisztika-kártya, Liquid Glass a macOS 26-tól — és 2,0% tétlen CPU egy M4 Maxon.",
       "hero.download": "Prism letöltése", "hero.source": "Forráskód", "hero.build": "Fordítás forrásból",
@@ -151,6 +153,8 @@
 
       "nav.changelog": "Változásnapló",
       "ch.kicker": "Változásnapló", "ch.title": "Újdonságok a Prismben.", "ch.lead": "Kiadási jegyzetek a legújabb verziókhoz. A Prism 24 óránként automatikusan, vagy a Beállítások → Frissítések alatt kézzel is ellenőrzi a GitHub kiadásokat.", "ch.latest": "Legújabb",
+      "ch.111.b1": "Ventilátorvezérlés: egyszeri rendszergazdai engedélyezéssel validált setuid-root helper települ az Apple Silicon SMC-írásokhoz, így a Max/Balanced/Quiet/Auto működik; az állapot a részletes Érzékelők oldalon látszik, kilépéskor automatikus módba áll vissza.",
+      "ch.111.b2": "Stabilabb ventilátor-olvasás és érthető üzenet megszakított engedélyezés esetén.",
       "ch.110.b1": "Testreszabható menüsáv-kapszula akár 8 kapcsolható modullal, címke- és grafikonkapcsolókkal, Minden modul és visszaállítás lehetőséggel.",
       "ch.110.b2": "Részletes és Minimalista felület: mind a 13 oldal gazdag, hover-kártya stílusú nézetet kap alapból; a Beállítások → Részletesség alatt váltható.",
       "ch.110.b3": "Liquid Glass hover-statisztika kártya és frissítésablak.",
@@ -213,7 +217,7 @@
       "in.github": "Forráskód a GitHubon",
 
       "inst.kicker": "Telepítés", "inst.title": "Töltsd le, vagy fordítsd négy paranccsal.",
-      "inst.dl.title": "Prism 1.1.0 macOS-re",
+      "inst.dl.title": "Prism 1.1.1 macOS-re",
       "inst.dl.body": "Univerzális app Apple Siliconra és Intelre, macOS 15 vagy újabb. Ad-hoc aláírt: ha a Gatekeeper kérdez, jobb klikk az appra a Finderben, majd Megnyitás.",
       "inst.dl.button": "Letöltés a GitHub Releases oldalról",
       "inst.dl.note": "Az archívum a Prism.app-ot tartalmazza. A hőmérsékletek és az SMC-energia külön telepítés nélkül működnek; az opcionális brew install macmon órajeleket, aktivitást és blokkonkénti energiát ad.",

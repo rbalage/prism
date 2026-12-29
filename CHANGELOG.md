@@ -1,5 +1,10 @@
 # Changelog
 
+## Prism 1.1.1 — 2026-12-29
+
+- **Fan control:** first change prompts for administrator authorization once and installs a small setuid-root helper (`/Library/PrivilegedHelperTools/com.rbalage.prism.fanhelper`) that performs validated Apple Silicon SMC writes; Max/Balanced/Quiet/Auto then work without repeated prompts. The helper is restored to automatic on quit.
+- More robust fan reads (retry) and a clear status message if authorization is cancelled; Detailed Sensors shows the fan-control status line.
+
 ## Prism 1.1.0 — 2026-12-29
 
 - **Customizable menu bar capsule** with up to 8 modules (CPU, memory, disk, network, temperature, GPU, battery, power), label/graph toggles, Show All Modules and Reset.
