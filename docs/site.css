@@ -247,7 +247,7 @@ section[id] { scroll-margin-top: 92px; }
   filter: blur(18px);
 }
 .gallery-screen {
-  border-radius: 18px; overflow: hidden; background: #11171a; aspect-ratio: 100 / 181;
+  border-radius: 18px; overflow: hidden; background: #11171a; aspect-ratio: 100 / 189;
   box-shadow: 0 22px 44px -24px rgba(4, 18, 22, 0.75);
 }
 .gallery-screen img {

@@ -32,7 +32,7 @@ More screenshots live in [`docs/screenshots/`](docs/screenshots/): all 13 pages 
 - **Settings → Menu Bar** toggles each of the eight modules individually, plus Show Labels, Show Graphs, Show All Modules and Reset to Default. At least one module always stays visible; old menu bar presets migrate automatically. Module display sits in a fixed order (CPU, memory, disk, network, temperature, GPU, battery, power).
 
 **Panel — 13 pages**
-- **Detail level:** Settings → Detail level switches the panel instantly between **Detailed** (default) and **Minimal**. Detailed adds a dense 8-metric footer card to every one of the 13 pages and opens the panel at 400×724; on shorter screens the height is clamped to the visible frame and the page scrolls instead of hanging off-screen. Minimal keeps the original compact 13 pages at 400×600. The hover card and menu bar are unaffected.
+- **Detail level:** Settings → Detail level switches the panel instantly between **Detailed** (default) and **Minimal**. Detailed gives every one of the 13 pages a rich, dense multi-card layout in the style of the hover card — larger charts, rings, metric grids, process lists and detail rows — and opens the panel at 400×756 (368×632 content); on shorter screens the height is clamped to the visible frame and the page scrolls instead of hanging off-screen. Minimal keeps the original compact 13 pages at 400×600. The hover card and menu bar are unaffected.
 - **Overview:** 2×3 tiles for CPU, memory, network, disk, GPU and battery/power, with live micro-graphs and ring gauges.
 - **Dashboard:** compact combined view: a CPU card with current frequency and temperature, a stacked User / System 60-second histogram and legend; memory-pressure and segmented memory-composition rings; a disk row with usage ring, volume name, available space and read/write activity dots; upload / download rates with a dual sparkline; CPU, GPU and battery mini rings; and a battery bar with remaining time.
 - **CPU:** usage ring, 1/5/15-minute load averages, core counts (P+E), a 60-second history, per-core bars and the top five CPU processes.
@@ -159,6 +159,10 @@ The GitHub Pages site lives in [`docs/`](docs/) and is served from the `main` br
 - Further modules common in desktop system monitors (a separate Astronomy page, multi-day hourly detail, arbitrary world clocks, Bluetooth device lists, detailed S.M.A.R.T. attributes, a free-form rule editor) are not part of this project.
 - Ad-hoc signed for local use, not notarized.
 - The icon and interface are original work. The project is independent and not affiliated with or endorsed by Bjango.
+
+## Support
+
+If you find Prism useful, you can support development on [Ko-fi](https://ko-fi.com/balazsrosta). The link also lives unobtrusively at the bottom of the in-app Settings menu.
 
 ## License
 
