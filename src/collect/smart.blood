@@ -1,0 +1,91 @@
+/// S.M.A.R.T. status of the boot volume through an asynchronous `diskutil info /`
+/// child. Disk health changes rarely, so one probe every five minutes is enough.
+namespace istat
+
+/// Maps `diskutil info` text to a localization key.
+pub fn smart_status_key(text: str) -> str {
+    let key: str = "smart.unknown".clone()
+    for line in text.lines() {
+        let t: str = line.trim()
+        if t.starts_with("SMART Status:") {
+            let v: str = t[13..].trim().clone()
+            if v == "Verified" { key = "smart.verified".clone() }
+            else if v == "Failing" || v == "Failed" { key = "smart.failing".clone() }
+            else if v == "Not Supported" { key = "smart.not_supported".clone() }
+            else { key = "smart.unknown".clone() }
+            break
+        }
+    }
+    key
+}
+
+pub struct SmartProbe {
+    pub child: Option<std.sys.IoChild> = .None,
+    pub buf: std.bytes.Bytes = std.bytes.Bytes.new(),
+    pub pending: bool = false,
+    pub started_ns: u64 = 0u64,
+    pub status_key: str = "smart.checking",
+    pub last_ok_ns: u64 = 0u64,
+}
+
+pub fn SmartProbe.new() -> SmartProbe {
+    SmartProbe { child: .None, buf: std.bytes.Bytes.new(), pending: false, started_ns: 0u64, status_key: "smart.checking".clone(), last_ok_ns: 0u64 }
+}
+
+pub fn SmartProbe.start_job(mut p: SmartProbe, now_ns: u64) needs { std.sys.Process } {
+    if p.pending { return }
+    let cmd: std.sys.Command = std.sys.Command {
+        program: "/usr/sbin/diskutil", args: ["info", "/"], cwd: "/", stdout: .Capture, stderr: .Null, timeout_ns: 0u64,
+    }
+    let child: std.sys.IoChild = try {
+        std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+    } catch {
+        std.sys.IoError { .. } => {
+            p.status_key = "smart.unavailable".clone()
+            return
+        }
+    }
+    let old: Option<std.sys.IoChild> = std.mem.replace(mut p.child, .Some(child))
+    match move old { .Some(o) => o.abort(), .None => () }
+    p.buf = std.bytes.Bytes.new()
+    p.pending = true
+    p.started_ns = now_ns
+}
+
+pub fn SmartProbe.poll(mut p: SmartProbe, now_ns: u64) needs { std.sys.Process } {
+    if !p.pending { return }
+    let held: Option<std.sys.IoChild> = std.mem.take(mut p.child)
+    let .Some(c) = held else { p.pending = false; return }
+    let chunk: std.bytes.Bytes = std.bytes.Bytes.with_capacity(65536)
+    let n: u64 = try { c.read_stdout_within(mut chunk, 0u64)? } catch { std.sys.IoError { .. } => 0u64 }
+    if n > 0u64 { p.buf.push_bytes(chunk.view_of()) }
+    let timed_out: bool = now_ns > p.started_ns.saturating_add(4_000_000_000u64)
+    let text: str = std.text.from_utf8_lossy(p.buf.view_of())
+    let has_line: bool = text.contains("SMART Status:")
+    if has_line || timed_out {
+        let key: str = if has_line { smart_status_key(text) } else { "smart.unavailable".clone() }
+        p.status_key = key
+        p.last_ok_ns = now_ns
+        p.pending = false
+        p.buf = std.bytes.Bytes.new()
+        c.abort()
+        return
+    }
+    let old: Option<std.sys.IoChild> = std.mem.replace(mut p.child, .Some(c))
+    match move old { .Some(o) => o.abort(), .None => () }
+}
+
+pub fn SmartProbe.stop(move p: SmartProbe) needs { std.sys.Process } {
+    match move p.child {
+        .Some(c) => c.abort(),
+        .None => (),
+    }
+}
+
+test "smart status parser" {
+    let text: str = "   Device / Media Name:      Apple SSD\n   SMART Status:             Verified\n"
+    assert smart_status_key(text) == "smart.verified"
+    assert smart_status_key("   SMART Status: Not Supported\n") == "smart.not_supported"
+    assert smart_status_key("   SMART Status: Failing\n") == "smart.failing"
+    assert smart_status_key("nothing") == "smart.unknown"
+}

@@ -1,0 +1,16 @@
+/// Direct AppleSMCKeysEndpoint bridge for fan actual/target/min/max RPM, mode
+/// flags, target writes and restoring automatic control.
+namespace istat
+
+pub shareable extern service SmcSys {
+    @target(os: "macos")
+    priv fn open() -> u32 = "istat_smc_open";
+    @target(os: "macos")
+    priv fn close(handle: u32) -> () = "istat_smc_close";
+    @target(os: "macos")
+    priv fn read_fans(handle: u32, @ptr mut actual: [f32], @ptr mut target: [f32], @ptr mut max: [f32], @ptr mut min: [f32], @ptr mut manual: [i32], max_fans: i32) -> i32 = "istat_smc_read_fans";
+    @target(os: "macos")
+    priv fn set_target(handle: u32, fan_index: i32, rpm: f32) -> i32 = "istat_smc_set_target";
+    @target(os: "macos")
+    priv fn restore_all_auto(handle: u32) -> i32 = "istat_smc_restore_all_auto";
+}

@@ -1,0 +1,447 @@
+/* Prism product page — bilingual copy, gallery, menu bar demo. */
+(function () {
+  "use strict";
+
+  const I18N = {
+    en: {
+      "skip": "Skip to content",
+      "nav.panels": "Panels", "nav.performance": "Performance", "nav.inside": "Inside", "nav.install": "Install",
+      "hero.status": "macOS 15+ · Universal · v1.0.0",
+      "hero.title": "A calm instrument panel for the macOS menu bar.",
+      "hero.lead": "Prism reads the Mac’s sensors, memory, network, power and weather in one native panel. Twelve pages, real 60-sample history, Liquid Glass on macOS 26 and later — and 1.28% idle CPU on an M4 Max.",
+      "hero.download": "Download Prism", "hero.source": "View source", "hero.build": "Build from source",
+      "hero.stat.cpu.l": "idle CPU on M4 Max", "hero.stat.panels.l": "panels in one window", "hero.stat.arch.l": "universal binary",
+      "gallery.aria": "Prism panels",
+      "panel.overview": "Overview", "panel.cpu": "CPU", "panel.memory": "Memory", "panel.disk": "Disk",
+      "panel.network": "Network", "panel.gpu": "GPU", "panel.battery": "Battery", "panel.sensors": "Sensors",
+      "panel.power": "Power", "panel.weather": "Weather", "panel.clock": "Clock", "panel.rules": "Rules",
+      "cap.overview": "Six live tiles: CPU and memory rings, mirrored network and disk history, GPU and power.",
+      "cap.cpu": "Per-core usage, load averages, a 60-second graph and the top five CPU processes.",
+      "cap.memory": "Pressure, swap, a four-way breakdown and the apps using the most memory.",
+      "cap.disk": "Capacity, SMART status, read and write activity, and totals since launch.",
+      "cap.network": "Live rates, a mirrored bandwidth graph, local and public IP, latency and connectivity.",
+      "cap.gpu": "Device, renderer and tiler usage, GPU memory, temperature and clock.",
+      "cap.battery": "Charge, health, cycles, time remaining and Bluetooth accessory batteries.",
+      "cap.sensors": "CPU and GPU temperatures, per-fan RPM with a safe range control, clocks and board power.",
+      "cap.power": "Chip, CPU, GPU, ANE, system, RAM and total power, P/E/GPU clocks and activity.",
+      "cap.weather": "Current conditions for six cities, the next five hours, next four days, sun and moon.",
+      "cap.clock": "Local time and zone, five world clocks and a month calendar with today marked.",
+      "cap.rules": "Five threshold rules with hold times and a cooldown; notifications can be switched off.",
+
+      "mb.kicker": "Menu bar", "mb.title": "One menu bar, four ways to read it.",
+      "mb.lead": "Pick what Prism shows beside the clock. The text refreshes once a second; the sparkline is redrawn every fourth tick so the status item stays cheap.",
+      "mb.mock.aria": "Illustration of four menu bar modes", "mb.modes.aria": "Menu bar mode",
+      "mb.mode0": "CPU + Memory", "mb.mode1": "CPU only", "mb.mode2": "Memory only", "mb.mode3": "CPU + Memory + Network",
+      "mb.note1.t": "At a glance", "mb.note1.b": "Percentage text with a real CPU history sparkline, or a memory sparkline in memory-only mode.",
+      "mb.note2.t": "Out of the way", "mb.note2.b": "The panel is a borderless, non-activating window. Click the item again, press Esc, or click elsewhere to dismiss it.",
+      "mb.note3.t": "Right-click", "mb.note3.b": "Refresh, pause monitoring, open settings or quit. Settings cover appearance, units, weather city, rule thresholds and menu bar mode.",
+
+      "f1.kicker": "Weather & sky",
+      "f1.title": "Forecast, sun and moon without opening a browser.",
+      "f1.body": "Six cities to choose from. Current conditions, the next five hours and four days, sunrise and sunset, plus a moon phase computed locally from the synodic cycle. Open-Meteo answers a short-lived curl probe every ten minutes, so a slow network never touches the UI loop.",
+      "f1.b1": "Current conditions and six live metrics", "f1.b2": "Hourly and daily forecast with weather symbols",
+      "f1.b3": "Moon phase and illumination from a local calculation",
+      "f1.alt1": "Prism weather panel in dark mode", "f1.alt2": "Prism clock and calendar panel in dark mode",
+
+      "f2.kicker": "Sensors & power",
+      "f2.title": "Fan control that respects the hardware.",
+      "f2.body": "Per-fan RPM, target, minimum and maximum. Presets map into the fan’s own range, never below minimum or above maximum. If the SMC endpoint is read-only — common on Apple Silicon — the controls disable themselves and say why. On exit or SIGTERM, any fan touched returns to automatic mode.",
+      "f2.b1": "CPU and GPU temperatures, P/E/GPU clocks and activity",
+      "f2.b2": "Chip, CPU, GPU, ANE, system, RAM and total power",
+      "f2.b3": "Every probe is a non-blocking child with a timeout",
+      "f2.alt1": "Prism sensors panel in dark mode", "f2.alt2": "Prism power panel in dark mode",
+
+      "f3.kicker": "Network & disk",
+      "f3.title": "Rates, routes and the health of your drive.",
+      "f3.body": "Network totals come from the routing sysctl with 64-bit counters and tunnel interfaces excluded; a five-minute probe checks public IP, latency and connectivity. Disk I/O is read straight from IOKit, and capacity, S.M.A.R.T. status and totals sit on the same page.",
+      "f3.b1": "Mirrored 60-sample graphs for rx/tx and read/write",
+      "f3.b2": "Local IP, public IP, latency and online state",
+      "f3.b3": "S.M.A.R.T. status of the boot volume",
+      "f3.alt1": "Prism network panel in dark mode", "f3.alt2": "Prism disk panel in dark mode",
+
+      "f4.kicker": "Alerts",
+      "f4.title": "Rules that wait for a pattern, not a spike.",
+      "f4.body": "Five rules watch CPU, memory pressure, free disk space, battery and temperature. A rule fires only after its condition holds for the full hold time, then stays quiet for the cooldown. Thresholds and cooldown are editable under Settings → Rules; notifications go through UNUserNotificationCenter.",
+      "f4.b1": "10 s hold for CPU, memory and temperature; 30 s for disk and battery",
+      "f4.b2": "Cooldown adjustable to 1, 5 or 15 minutes",
+      "f4.b3": "The Rules page shows live value, threshold and state",
+      "f4.alt1": "Prism rules panel in dark mode", "f4.alt2": "Prism CPU panel in dark mode",
+
+      "pf.kicker": "Performance", "pf.title": "Measured, not promised.",
+      "pf.body": "On a Mac Studio with an M4 Max running macOS 27.4, Prism used 1.28% CPU with the panel closed and 1.72% with the Weather page open, over 25-second measurements. The first text-protocol build used 4.5–6.3%. Resident memory is 74 MB — three extra panels added about 16 MB.",
+      "pf.note": "The hot path spawns no helper processes. macmon, curl and diskutil run only as timed, non-blocking children with timeouts. Pages update only while the panel is open.",
+      "pf.bar1": "First version", "pf.bar2": "Prism 1.0",
+      "pf.stat1.l": "CPU · panel closed", "pf.stat2.l": "CPU · panel open", "pf.stat3.l": "Resident memory",
+      "pf.stat4.l": "Helper processes on the hot path",
+      "pf.foot": "33 unit tests · 19 native self-check items on arm64 and x86_64 · 1 Hz snapshot",
+
+      "in.kicker": "Inside", "in.title": "A Blood core, a thin AppKit shell.",
+      "in.body": "Collection, history, scheduling, fan limits, rules and the snapshot encoder live in Blood. Once a second the core encodes one JSON document for the native layer; the native side answers with a single integer action code. Nothing else crosses the bridge.",
+      "in.node1.t": "C shims", "in.node1.b": "sysctl, IOKit, IOPowerSources, statfs",
+      "in.node2.t": "Blood core", "in.node2.b": "collectors · history · rules · fan limits · JSON snapshot",
+      "in.node3.t": "AppKit panel", "in.node3.b": "NSPanel · NSGlassEffectView · 12 pages · EN / HU",
+      "in.arrow1": "raw readings", "in.arrow2": "JSON snapshot, 1 Hz",
+      "in.spec1.t": "Language", "in.spec1.b": "Blood 0.0.25 core, Objective-C (ARC) shell, C23 shims",
+      "in.spec2.t": "Snapshot", "in.spec2.b": "One JSON document per change, parsed with NSJSONSerialization",
+      "in.spec3.t": "Bridge", "in.spec3.b": "Callback-free: UiSys.pump returns one integer action",
+      "in.spec4.t": "Probes", "in.spec4.b": "macmon 15 s · weather 10 min · public IP 5 min · SMART 5 min — all non-blocking",
+      "in.spec5.t": "Build", "in.spec5.b": "Universal arm64 + x86_64, minimum macOS 15.0, Liquid Glass on macOS 26+",
+      "in.spec6.t": "Verification", "in.spec6.b": "33 unit tests, 19 native self-check items on arm64 and x86_64",
+      "in.github": "Browse the source",
+
+      "inst.kicker": "Install", "inst.title": "Download it, or build it in four commands.",
+      "inst.dl.title": "Prism 1.0.0 for macOS",
+      "inst.dl.body": "Universal app for Apple Silicon and Intel, macOS 15 or later. Ad-hoc signed: if Gatekeeper asks, right-click the app in Finder and choose Open.",
+      "inst.dl.button": "Download from GitHub Releases",
+      "inst.dl.note": "The archive contains Prism.app. Optional: brew install macmon adds temperatures and chip power.",
+      "inst.src.title": "Build from source", "inst.copy": "Copy", "inst.copied": "Copied",
+      "inst.src.note": "Needs Xcode Command Line Tools and the Blood 0.0.25 toolchain. The script looks in ~/.blood and accepts BLOOD=/path/to/blood. It runs 33 tests, builds both slices and installs an arm64-only copy for local use.",
+      "inst.req1": "macOS 15 or later", "inst.req2": "Universal: arm64 + x86_64",
+      "inst.req3": "macmon optional — brew install macmon", "inst.req4": "Source build: Xcode Command Line Tools",
+
+      "ft.tagline": "A calm instrument panel for the macOS menu bar.", "ft.license": "MIT licensed",
+      "ft.disclaimer": "Independent project. Inspired by the density of iStat Menus; not affiliated with or endorsed by Bjango. Instrument Sans and JetBrains Mono are used under the SIL Open Font License."
+    },
+    hu: {
+      "skip": "Ugrás a tartalomra",
+      "nav.panels": "Panelek", "nav.performance": "Teljesítmény", "nav.inside": "Működés", "nav.install": "Telepítés",
+      "hero.status": "macOS 15+ · Univerzális · v1.0.0",
+      "hero.title": "Nyugodt műszerfal a macOS menüsávjában.",
+      "hero.lead": "A Prism egyetlen natív panelen olvassa a Mac érzékelőit, memóriáját, hálózatát, energiáját és az időjárást. Tizenkét oldal, valódi 60 mintás előzmény, Liquid Glass a macOS 26-tól — és 1,28% tétlen CPU egy M4 Maxon.",
+      "hero.download": "Prism letöltése", "hero.source": "Forráskód", "hero.build": "Fordítás forrásból",
+      "hero.stat.cpu.l": "tétlen CPU (M4 Max)", "hero.stat.panels.l": "oldal egy panelen", "hero.stat.arch.l": "univerzális bináris",
+      "gallery.aria": "Prism oldalak",
+      "panel.overview": "Áttekintés", "panel.cpu": "CPU", "panel.memory": "Memória", "panel.disk": "Lemez",
+      "panel.network": "Hálózat", "panel.gpu": "GPU", "panel.battery": "Akku", "panel.sensors": "Érzékelők",
+      "panel.power": "Energia", "panel.weather": "Időjárás", "panel.clock": "Óra", "panel.rules": "Szabályok",
+      "cap.overview": "Hat élő csempe: CPU- és memória-ring, tükrözött hálózat- és lemez-előzmény, GPU és energia.",
+      "cap.cpu": "Magonkénti használat, terhelési átlagok, 60 másodperces grafikon és a top öt CPU-folyamat.",
+      "cap.memory": "Nyomás, swap, négyszínű bontás és a legtöbb memóriát fogyasztó alkalmazások.",
+      "cap.disk": "Kapacitás, S.M.A.R.T. állapot, olvasási és írási aktivitás, indulás óta összesen.",
+      "cap.network": "Élő sebességek, tükrözött sávszélesség-grafikon, helyi és nyilvános IP, késleltetés és elérhetőség.",
+      "cap.gpu": "Device, renderer és tiler használat, GPU-memória, hőmérséklet és órajel.",
+      "cap.battery": "Töltöttség, állapot, ciklusok, hátralévő idő és Bluetooth-kellékek akkuja.",
+      "cap.sensors": "CPU- és GPU-hőmérséklet, ventilátoronkénti RPM biztonságos tartományvezérléssel, órajelek és lapkaenergia.",
+      "cap.power": "Chip-, CPU-, GPU-, ANE-, rendszer-, RAM- és összes energia, P/E/GPU órajel és aktivitás.",
+      "cap.weather": "Aktuális adatok hat városra, következő öt óra, következő négy nap, nap és hold.",
+      "cap.clock": "Helyi idő és időzóna, öt világóra és havi naptár a mai nap kiemelésével.",
+      "cap.rules": "Öt küszöbszabály tartásidővel és szünettel; az értesítések kikapcsolhatók.",
+
+      "mb.kicker": "Menüsáv", "mb.title": "Egy menüsáv, négy olvasata.",
+      "mb.lead": "Válaszd ki, mit mutasson a Prism az óra mellett. A szöveg másodpercenként frissül, a sparkline minden negyedik ciklusban rajzolódik újra, hogy a menüsáv-elem olcsó maradjon.",
+      "mb.mock.aria": "A négy menüsáv-mód illusztrációja", "mb.modes.aria": "Menüsáv mód",
+      "mb.mode0": "CPU + memória", "mb.mode1": "Csak CPU", "mb.mode2": "Csak memória", "mb.mode3": "CPU + memória + hálózat",
+      "mb.note1.t": "Egy pillantás", "mb.note1.b": "Százalék szövegként, valódi CPU-előzmény sparkline-nal, vagy memória-sparkline-nal memória módban.",
+      "mb.note2.t": "Nem zavar", "mb.note2.b": "A panel keret nélküli, nem aktiváló ablak. Kattints újra a menüsáv-elemre, nyomj Esc-et vagy kattints máshová, és eltűnik.",
+      "mb.note3.t": "Jobb klikk", "mb.note3.b": "Frissítés, megfigyelés szüneteltetése, beállítások vagy kilépés. A beállításokban állítható a megjelenés, a mértékegység, az időjárás városa, a szabály-küszöbök és a menüsáv módja.",
+
+      "f1.kicker": "Időjárás és égbolt",
+      "f1.title": "Előrejelzés, nap és hold böngésző nélkül.",
+      "f1.body": "Hat város választható. Aktuális adatok, a következő öt óra és négy nap, napkelte és napnyugta, valamint helyben számolt holdfázis a szinodikus ciklusból. Az Open-Meteo egy rövid életű curl-próbának válaszol tízpercenként, így a lassú hálózat sosem akasztja meg a felületet.",
+      "f1.b1": "Aktuális adatok és hat élő mérőszám", "f1.b2": "Órás és napi előrejelzés időjárás-ikonokkal",
+      "f1.b3": "Holdfázis és megvilágítás helyi számítással",
+      "f1.alt1": "Prism időjárás oldal sötét módban", "f1.alt2": "Prism óra és naptár oldal sötét módban",
+
+      "f2.kicker": "Érzékelők és energia",
+      "f2.title": "Ventilátorvezérlés, ami tiszteli a hardvert.",
+      "f2.body": "Ventilátoronkénti RPM, célérték, minimum és maximum. A presetek a ventilátor saját tartományába képződnek, sosem a minimum alá vagy a maximum fölé. Ha az SMC-végpont csak olvasható — Apple Siliconon ez gyakori —, a vezérlők letiltják magukat és megmondják, miért. Kilépéskor vagy SIGTERM-re minden érintett ventilátor visszaáll automatikus módba.",
+      "f2.b1": "CPU- és GPU-hőmérséklet, P/E/GPU órajel és aktivitás",
+      "f2.b2": "Chip-, CPU-, GPU-, ANE-, rendszer-, RAM- és összes energia",
+      "f2.b3": "Minden próba nem blokkoló gyermekfolyamat időkorláttal",
+      "f2.alt1": "Prism érzékelők oldal sötét módban", "f2.alt2": "Prism energia oldal sötét módban",
+
+      "f3.kicker": "Hálózat és lemez",
+      "f3.title": "Sebesség, útvonalak és a lemez állapota.",
+      "f3.body": "A hálózati összesítők a routing sysctl 64 bites számlálóiból jönnek, az alagút-interfészek kizárásával; egy ötperces próba ellenőrzi a nyilvános IP-t, a késleltetést és az elérhetőséget. A lemez I/O közvetlenül az IOKitból érkezik, a kapacitás, a S.M.A.R.T. állapot és az összesítők ugyanazon az oldalon vannak.",
+      "f3.b1": "Tükrözött 60 mintás grafikonok rx/tx és olvasás/írás adatokhoz",
+      "f3.b2": "Helyi IP, nyilvános IP, késleltetés és online állapot",
+      "f3.b3": "A rendszerkötet S.M.A.R.T. állapota",
+      "f3.alt1": "Prism hálózat oldal sötét módban", "f3.alt2": "Prism lemez oldal sötét módban",
+
+      "f4.kicker": "Értesítések",
+      "f4.title": "Szabályok, amelyek mintát várnak, nem egyetlen kiugrást.",
+      "f4.body": "Öt szabály figyeli a CPU-t, a memórianyomást, a szabad lemezhelyet, az akkumulátort és a hőmérsékletet. Egy szabály csak akkor szól, ha az állapot a teljes tartásidő alatt fennáll, utána pedig a szünet idejére elhallgat. A küszöbök és a szünet a Beállítások → Szabályok alatt szerkeszthetők; az értesítéseket az UNUserNotificationCenter kézbesíti.",
+      "f4.b1": "10 mp tartás a CPU, memória és hőmérséklet esetén; 30 mp a lemez és az akku esetén",
+      "f4.b2": "A szünet 1, 5 vagy 15 percre állítható",
+      "f4.b3": "A Szabályok oldal élő értéket, küszöböt és állapotot mutat",
+      "f4.alt1": "Prism szabályok oldal sötét módban", "f4.alt2": "Prism CPU oldal sötét módban",
+
+      "pf.kicker": "Teljesítmény", "pf.title": "Mérve, nem ígérve.",
+      "pf.body": "Egy M4 Max-os Mac Studio-n, macOS 27.4-en a Prism 1,28% CPU-t használt zárt panellel és 1,72%-ot nyitott Időjárás oldallal, 25 másodperces mérések szerint. Az első, szöveges protokollos build 4,5–6,3%-ot evett. A memóriahasználat 74 MB — a három extra oldal körülbelül 16 MB-ot tett hozzá.",
+      "pf.note": "A meleg úton nincs segédfolyamat. A macmon, a curl és a diskutil csak időzített, nem blokkoló gyermekfolyamatként fut, időkorláttal. Az oldalak csak nyitott panel mellett frissülnek.",
+      "pf.bar1": "Első verzió", "pf.bar2": "Prism 1.0",
+      "pf.stat1.l": "CPU · panel zárva", "pf.stat2.l": "CPU · panel nyitva", "pf.stat3.l": "Memóriahasználat",
+      "pf.stat4.l": "Segédfolyamat a meleg úton",
+      "pf.foot": "33 unit teszt · 19 natív önteszt arm64-en és x86_64-en · 1 Hz-es pillanatkép",
+
+      "in.kicker": "Működés", "in.title": "Blood mag, vékony AppKit héj.",
+      "in.body": "A gyűjtés, az előzmények, az ütemezés, a ventilátorhatárok, a szabályok és a pillanatkép-kódoló Bloodban élnek. A mag másodpercenként egy JSON dokumentumot kódol a natív rétegnek; a natív oldal egyetlen egész akciókóddal válaszol. Semmi más nem kel át a hídon.",
+      "in.node1.t": "C shimek", "in.node1.b": "sysctl, IOKit, IOPowerSources, statfs",
+      "in.node2.t": "Blood mag", "in.node2.b": "gyűjtők · előzmény · szabályok · ventilátorhatárok · JSON pillanatkép",
+      "in.node3.t": "AppKit panel", "in.node3.b": "NSPanel · NSGlassEffectView · 12 oldal · EN / HU",
+      "in.arrow1": "nyers adatok", "in.arrow2": "JSON pillanatkép, 1 Hz",
+      "in.spec1.t": "Nyelv", "in.spec1.b": "Blood 0.0.25 mag, Objective-C (ARC) héj, C23 shimek",
+      "in.spec2.t": "Pillanatkép", "in.spec2.b": "Egy JSON dokumentum változásonként, NSJSONSerialization-nel olvasva",
+      "in.spec3.t": "Híd", "in.spec3.b": "Callback nélküli: a UiSys.pump egy egész akciókódot ad vissza",
+      "in.spec4.t": "Próbák", "in.spec4.b": "macmon 15 mp · időjárás 10 perc · nyilvános IP 5 perc · SMART 5 perc — mind nem blokkoló",
+      "in.spec5.t": "Build", "in.spec5.b": "Univerzális arm64 + x86_64, minimum macOS 15.0, Liquid Glass macOS 26-tól",
+      "in.spec6.t": "Ellenőrzés", "in.spec6.b": "33 unit teszt, 19 natív önteszt arm64-en és x86_64-en",
+      "in.github": "Forráskód a GitHubon",
+
+      "inst.kicker": "Telepítés", "inst.title": "Töltsd le, vagy fordítsd négy paranccsal.",
+      "inst.dl.title": "Prism 1.0.0 macOS-re",
+      "inst.dl.body": "Univerzális app Apple Siliconra és Intelre, macOS 15 vagy újabb. Ad-hoc aláírt: ha a Gatekeeper kérdez, jobb klikk az appra a Finderben, majd Megnyitás.",
+      "inst.dl.button": "Letöltés a GitHub Releases oldalról",
+      "inst.dl.note": "Az archívum a Prism.app-ot tartalmazza. Opcionális: a brew install macmon hozzáadja a hőmérsékleteket és a chip-energiát.",
+      "inst.src.title": "Fordítás forrásból", "inst.copy": "Másolás", "inst.copied": "Másolva",
+      "inst.src.note": "Xcode Command Line Tools és Blood 0.0.25 toolchain kell hozzá. A szkript a ~/.blood alatt keresi, vagy elfogadja a BLOOD=/path/to/blood értéket. Lefuttat 33 tesztet, lefordítja mindkét szeletet, és helyi használatra arm64-only példányt telepít.",
+      "inst.req1": "macOS 15 vagy újabb", "inst.req2": "Univerzális: arm64 + x86_64",
+      "inst.req3": "macmon opcionális — brew install macmon", "inst.req4": "Forrásból: Xcode Command Line Tools",
+
+      "ft.tagline": "Nyugodt műszerfal a macOS menüsávjában.", "ft.license": "MIT licenc",
+      "ft.disclaimer": "Független projekt. Az iStat Menus sűrűsége ihlette; nem áll kapcsolatban a Bjangóval, és nem is támogatja azt. Az Instrument Sans és a JetBrains Mono az SIL Open Font License alatt használt betűtípusok."
+    }
+  };
+
+  const PANELS = ["overview", "cpu", "memory", "disk", "network", "gpu", "battery", "sensors", "power", "weather", "clock", "rules"];
+  const MOCK_MODES = [
+    { text: "11%\u00a0\u00a0RAM 27%", spark: "cpu" },
+    { text: "CPU 11%", spark: "cpu" },
+    { text: "RAM 27%", spark: "mem" },
+    { text: "11% · 27% · ↓ 12 KB/s", spark: "cpu" }
+  ];
+  const SPARKS = {
+    cpu: [0.2, 0.34, 0.27, 0.48, 0.4, 0.29, 0.6, 0.45, 0.54, 0.37, 0.44, 0.68, 0.5, 0.38, 0.31, 0.56, 0.43, 0.35],
+    mem: [0.64, 0.66, 0.65, 0.68, 0.67, 0.69, 0.66, 0.7, 0.68, 0.67, 0.71, 0.69, 0.68, 0.7, 0.72, 0.7, 0.69, 0.71]
+  };
+
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const $ = (sel, root) => (root || document).querySelector(sel);
+  const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+
+  function savedLang() {
+    try {
+      const v = localStorage.getItem("prism-lang");
+      if (v === "en" || v === "hu") return v;
+    } catch (e) { /* storage can be unavailable */ }
+    return (navigator.language || "en").toLowerCase().startsWith("hu") ? "hu" : "en";
+  }
+
+  let lang = savedLang();
+  let currentPanel = "overview";
+  const state = { mode: 0, copyTimer: 0, copied: false };
+
+  /* Gallery */
+  const galleryImage = $("#galleryImage");
+  const galleryCaption = $("#galleryCaption");
+  const panelTabs = $$(".panel-tab");
+
+  function captionFor(id) {
+    return (I18N[lang] && I18N[lang]["cap." + id]) || "";
+  }
+
+  function paintGalleryMeta() {
+    if (galleryCaption) {
+      galleryCaption.textContent = captionFor(currentPanel);
+      galleryCaption.setAttribute("data-i18n", "cap." + currentPanel);
+    }
+    if (galleryImage) galleryImage.alt = captionFor(currentPanel);
+  }
+
+  function selectPanel(id, animate) {
+    if (!PANELS.includes(id)) return;
+    const changed = id !== currentPanel;
+    currentPanel = id;
+    panelTabs.forEach((tab) => {
+      const active = tab.getAttribute("data-panel") === id;
+      tab.classList.toggle("is-active", active);
+      tab.setAttribute("aria-selected", active ? "true" : "false");
+      tab.tabIndex = active ? 0 : -1;
+    });
+    paintGalleryMeta();
+    if (!changed || !galleryImage) return;
+    const src = "screenshots-hi/" + id + "-dark.png";
+    if (reduceMotion.matches || animate === false) {
+      galleryImage.src = src;
+      return;
+    }
+    galleryImage.classList.add("is-swapping");
+    window.setTimeout(() => {
+      galleryImage.src = src;
+      const done = () => galleryImage.classList.remove("is-swapping");
+      if (galleryImage.decode) galleryImage.decode().then(done, done);
+      else window.setTimeout(done, 60);
+    }, 150);
+  }
+
+  panelTabs.forEach((tab) => {
+    tab.addEventListener("click", () => selectPanel(tab.getAttribute("data-panel")));
+    tab.addEventListener("keydown", (event) => {
+      const idx = panelTabs.indexOf(tab);
+      let next = -1;
+      if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (idx + 1) % panelTabs.length;
+      else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (idx - 1 + panelTabs.length) % panelTabs.length;
+      else if (event.key === "Home") next = 0;
+      else if (event.key === "End") next = panelTabs.length - 1;
+      if (next >= 0) {
+        event.preventDefault();
+        panelTabs[next].focus();
+        selectPanel(panelTabs[next].getAttribute("data-panel"));
+      }
+    });
+  });
+
+  function preloadPanels() {
+    PANELS.forEach((id) => {
+      if (id === currentPanel) return;
+      const img = new Image();
+      img.src = "screenshots-hi/" + id + "-dark.png";
+    });
+  }
+
+  /* Menu bar mock */
+  const mockSpark = $("#mockSpark");
+  const mockText = $("#mockText");
+  const modeButtons = $$(".mode-btn");
+  const sparkBars = [];
+
+  if (mockSpark) {
+    for (let i = 0; i < 18; i++) {
+      const bar = document.createElement("i");
+      bar.style.setProperty("--v", "0.2");
+      mockSpark.appendChild(bar);
+      sparkBars.push(bar);
+    }
+  }
+
+  function setSpark(kind) {
+    const vals = SPARKS[kind] || SPARKS.cpu;
+    sparkBars.forEach((bar, i) => bar.style.setProperty("--v", String(vals[i])));
+  }
+
+  function setMode(mode) {
+    const m = MOCK_MODES[mode];
+    if (!m || !mockText) return;
+    state.mode = mode;
+    modeButtons.forEach((btn) => {
+      const active = Number(btn.getAttribute("data-mode")) === mode;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+    setSpark(m.spark);
+    const swap = () => { mockText.textContent = m.text; mockText.classList.remove("is-swapping"); };
+    if (reduceMotion.matches) { swap(); return; }
+    mockText.classList.add("is-swapping");
+    window.setTimeout(swap, 130);
+  }
+
+  modeButtons.forEach((btn) => btn.addEventListener("click", () => setMode(Number(btn.getAttribute("data-mode")))));
+
+  /* Performance bars reveal */
+  function setupPerf() {
+    const panel = $(".perf-readout");
+    if (!panel) return;
+    if (reduceMotion.matches || !("IntersectionObserver" in window)) {
+      panel.classList.add("is-visible");
+      return;
+    }
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          panel.classList.add("is-visible");
+          io.disconnect();
+        }
+      });
+    }, { threshold: 0.35 });
+    io.observe(panel);
+  }
+
+  /* Copy button */
+  const copyBtn = $("#copyBtn");
+  const copyStatus = $("#copyStatus");
+
+  function resetCopyLabel() {
+    if (!copyBtn) return;
+    copyBtn.classList.remove("is-copied");
+    copyBtn.textContent = I18N[lang]["inst.copy"];
+    state.copied = false;
+  }
+
+  function legacyCopy(text) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    ta.remove();
+    return ok;
+  }
+
+  function markCopied(ok) {
+    if (!copyBtn) return;
+    state.copied = ok;
+    copyBtn.classList.add("is-copied");
+    copyBtn.textContent = I18N[lang][ok ? "inst.copied" : "inst.copy"];
+    if (copyStatus) copyStatus.textContent = ok ? I18N[lang]["inst.copied"] : "";
+    window.clearTimeout(state.copyTimer);
+    state.copyTimer = window.setTimeout(() => { state.copied = false; resetCopyLabel(); }, 1800);
+  }
+
+  if (copyBtn) {
+    copyBtn.addEventListener("click", () => {
+      const target = $("#" + copyBtn.getAttribute("data-copy-target"));
+      if (!target) return;
+      const text = target.textContent || "";
+      const finish = (ok) => { if (ok) markCopied(true); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => finish(true), () => finish(legacyCopy(text)));
+      } else {
+        finish(legacyCopy(text));
+      }
+    });
+  }
+
+  /* Language */
+  const langToggle = $("#langToggle");
+
+  function applyLang(next) {
+    lang = next === "hu" ? "hu" : "en";
+    try { localStorage.setItem("prism-lang", lang); } catch (e) { /* ignore */ }
+    document.documentElement.lang = lang;
+    const dict = I18N[lang];
+    $$("[data-i18n]").forEach((el) => {
+      const key = el.getAttribute("data-i18n");
+      if (dict[key] != null) el.textContent = dict[key];
+    });
+    $$("[data-i18n-aria]").forEach((el) => {
+      const key = el.getAttribute("data-i18n-aria");
+      if (dict[key] != null) el.setAttribute("aria-label", dict[key]);
+    });
+    $$("[data-i18n-alt]").forEach((el) => {
+      const key = el.getAttribute("data-i18n-alt");
+      if (dict[key] != null) el.setAttribute("alt", dict[key]);
+    });
+    if (langToggle) {
+      langToggle.textContent = lang === "en" ? "HU" : "EN";
+      langToggle.setAttribute("aria-label", lang === "en" ? "Magyar verzió" : "English version");
+    }
+    paintGalleryMeta();
+    if (copyBtn && !state.copied) copyBtn.textContent = dict["inst.copy"];
+  }
+
+  if (langToggle) {
+    langToggle.addEventListener("click", () => applyLang(lang === "en" ? "hu" : "en"));
+  }
+
+  /* Init */
+  applyLang(lang);
+  selectPanel("overview", false);
+  panelTabs.forEach((tab) => { tab.tabIndex = tab.classList.contains("is-active") ? 0 : -1; });
+  setSpark("cpu");
+  setupPerf();
+  window.setTimeout(preloadPanels, 300);
+})();

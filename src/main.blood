@@ -1,0 +1,276 @@
+/// Prism — a lightweight macOS menu-bar system monitor written in Blood.
+/// Blood owns collection, history, scheduling, fan-control decisions and the
+/// JSON snapshot; the native AppKit bridge only renders and reports events.
+namespace istat
+
+priv fn read_fans(handle: u32) -> Vec<FanReading> needs { SmcSys } {
+    let fans: Vec<FanReading> = []
+    if handle == 0u32 { return fans }
+    let actual: Vec<f32> = Vec.filled<f32>(8u64, 0.0)
+    let target: Vec<f32> = Vec.filled<f32>(8u64, 0.0)
+    let maximum: Vec<f32> = Vec.filled<f32>(8u64, 0.0)
+    let minimum: Vec<f32> = Vec.filled<f32>(8u64, 0.0)
+    let manual: Vec<i32> = Vec.filled<i32>(8u64, 0)
+    let a: [f32] = actual.slice_mut(0u64, 8u64)
+    let t: [f32] = target.slice_mut(0u64, 8u64)
+    let m: [f32] = maximum.slice_mut(0u64, 8u64)
+    let mn: [f32] = minimum.slice_mut(0u64, 8u64)
+    let md: [i32] = manual.slice_mut(0u64, 8u64)
+    let count: i32 = SmcSys.read_fans(handle, mut a, mut t, mut m, mut mn, mut md, 8)
+    if count <= 0 { return fans }
+    let n: u64 = if count.to_u64() > 8u64 { 8u64 } else { count.to_u64() }
+    for i in 0..n {
+        fans.push(FanReading {
+            index: i.to_u32(), actual: actual[i], target: target[i], max: maximum[i],
+            min: minimum[i], manual: manual[i] != 0i32,
+        })
+    }
+    fans
+}
+
+priv fn fan_status_key(smc: u32, fans: Vec<FanReading>) -> str {
+    if smc == 0u32 { return "fan.unsupported".clone() }
+    if fans.len() == 0u64 { return "fan.no_sensor".clone() }
+    "fan.ready".clone()
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    provide {
+        MacSys, HostStats, procs.SystemProcs, UiSys, SmcSys, std.sys.SystemFs, std.sys.SystemProcess,
+        std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio,
+    } {
+        let bar: u64 = UiSys.open("Prism")
+        if bar == 0u64 {
+            let _ = std.sys.Stdio.write_out("Could not create the macOS menu-bar item.\n") ?? ()
+            return 1u8
+        }
+        let smc: u32 = SmcSys.open()
+        let state: AppState = AppState.new()
+        let collector: SystemCollector = SystemCollector.new(false)
+        collector.set_processes_enabled(true)
+        collector.set_process_interval(10_000_000_000u64)
+        let hist: Histories = Histories.new()
+        let probe: PowerProbe = PowerProbe.new()
+        let weather_probe: WeatherProbe = WeatherProbe.new()
+        let smart_probe: SmartProbe = SmartProbe.new()
+        let net_probe: NetProbe = NetProbe.new()
+        let rule_engine: RuleEngine = RuleEngine.new()
+        let rule_rows: Vec<RuleStatus> = []
+        let fired_alerts: Vec<RuleEvent> = []
+        let bt: Vec<BtDevice> = []
+        let smart_key: str = "smart.checking".clone()
+        let weather_last_ns: u64 = 0u64
+        let smart_last_ns: u64 = 0u64
+        let bt_last_ns: u64 = 0u64
+        let net_last_ns: u64 = 0u64
+        let net_seen_ns: u64 = 0u64
+        let net_status_seen: str = "".clone()
+        let weather_seen_ns: u64 = 0u64
+        let weather_status_seen: str = "".clone()
+
+        let sys: SystemData = collector.collect()
+        hist.push_system(sys.clone())
+        let gpu: GpuData = gpu_sample()
+        hist.push_gpu(gpu.clone())
+        let battery: BatteryData = battery_sample()
+        if battery.present { hist.push_battery(battery.clone()) }
+        let fans: Vec<FanReading> = read_fans(smc)
+        let fan_key: str = fan_status_key(smc, fans.clone())
+        let fan_can_control: bool = smc != 0u32 && fans.len() > 0u64
+        let power: Option<PowerSample> = .None
+        let fan_touched: bool = false
+        let power_pushed_ns: u64 = 0u64
+        let dirty: bool = true
+
+        while state.running {
+            let now: u64 = std.sys.Clock.now()
+            if !state.paused {
+                if refresh_due(now, state.last_system_ns, SYSTEM_INTERVAL_NS) {
+                    let next_sys: SystemData = collector.collect()
+                    state.last_system_ns = now
+                    sys = next_sys
+                    hist.push_system(sys.clone())
+                    // Extend the power and battery charts at 1 Hz with the last known values.
+                    match power.clone() {
+                        .Some(p) => hist.power.push(((p.combined_power_mw ?? 0.0) / 1000.0).to_f32()),
+                        .None => hist.power.push(0.0),
+                    }
+                    if battery.present { hist.battery.push(battery.percent.to_f32()) }
+                    // Threshold rules (CPU, memory pressure, disk space, battery, temperature).
+                    let temp_c: f32 = -1.0
+                    match power.clone() {
+                        .Some(p) => {
+                            for t in p.temperatures.clone() {
+                                if t.value.to_f32() > temp_c { temp_c = t.value.to_f32() }
+                            }
+                        }
+                        .None => (),
+                    }
+                    let free_pct: f32 = if sys.disk_total > 0u64 {
+                        (sys.disk_available.to_f64() / sys.disk_total.to_f64() * 100.0).to_f32()
+                    } else { 100.0 }
+                    let rule_in: RuleInput = RuleInput {
+                        cpu_pct: sys.cpu.global, mem_pressure: sys.mem.pressure, disk_free_pct: free_pct,
+                        battery_present: battery.present, battery_pct: battery.percent,
+                        battery_discharging: battery.present && !battery.on_ac && !battery.charging,
+                        temperature_c: temp_c,
+                    }
+                    let rule_cfg: RuleConfig = rule_config_parse(rule_settings_text())
+                    let evs: Vec<RuleEvent> = rule_engine.step_with(rule_in.clone(), now, rule_cfg.clone())
+                    for ev in evs { fired_alerts.push(ev.clone()) }
+                    rule_rows = rule_statuses(rule_engine.clone(), rule_in, rule_cfg)
+                    dirty = true
+                }
+                if refresh_due(now, state.last_sensor_ns, SENSOR_INTERVAL_NS) {
+                    let next_gpu: GpuData = gpu_sample()
+                    state.last_sensor_ns = now
+                    gpu = next_gpu
+                    hist.push_gpu(gpu.clone())
+                    dirty = true
+                }
+                if refresh_due(now, state.last_battery_ns, BATTERY_INTERVAL_NS) {
+                    let next_battery: BatteryData = battery_sample()
+                    state.last_battery_ns = now
+                    battery = next_battery
+                    dirty = true
+                }
+                if refresh_due(now, state.last_fan_ns, FAN_INTERVAL_NS) {
+                    let next_fans: Vec<FanReading> = read_fans(smc)
+                    state.last_fan_ns = now
+                    fans = next_fans
+                    if fan_key == "fan.ready".clone() && fans.len() == 0u64 {
+                        fan_key = "fan.no_sensor".clone()
+                    }
+                    dirty = true
+                }
+                if refresh_due(now, state.last_power_ns, POWER_INTERVAL_NS) {
+                    state.last_power_ns = now
+                    probe.start_job(now)
+                    dirty = true
+                }
+                if weather_last_ns == 0u64 || now >= weather_last_ns.saturating_add(600_000_000_000u64) {
+                    weather_last_ns = now
+                    weather_probe.start_job(now)
+                    dirty = true
+                }
+                if smart_last_ns == 0u64 || now >= smart_last_ns.saturating_add(300_000_000_000u64) {
+                    smart_last_ns = now
+                    smart_probe.start_job(now)
+                }
+                if bt_last_ns == 0u64 || now >= bt_last_ns.saturating_add(30_000_000_000u64) {
+                    bt_last_ns = now
+                    bt = bluetooth_devices()
+                    dirty = true
+                }
+                if net_last_ns == 0u64 || now >= net_last_ns.saturating_add(300_000_000_000u64) {
+                    net_last_ns = now
+                    net_probe.start_job(now)
+                    dirty = true
+                }
+            }
+            probe.poll(now)
+            if probe.last_ok_ns != power_pushed_ns && probe.last_ok_ns != 0u64 {
+                power_pushed_ns = probe.last_ok_ns
+                power = probe.sample.clone()
+                dirty = true
+            }
+            weather_probe.poll(now, std.sys.Clock.wall().ns.to_u64() / 1_000_000_000u64)
+            smart_probe.poll(now)
+            net_probe.poll(now)
+            if net_probe.last_ok_ns != net_seen_ns || net_probe.status_key != net_status_seen {
+                net_seen_ns = net_probe.last_ok_ns
+                net_status_seen = net_probe.status_key.clone()
+                dirty = true
+            }
+            if smart_probe.status_key != smart_key {
+                smart_key = smart_probe.status_key.clone()
+                dirty = true
+            }
+            if weather_probe.last_ok_ns != weather_seen_ns || weather_probe.data.status_key != weather_status_seen {
+                weather_seen_ns = weather_probe.last_ok_ns
+                weather_status_seen = weather_probe.data.status_key.clone()
+                dirty = true
+            }
+            if dirty {
+                let snap: UiSnapshot = build_snapshot(
+                    sys.clone(), gpu.clone(), power.clone(), battery.clone(), fans.clone(),
+                    smc != 0u32, fan_key.clone(), fan_can_control,
+                    probe.status_key.clone(), weather_probe.data.clone(), smart_key.clone(), bt.clone(),
+                    rule_rows.clone(), fired_alerts.clone(),
+                    net_probe.public_ip.clone(), net_probe.ping_ms, net_probe.status_key.clone(),
+                    hist.clone(), state.paused,
+                )
+                let json: str = std.json.encode(snap)
+                let _ = UiSys.set_snapshot(bar, json)
+                fired_alerts = []
+                dirty = false
+            }
+
+            let raw: i32 = UiSys.pump(bar, 1000)
+            if raw < 0 { state.running = false; break }
+            let (widget, action): (u64, u64) = decode_action(raw)
+            if action == ACTION_QUIT { state.running = false }
+            if action == ACTION_PAUSE {
+                state.paused = !state.paused
+                dirty = true
+            }
+            if action == ACTION_REFRESH {
+                state.last_system_ns = 0u64
+                state.last_sensor_ns = 0u64
+                state.last_power_ns = 0u64
+                state.last_battery_ns = 0u64
+                state.last_fan_ns = 0u64
+                weather_last_ns = 0u64
+                smart_last_ns = 0u64
+                bt_last_ns = 0u64
+                net_last_ns = 0u64
+                dirty = true
+            }
+            if action == ACTION_WEATHER_REFRESH {
+                weather_last_ns = 0u64
+                dirty = true
+            }
+            match fan_preset_for_action(action) {
+                .Some(preset) => {
+                    if widget < fans.len() {
+                        let fan: FanReading = fans[widget].clone()
+                        let rpm: f32 = fan_target_rpm(preset, fan.clone())
+                        if smc == 0u32 {
+                            fan_key = "fan.unsupported".clone()
+                        } else if rpm == -2.0 {
+                            fan_key = "fan.range_unknown".clone()
+                        } else {
+                            let write_result: i32 = SmcSys.set_target(smc, fan.index.to_i32(), rpm)
+                            if write_result == 0 {
+                                fan_key = "fan.updated".clone()
+                                fan_can_control = true
+                                if rpm >= 0.0 { fan_touched = true }
+                            } else {
+                                fan_key = "fan.write_failed".clone()
+                                fan_can_control = false
+                            }
+                        }
+                        fans = read_fans(smc)
+                        state.last_fan_ns = std.sys.Clock.now()
+                        dirty = true
+                    }
+                }
+                .None => (),
+            }
+        }
+
+        if smc != 0u32 {
+            if fan_touched {
+                let _ = SmcSys.restore_all_auto(smc)
+            }
+            SmcSys.close(smc)
+        }
+        probe.stop()
+        weather_probe.stop()
+        smart_probe.stop()
+        net_probe.stop()
+        let _ = UiSys.stop(bar)
+        let _ = UiSys.close(bar)
+        0u8
+    }
+}

@@ -1,0 +1,16 @@
+/// Callback-free AppKit UI bridge. The native side owns the status item, the
+/// popover panel and all drawing; Blood sends one JSON snapshot per change.
+namespace istat
+
+pub shareable extern service UiSys {
+    @target(os: "macos")
+    priv fn open(title: [u8]) -> u64 = "istat_ui_open";
+    @target(os: "macos")
+    priv fn set_snapshot(handle: u64, json: [u8]) -> i32 = "istat_ui_set_snapshot";
+    @target(os: "macos")
+    priv fn pump(handle: u64, timeout_ms: i32) -> i32 = "istat_ui_pump";
+    @target(os: "macos")
+    priv fn stop(handle: u64) -> i32 = "istat_ui_stop";
+    @target(os: "macos")
+    priv fn close(handle: u64) -> i32 = "istat_ui_close";
+}

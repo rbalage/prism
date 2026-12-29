@@ -1,0 +1,83 @@
+/// Battery state from IOPowerSources (in-process, no `pmset` spawn).
+namespace istat
+
+@derive(std.Json)
+pub struct BatteryData {
+    pub present: bool = false,
+    pub percent: u8 = 0u8,
+    pub source: str = "",
+    pub state: str = "",
+    pub charging: bool = false,
+    pub on_ac: bool = false,
+    pub minutes_remaining: i64 = -1i64,
+    pub health_percent: u8 = 0u8,
+    pub cycle_count: u32 = 0u32,
+    pub error: Option<str> = .None,
+}
+
+pub fn battery_sample() -> BatteryData needs { HostStats } {
+    let raw: BatteryInfoRaw = BatteryInfoRaw {}
+    let rc: i32 = HostStats.battery_info(mut raw)
+    battery_from_raw(raw, rc)
+}
+
+pub fn battery_from_raw(raw: BatteryInfoRaw, rc: i32) -> BatteryData {
+    if rc != 0 || raw.present == 0 {
+        return BatteryData {
+            present: false, percent: 0u8, source: "AC Power".clone(), state: "ac".clone(),
+            charging: false, on_ac: true, minutes_remaining: -1i64, health_percent: 0u8,
+            cycle_count: 0u32, error: .None,
+        }
+    }
+    let pct: i32 = if raw.percent < 0i32 { 0i32 } else if raw.percent > 100i32 { 100i32 } else { raw.percent }
+    let pct8: u8 = pct.to_u8()
+    let on_ac: bool = raw.on_ac != 0i32
+    let charging: bool = raw.charging != 0i32
+    let state: str = if charging { "charging".clone() }
+        else if !on_ac { "discharging".clone() }
+        else if pct8 >= 100u8 { "charged".clone() }
+        else { "ac".clone() }
+    BatteryData {
+        present: true,
+        percent: pct8,
+        source: if on_ac { "AC Power".clone() } else { "Battery Power".clone() },
+        state,
+        charging,
+        on_ac,
+        minutes_remaining: raw.minutes_remaining.to_i64(),
+        health_percent: if raw.health_percent > 0i32 && raw.health_percent < 256i32 { raw.health_percent.to_u8() } else { 0u8 },
+        cycle_count: if raw.cycle_count > 0i32 { raw.cycle_count.to_u32() } else { 0u32 },
+        error: .None,
+    }
+}
+
+test "no battery reports ac power" {
+    let raw: BatteryInfoRaw = BatteryInfoRaw {}
+    let b: BatteryData = battery_from_raw(raw, -1)
+    assert !b.present
+    assert b.on_ac
+    assert b.source == "AC Power"
+}
+
+test "battery percent and state decode" {
+    let raw: BatteryInfoRaw = BatteryInfoRaw {
+        present: 1i32, percent: 87i32, charging: 1i32, on_ac: 1i32, minutes_remaining: 42i32,
+        cycle_count: 120i32, health_percent: 94i32,
+    }
+    let b: BatteryData = battery_from_raw(raw, 0)
+    assert b.present
+    assert b.percent == 87u8
+    assert b.charging
+    assert b.state == "charging"
+    assert b.minutes_remaining == 42i64
+    assert b.health_percent == 94u8
+    assert b.cycle_count == 120u32
+}
+
+test "battery discharge state and clamping" {
+    let raw: BatteryInfoRaw = BatteryInfoRaw { present: 1i32, percent: 140i32, charging: 0i32, on_ac: 0i32 }
+    let b: BatteryData = battery_from_raw(raw, 0)
+    assert b.percent == 100u8
+    assert b.state == "discharging"
+    assert b.source == "Battery Power"
+}

@@ -1,0 +1,492 @@
+/// The system collector: host facts, CPU (per core), memory, disk I/O and
+/// capacity, and network totals. Everything on the one-second path is an
+/// in-process syscall or IOKit lookup; no helper processes are spawned.
+namespace istat
+
+@derive(std.Json)
+pub struct HostInfo {
+    pub hostname: str = "",
+    pub os: str = "",
+    pub kernel: str = "",
+    pub arch: str = "",
+    pub uptime: u64 = 0u64,
+    pub load1: f64 = 0.0,
+    pub load5: f64 = 0.0,
+    pub load15: f64 = 0.0,
+    pub cpu_brand: str = "",
+    pub logical_cores: u64 = 0u64,
+    pub physical_cores: u64 = 0u64,
+    pub p_cores: u64 = 0u64,
+    pub e_cores: u64 = 0u64,
+}
+
+@derive(Copy, std.Json)
+pub struct CpuInfo {
+    pub global: f32 = 0.0,
+    pub frequency_mhz: u64 = 0u64,
+}
+
+@derive(std.Json)
+pub struct MemInfo {
+    pub pressure: u8 = 1u8,
+    pub total: u64 = 0u64,
+    pub used: u64 = 0u64,
+    pub available: u64 = 0u64,
+    pub free: u64 = 0u64,
+    pub swap_total: u64 = 0u64,
+    pub swap_used: u64 = 0u64,
+    pub wired: u64 = 0u64,
+    pub compressed: u64 = 0u64,
+    pub active: u64 = 0u64,
+    pub inactive: u64 = 0u64,
+    pub file_backed: u64 = 0u64,
+    pub anonymous: u64 = 0u64,
+}
+
+@derive(std.Json)
+pub struct ProcRow {
+    pub pid: u32 = 0u32,
+    pub ppid: Option<u32> = .None,
+    pub user: str = "",
+    pub cpu: f32 = 0.0,
+    pub mem_pct: f32 = 0.0,
+    pub rss: u64 = 0u64,
+    pub vsz: u64 = 0u64,
+    pub name: str = "",
+    pub cmd: str = "",
+    pub status: str = "",
+    pub start_time: u64 = 0u64,
+    pub run_time: u64 = 0u64,
+}
+
+@derive(std.Json)
+pub struct Temperature {
+    pub label: str = "",
+    pub celsius: f32 = 0.0,
+}
+
+@derive(std.Json)
+pub struct SystemData {
+    pub host: HostInfo = HostInfo {},
+    pub cpu: CpuInfo = CpuInfo {},
+    pub cores: Vec<f32> = [],
+    pub mem: MemInfo = MemInfo {},
+    pub disk_read_bps: f64 = 0.0,
+    pub disk_write_bps: f64 = 0.0,
+    pub disk_read_total: u64 = 0u64,
+    pub disk_write_total: u64 = 0u64,
+    pub disk_total: u64 = 0u64,
+    pub disk_available: u64 = 0u64,
+    pub net_rx_bps: f64 = 0.0,
+    pub net_tx_bps: f64 = 0.0,
+    pub net_rx_total: u64 = 0u64,
+    pub net_tx_total: u64 = 0u64,
+    pub net_if_count: i32 = 0i32,
+    pub net_ip: str = "",
+    pub processes: Vec<ProcRow> = [],
+    pub temperatures: Vec<Temperature> = [],
+}
+
+// ── sysctl helpers ──────────────────────────────────────────────────────────
+
+/// A sysctl string value, trimmed of trailing NULs.
+pub fn sysctl_text(key: str) -> str needs { MacSys } {
+    let buf: [u8; 256] = [0u8; 256]
+    let n: i32 = MacSys.sysctl_str(key, mut buf)
+    if n <= 0 { return "" }
+    let len: u64 = if n.to_u64() > 256u64 { 256u64 } else { n.to_u64() }
+    let end: u64 = len
+    while end > 0u64 && buf[end - 1u64] == 0u8 { end -= 1u64 }
+    std.text.from_utf8_lossy(buf[0..end])
+}
+
+pub fn sysctl_u64(key: str) -> u64 needs { MacSys } {
+    MacSys.sysctl_u64(key)
+}
+
+// ── the collector ───────────────────────────────────────────────────────────
+
+pub struct SystemCollector {
+    host: HostInfo,
+    hide_root: bool,
+    last_ns: u64,
+    tick: u64,
+    ncpu: u64,
+    mem_total: u64,
+    cpu_prev: Vec<u64>,
+    cpu_cur: Vec<u64>,
+    vm: [u64; 9],
+    mem_pressure: u8,
+    procs_prev: Option<procs.Reading>,
+    users: Map<u64, str>,
+    users_loaded: bool,
+    with_args: bool,
+    processes_enabled: bool,
+    last_proc_ns: u64,
+    proc_interval_ns: u64,
+    cached_processes: Vec<ProcRow>,
+    io_last_ns: u64,
+    io_rx: u64,
+    io_tx: u64,
+    io_read: u64,
+    io_write: u64,
+    net_rx_bps: f64,
+    net_tx_bps: f64,
+    disk_read_bps: f64,
+    disk_write_bps: f64,
+    disk_total: u64,
+    disk_available: u64,
+    net_if_count: i32,
+    net_ip: str,
+}
+
+pub fn SystemCollector.new(hide_root: bool) -> SystemCollector needs { MacSys, std.sys.Clock } {
+    let host: HostInfo = HostInfo {
+        hostname: sysctl_text("kern.hostname"),
+        os: "macOS ${sysctl_text("kern.osproductversion")}",
+        kernel: sysctl_text("kern.osversion"),
+        arch: sysctl_text("hw.machine"),
+        cpu_brand: sysctl_text("machdep.cpu.brand_string"),
+        logical_cores: sysctl_u64("hw.ncpu"),
+        physical_cores: sysctl_u64("hw.physicalcpu"),
+        p_cores: sysctl_u64("hw.perflevel0.logicalcpu"),
+        e_cores: sysctl_u64("hw.perflevel1.logicalcpu"),
+    }
+    let ncpu: u64 = if host.logical_cores == 0u64 { 1u64 } else { host.logical_cores }
+    let mem_total: u64 = sysctl_u64("hw.memsize")
+    let cpu_prev: Vec<u64> = Vec.filled<u64>(ncpu * 4u64, 0u64)
+    let cpu_cur: Vec<u64> = Vec.filled<u64>(ncpu * 4u64, 0u64)
+    let _ = read_cpu_ticks(mut cpu_prev, ncpu)
+    let vm: [u64; 9] = [0u64; 9]
+    let _ = MacSys.vm_stats(mut vm)
+    let now0: u64 = std.sys.Clock.now()
+    SystemCollector {
+        host, hide_root, last_ns: now0, tick: 0u64, ncpu, mem_total,
+        cpu_prev, cpu_cur, vm, mem_pressure: 1u8,
+        procs_prev: .None, users: Map.new(), users_loaded: false,
+        with_args: false, processes_enabled: false, last_proc_ns: 0u64,
+        proc_interval_ns: 3_000_000_000u64, cached_processes: [],
+        io_last_ns: 0u64, io_rx: 0u64, io_tx: 0u64, io_read: 0u64, io_write: 0u64,
+        net_rx_bps: 0.0, net_tx_bps: 0.0, disk_read_bps: 0.0, disk_write_bps: 0.0,
+        disk_total: 0u64, disk_available: 0u64, net_if_count: 0i32, net_ip: "",
+    }
+}
+
+pub fn SystemCollector.set_processes_enabled(mut c: SystemCollector, enabled: bool) {
+    c.processes_enabled = enabled
+    if enabled { c.last_proc_ns = 0u64 }
+}
+
+pub fn SystemCollector.set_process_interval(mut c: SystemCollector, interval_ns: u64) {
+    c.proc_interval_ns = if interval_ns < 1_000_000_000u64 { 1_000_000_000u64 } else { interval_ns }
+}
+
+/// Fills `out` with `n` CPUs' tick counters; returns the count the kernel wrote.
+priv fn read_cpu_ticks(mut out: Vec<u64>, n: u64) -> u64 needs { MacSys } {
+    let sl: [u64] = out.slice_mut(0u64, n * 4u64)
+    let got: i32 = MacSys.cpu_ticks(mut sl, n.to_i32())
+    if got < 0 { 0u64 } else { got.to_u64() }
+}
+
+pub fn SystemCollector.collect(mut c: SystemCollector) -> SystemData needs { MacSys, HostStats, procs.Procs, std.sys.Clock } {
+    let now: u64 = std.sys.Clock.now()
+    c.last_ns = now
+    c.tick += 1u64
+
+    // CPU: swap the tick buffers and diff them.
+    let _ = read_cpu_ticks(mut c.cpu_cur, c.ncpu)
+    let (global, cores): (f32, Vec<f32>) = cpu_usage(c.cpu_prev, c.cpu_cur, c.ncpu)
+    std.mem.swap(mut c.cpu_prev, mut c.cpu_cur)
+
+    // Memory.
+    let _ = MacSys.vm_stats(mut c.vm)
+    if c.tick % 10u64 == 1u64 {
+        let p: u64 = sysctl_u64("kern.memorystatus_vm_pressure_level")
+        c.mem_pressure = if p == 0u64 { 1u8 } else if p > 255u64 { 255u8 } else { p.to_u8() }
+    }
+    let mem: MemInfo = c.mem_info()
+
+    // Host dynamic fields.
+    let load: [f64; 3] = [0.0; 3]
+    let _ = MacSys.loadavg(mut load)
+    let host: HostInfo = HostInfo {
+        hostname: c.host.hostname.clone(), os: c.host.os.clone(), kernel: c.host.kernel.clone(),
+        arch: c.host.arch.clone(), uptime: MacSys.uptime(), load1: load[0], load5: load[1], load15: load[2],
+        cpu_brand: c.host.cpu_brand.clone(), logical_cores: c.host.logical_cores,
+        physical_cores: c.host.physical_cores, p_cores: c.host.p_cores, e_cores: c.host.e_cores,
+    }
+
+    // Disk I/O + capacity and network totals, all in-process.
+    let net: (u64, u64, i32) = net_totals()
+    let disk: (u64, u64, u64, u64) = disk_info()
+    c.disk_total = disk.2
+    c.disk_available = disk.3
+    if c.io_last_ns == 0u64 {
+        c.io_rx = net.0
+        c.io_tx = net.1
+        c.io_read = disk.0
+        c.io_write = disk.1
+        c.io_last_ns = now
+        c.net_ip = primary_ipv4()
+    } else {
+        let dt_ns: u64 = if now > c.io_last_ns { now - c.io_last_ns } else { 0u64 }
+        let dt: f64 = if dt_ns < 100_000_000u64 { 0.1 } else { dt_ns.to_f64() / 1_000_000_000.0 }
+        c.net_rx_bps = if net.0 > c.io_rx { (net.0 - c.io_rx).to_f64() / dt } else { 0.0 }
+        c.net_tx_bps = if net.1 > c.io_tx { (net.1 - c.io_tx).to_f64() / dt } else { 0.0 }
+        c.disk_read_bps = if disk.0 > c.io_read { (disk.0 - c.io_read).to_f64() / dt } else { 0.0 }
+        c.disk_write_bps = if disk.1 > c.io_write { (disk.1 - c.io_write).to_f64() / dt } else { 0.0 }
+        c.io_rx = net.0
+        c.io_tx = net.1
+        c.io_read = disk.0
+        c.io_write = disk.1
+        c.io_last_ns = now
+        if c.tick % 30u64 == 1u64 { c.net_ip = primary_ipv4() }
+    }
+    c.net_if_count = net.2
+
+    // Processes: opt-in and throttled to a low cadence (CPU/Memory detail views).
+    if c.processes_enabled && (c.last_proc_ns == 0u64 || now >= c.last_proc_ns.saturating_add(c.proc_interval_ns)) {
+        c.cached_processes = c.collect_processes()
+        c.last_proc_ns = now
+    }
+    let processes: Vec<ProcRow> = c.cached_processes.clone()
+
+    SystemData {
+        host, cpu: CpuInfo { global, frequency_mhz: 0u64 }, cores, mem,
+        disk_read_bps: c.disk_read_bps, disk_write_bps: c.disk_write_bps,
+        disk_read_total: c.io_read, disk_write_total: c.io_write,
+        disk_total: c.disk_total, disk_available: c.disk_available,
+        net_rx_bps: c.net_rx_bps, net_tx_bps: c.net_tx_bps,
+        net_rx_total: c.io_rx, net_tx_total: c.io_tx, net_if_count: c.net_if_count,
+        net_ip: c.net_ip.clone(), processes, temperatures: [],
+    }
+}
+
+priv fn SystemCollector.mem_info(c: SystemCollector) -> MemInfo needs { MacSys } {
+    let total: u64 = c.mem_total
+    let free: u64 = c.vm[0]
+    let active: u64 = c.vm[1]
+    let inactive: u64 = c.vm[2]
+    let wired: u64 = c.vm[3]
+    let compressed: u64 = c.vm[4]
+    let internal: u64 = c.vm[5]
+    let external: u64 = c.vm[6]
+    let purgeable: u64 = c.vm[7]
+    let speculative: u64 = c.vm[8]
+    let avail_raw: u64 = free + inactive + speculative + purgeable
+    let available: u64 = if avail_raw > total { total } else { avail_raw }
+    let used: u64 = total - available
+    let (swap_total, swap_used): (u64, u64) = swap_usage()
+    MemInfo {
+        pressure: c.mem_pressure, total, used, available, free, swap_total, swap_used,
+        wired, compressed, active, inactive, file_backed: external, anonymous: internal,
+    }
+}
+
+priv fn SystemCollector.collect_processes(mut c: SystemCollector) -> Vec<ProcRow> needs { procs.Procs } {
+    if !c.users_loaded {
+        c.users = procs.Procs.users()
+        c.users_loaded = true
+    }
+    let cur: procs.Reading = try {
+        if c.with_args { procs.Procs.read()? } else { procs.Procs.read_light()? }
+    } catch { std.sys.IoError { .. } => return [] }
+    let rows: Vec<procs.Row> = match c.procs_prev {
+        .Some(prev) => procs.rows_of(prev.clone(), cur.clone(), c.users.clone()),
+        .None => procs.rows_of(cur.clone(), cur.clone(), c.users.clone()),
+    }
+    c.procs_prev = .Some(cur)
+    proc_rows(rows, c.hide_root)
+}
+
+/// Maps the process rows to the monitor's row shape.
+pub fn proc_rows(rows: Vec<procs.Row>, hide_root: bool) -> Vec<ProcRow> {
+    let out: Vec<ProcRow> = Vec.with_capacity(rows.len())
+    for r in rows {
+        if hide_root && r.user == "root" { continue }
+        let cmd: str = if r.args.len() > 0u64 { std.text.join(r.args.clone(), " ") } else { r.name.clone() }
+        out.push(ProcRow {
+            pid: r.pid, ppid: .Some(r.ppid), user: r.user.clone(),
+            cpu: (r.cpu_tenths.to_f64() / 10.0).to_f32(),
+            mem_pct: (r.mem_tenths.to_f64() / 10.0).to_f32(),
+            rss: r.rss_bytes, vsz: r.vsz_bytes, name: r.name.clone(), cmd,
+            status: status_of(r.state), start_time: r.start_unix.to_u64(), run_time: r.elapsed_secs,
+        })
+    }
+    out
+}
+
+pub fn status_of(state: procs.State) -> str {
+    match state {
+        .Running => "Run",
+        .Sleeping | .Idle => "Sleep",
+        .DiskSleep => "D-Sleep",
+        .Stopped => "Stop",
+        .Traced => "Trace",
+        .Zombie => "Zombie",
+        .Dead => "Dead",
+        .Unknown => "Other",
+    }
+}
+
+/// Per-core and overall CPU usage from two tick snapshots.
+pub fn cpu_usage(prev: Vec<u64>, cur: Vec<u64>, n: u64) -> (f32, Vec<f32>) {
+    let cores: Vec<f32> = Vec.with_capacity(n)
+    let busy_total: u64 = 0u64
+    let all_total: u64 = 0u64
+    for i in 0..n {
+        let base: u64 = i * 4u64
+        let pu: u64 = prev[base]
+        let ps: u64 = prev[base + 1u64]
+        let pi: u64 = prev[base + 2u64]
+        let pn: u64 = prev[base + 3u64]
+        let cu: u64 = cur[base]
+        let cs: u64 = cur[base + 1u64]
+        let ci: u64 = cur[base + 2u64]
+        let cn: u64 = cur[base + 3u64]
+        let du: u64 = cu.saturating_sub(pu)
+        let ds: u64 = cs.saturating_sub(ps)
+        let di: u64 = ci.saturating_sub(pi)
+        let dn: u64 = cn.saturating_sub(pn)
+        let d_total: u64 = du + ds + di + dn
+        let d_busy: u64 = du + ds + dn
+        let usage: f32 = if d_total == 0u64 { 0.0 } else { (d_busy.to_f64() / d_total.to_f64() * 100.0).to_f32() }
+        cores.push(usage)
+        busy_total += d_busy
+        all_total += d_total
+    }
+    let global: f32 = if all_total == 0u64 { 0.0 } else { (busy_total.to_f64() / all_total.to_f64() * 100.0).to_f32() }
+    (global, cores)
+}
+
+/// `vm.swapusage` -> (total, used) in bytes.
+pub fn swap_usage() -> (u64, u64) needs { MacSys } {
+    let out: [u64; 2] = [0u64; 2]
+    let rc: i32 = MacSys.swap_usage(mut out)
+    if rc != 0 { return (0u64, 0u64) }
+    (out[0], out[1])
+}
+
+// ── SystemData helpers ──────────────────────────────────────────────────────
+
+pub fn SystemData.aggregate_net(s: SystemData) -> (f64, f64) {
+    (s.net_rx_bps, s.net_tx_bps)
+}
+
+pub fn SystemData.aggregate_disk(s: SystemData) -> (f64, f64) {
+    (s.disk_read_bps, s.disk_write_bps)
+}
+
+pub fn SystemData.mem_used_ratio(s: SystemData) -> f64 {
+    if s.mem.total == 0u64 { 0.0 } else { s.mem.used.to_f64() / s.mem.total.to_f64() }
+}
+
+/// Percent label input is 0–100, while the ratio helper is 0–1.
+pub fn SystemData.mem_used_percent(s: SystemData) -> f32 {
+    (s.mem_used_ratio() * 100.0).to_f32()
+}
+
+/// Non-overlapping memory view: `used` is app + wired + compressed, so
+/// available is simply total - used (cached files, free and reclaimable pages).
+pub fn SystemData.mem_available_effective(s: SystemData) -> u64 {
+    s.mem.total.saturating_sub(s.mem.used)
+}
+
+/// App memory (anonymous pages), clamped to the used total.
+pub fn SystemData.mem_app(s: SystemData) -> u64 {
+    if s.mem.anonymous < s.mem.used { s.mem.anonymous } else { s.mem.used }
+}
+
+/// File-backed cache, which macOS can reclaim.
+pub fn SystemData.mem_cached(s: SystemData) -> u64 {
+    let avail: u64 = s.mem_available_effective()
+    if s.mem.file_backed < avail { s.mem.file_backed } else { avail }
+}
+
+/// Reclaimable pages not classified as file-backed cache or free.
+pub fn SystemData.mem_other(s: SystemData) -> u64 {
+    s.mem_available_effective().saturating_sub(s.mem_cached()).saturating_sub(s.mem.free)
+}
+
+pub fn SystemData.mem_pressure_label(s: SystemData) -> (str, u8) {
+    match s.mem.pressure {
+        2u8 => ("Warning".clone(), 2u8),
+        4u8 => ("Critical".clone(), 4u8),
+        _ => ("Normal".clone(), 1u8),
+    }
+}
+
+pub fn SystemData.describe_cores(s: SystemData) -> str {
+    let h: HostInfo = s.host
+    if h.p_cores > 0u64 && h.e_cores > 0u64 {
+        "${h.logical_cores} cores (${h.p_cores}P + ${h.e_cores}E)"
+    } else {
+        "${h.logical_cores} cores"
+    }
+}
+
+pub fn SystemData.top_by_cpu(s: SystemData, n: u64) -> Vec<ProcRow> {
+    let idx: Vec<u64> = Vec.with_capacity(s.processes.len())
+    for i in 0..s.processes.len() { idx.push(i) }
+    idx.sort_by(|a: u64, b: u64| -> std.Ordering { cmp_f32_desc(s.processes[a].cpu, s.processes[b].cpu) })
+    let out: Vec<ProcRow> = Vec.with_capacity(n)
+    let take: u64 = if idx.len() < n { idx.len() } else { n }
+    for i in 0..take { out.push(s.processes[idx[i]].clone()) }
+    out
+}
+
+pub fn SystemData.top_by_memory(s: SystemData, n: u64) -> Vec<ProcRow> {
+    let idx: Vec<u64> = Vec.with_capacity(s.processes.len())
+    for i in 0..s.processes.len() { idx.push(i) }
+    idx.sort_by(|a: u64, b: u64| -> std.Ordering { cmp_f32_desc(s.processes[a].mem_pct, s.processes[b].mem_pct) })
+    let out: Vec<ProcRow> = Vec.with_capacity(n)
+    let take: u64 = if idx.len() < n { idx.len() } else { n }
+    for i in 0..take { out.push(s.processes[idx[i]].clone()) }
+    out
+}
+
+/// Descending float order for `sort_by`.
+pub fn cmp_f32_desc(a: f32, b: f32) -> std.Ordering {
+    if a > b { .Less } else if a < b { .Greater } else { .Equal }
+}
+
+test "cpu usage diffs ticks" {
+    let prev: Vec<u64> = [0u64, 0u64, 100u64, 0u64, 0u64, 0u64, 100u64, 0u64]
+    let cur: Vec<u64> = [25u64, 25u64, 150u64, 0u64, 0u64, 0u64, 200u64, 0u64]
+    let (global, cores): (f32, Vec<f32>) = cpu_usage(prev, cur, 2u64)
+    assert cores.len() == 2u64
+    assert (cores[0] - 50.0).abs() < 0.01
+    assert (cores[1] - 0.0).abs() < 0.01
+    assert (global - 25.0).abs() < 0.01
+}
+
+test "memory helpers clamp" {
+    let s: SystemData = SystemData {
+        mem: MemInfo { total: 1000u64, used: 600u64, available: 400u64, free: 100u64, file_backed: 250u64, anonymous: 500u64 },
+    }
+    assert s.mem_used_ratio() == 0.6
+    assert (s.mem_used_percent() - 60.0).abs() < 0.01
+    assert s.mem_available_effective() == 400u64
+    assert s.mem_app() == 500u64
+    assert s.mem_cached() == 250u64
+    assert s.mem_other() == 50u64
+}
+
+test "memory pressure labels" {
+    let s: SystemData = SystemData { mem: MemInfo { pressure: 2u8 } }
+    assert s.mem_pressure_label().0 == "Warning"
+    let c: SystemData = SystemData { mem: MemInfo { pressure: 4u8 } }
+    assert c.mem_pressure_label().0 == "Critical"
+}
+
+test "top process sorting" {
+    let ps: Vec<ProcRow> = []
+    ps.push(ProcRow { name: "a".clone(), cpu: 5.0, mem_pct: 10.0 })
+    ps.push(ProcRow { name: "b".clone(), cpu: 50.0, mem_pct: 1.0 })
+    let s: SystemData = SystemData { processes: ps }
+    let top: Vec<ProcRow> = s.top_by_cpu(1u64)
+    assert top.len() == 1u64
+    assert top[0].name == "b"
+    let m: Vec<ProcRow> = s.top_by_memory(1u64)
+    assert m[0].name == "a"
+}

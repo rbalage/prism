@@ -1,0 +1,237 @@
+/// Rootless power, frequency and die-temperature sampling through the optional
+/// `macmon` CLI. The probe spawns one short-lived `macmon pipe -s 1 -i 100`
+/// child at most every 15 seconds and polls it without ever blocking the UI loop.
+namespace istat
+
+@derive(std.Json)
+pub struct TempReading {
+    pub label: str = "",
+    pub value: f64 = 0.0,
+}
+
+@derive(std.Json)
+pub struct PowerSample {
+    pub cpu_power_mw: Option<f64> = .None,
+    pub gpu_power_mw: Option<f64> = .None,
+    pub ane_power_mw: Option<f64> = .None,
+    pub combined_power_mw: Option<f64> = .None,
+    pub package_power_mw: Option<f64> = .None,
+    pub all_power_mw: Option<f64> = .None,
+    pub ram_power_mw: Option<f64> = .None,
+    pub display_power_mw: Option<f64> = .None,
+    pub e_freq_mhz: Option<f64> = .None,
+    pub p_freq_mhz: Option<f64> = .None,
+    pub gpu_freq_mhz: Option<f64> = .None,
+    pub ane_freq_mhz: Option<f64> = .None,
+    pub gpu_active_pct: Option<f64> = .None,
+    pub ane_active_pct: Option<f64> = .None,
+    pub cpu_active_pct: Option<f64> = .None,
+    pub thermal_pressure: Option<str> = .None,
+    pub temperatures: Vec<TempReading> = [],
+}
+
+/// One sampling attempt: the sample (when macmon answered) and the status line.
+pub struct PowerResult {
+    pub sample: Option<PowerSample> = .None,
+    pub status: str = "",
+    pub ok: bool = false,
+}
+
+@derive(std.Default, std.Json)
+priv struct MacmonTemp {
+    @std.Json(default: true) cpu_temp_avg: Option<f64>,
+    @std.Json(default: true) gpu_temp_avg: Option<f64>,
+}
+
+@derive(std.Default, std.Json)
+priv struct MacmonTier {
+    @std.Json(default: true) label: str,
+    @std.Json(default: true) freq_mhz: f64,
+    @std.Json(default: true) active_ratio: f64,
+}
+
+@derive(std.Default, std.Json)
+priv struct MacmonSample {
+    @std.Json(default: true) cpu_power: f64,
+    @std.Json(default: true) gpu_power: f64,
+    @std.Json(default: true) ane_power: f64,
+    @std.Json(default: true) chip_power: f64,
+    @std.Json(default: true) sys_power: f64,
+    @std.Json(default: true) all_power: Option<f64>,
+    @std.Json(default: true) ram_power: Option<f64>,
+    @std.Json(default: true) display_power: Option<f64>,
+    @std.Json(default: true) gpu_freq_mhz: f64,
+    @std.Json(default: true) gpu_active_ratio: f64,
+    @std.Json(default: true) cpu_active_ratio: f64,
+    @std.Json(default: true) ecpu_freq_mhz: f64,
+    @std.Json(default: true) pcpu_freq_mhz: f64,
+    @std.Json(default: true) temp: MacmonTemp,
+    @std.Json(default: true) cpu_tiers: Vec<MacmonTier>,
+}
+
+fn mw_opt(v: Option<f64>) -> Option<f64> {
+    match v {
+        .Some(x) => if x > 0.0 { .Some(x * 1000.0) } else { .None },
+        .None => .None,
+    }
+}
+
+/// Parses one macmon JSON line (or the whole output, taking the last JSON line).
+pub fn power_parse(text: str) -> Option<PowerSample> {
+    let lines: Vec<str> = text.lines()
+    let last: str = ""
+    for l in lines {
+        let t: str = l.trim()
+        if t.starts_with("{") { last = t.clone() }
+    }
+    if last.is_empty() { return .None }
+    let m: MacmonSample = try { std.json.decode<MacmonSample>(last)? } catch { std.json.Bad { .. } => return .None }
+    let temperatures: Vec<TempReading> = []
+    if m.temp.cpu_temp_avg is .Some(t) { temperatures.push(TempReading { label: "cpu".clone(), value: t }) }
+    if m.temp.gpu_temp_avg is .Some(t) { temperatures.push(TempReading { label: "gpu".clone(), value: t }) }
+    let e_freq: Option<f64> = .None
+    let p_freq: Option<f64> = .None
+    for tier in m.cpu_tiers {
+        if tier.label == "E" { e_freq = .Some(tier.freq_mhz) }
+        if tier.label == "P" { p_freq = .Some(tier.freq_mhz) }
+    }
+    .Some(PowerSample {
+        cpu_power_mw: .Some(m.cpu_power * 1000.0),
+        gpu_power_mw: .Some(m.gpu_power * 1000.0),
+        ane_power_mw: .Some(m.ane_power * 1000.0),
+        combined_power_mw: .Some(m.chip_power * 1000.0),
+        package_power_mw: if m.sys_power > 0.0 { .Some(m.sys_power * 1000.0) } else { .None },
+        all_power_mw: mw_opt(m.all_power),
+        ram_power_mw: mw_opt(m.ram_power),
+        display_power_mw: mw_opt(m.display_power),
+        e_freq_mhz: e_freq,
+        p_freq_mhz: p_freq,
+        gpu_freq_mhz: if m.gpu_freq_mhz > 0.0 { .Some(m.gpu_freq_mhz) } else { .None },
+        ane_freq_mhz: .None,
+        gpu_active_pct: .Some(m.gpu_active_ratio * 100.0),
+        ane_active_pct: .None,
+        cpu_active_pct: .Some(m.cpu_active_ratio * 100.0),
+        thermal_pressure: .None,
+        temperatures,
+    })
+}
+
+test "parses a macmon sample" {
+    let text: str = "{\"cpu_power\":6.08,\"gpu_power\":35.05,\"ane_power\":0.0,\"chip_power\":61.11,\"sys_power\":99.88,\"gpu_freq_mhz\":1577,\"gpu_active_ratio\":1.0,\"cpu_active_ratio\":0.22,\"ecpu_freq_mhz\":2253,\"pcpu_freq_mhz\":1950,\"temp\":{\"cpu_temp_avg\":58.49,\"gpu_temp_avg\":71.36},\"cpu_tiers\":[{\"label\":\"E\",\"freq_mhz\":2253,\"active_ratio\":0.49},{\"label\":\"P\",\"freq_mhz\":1950,\"active_ratio\":0.13}]}"
+    let s: PowerSample = power_parse(text) ?? PowerSample {}
+    assert (s.cpu_power_mw ?? 0.0) == 6080.0
+    assert (s.gpu_power_mw ?? 0.0) == 35050.0
+    assert (s.combined_power_mw ?? 0.0) == 61110.0
+    assert (s.p_freq_mhz ?? 0.0) == 1950.0
+    assert (s.e_freq_mhz ?? 0.0) == 2253.0
+    assert s.temperatures.len() == 2u64
+}
+
+test "rejects garbage and partial lines" {
+    assert power_parse("not json") is .None
+    assert power_parse("{\"cpu_power\":") is .None
+}
+
+// ── non-blocking probe ──────────────────────────────────────────────────────
+
+/// A short-lived macmon child polled from the UI loop. `status_key` is a
+/// localization key for the Power/Sensors views, not prose.
+pub struct PowerProbe {
+    pub child: Option<std.sys.IoChild> = .None,
+    pub buf: std.bytes.Bytes = std.bytes.Bytes.new(),
+    pub pending: bool = false,
+    pub started_ns: u64 = 0u64,
+    pub sample: Option<PowerSample> = .None,
+    pub status_key: str = "power.idle",
+    pub last_ok_ns: u64 = 0u64,
+}
+
+pub fn PowerProbe.new() -> PowerProbe {
+    PowerProbe { child: .None, buf: std.bytes.Bytes.new(), pending: false, started_ns: 0u64, sample: .None, status_key: "power.idle".clone(), last_ok_ns: 0u64 }
+}
+
+/// Spawns one `macmon pipe -s 1 -i 100` sample. Does nothing if a probe is
+/// already in flight or macmon is not installed.
+pub fn PowerProbe.start_job(mut p: PowerProbe, now_ns: u64) needs { std.sys.Process, HostStats } {
+    if p.pending { return }
+    let path: str = macmon_path()
+    if path.is_empty() {
+        p.status_key = "macmon.missing".clone()
+        return
+    }
+    let cmd: std.sys.Command = std.sys.Command {
+        program: path, args: ["pipe", "-s", "1", "-i", "100"], cwd: "/", stdout: .Capture, stderr: .Null, timeout_ns: 0u64,
+    }
+    let child: std.sys.IoChild = try {
+        std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+    } catch {
+        std.sys.IoError { .. } => {
+            p.status_key = "macmon.failed".clone()
+            return
+        }
+    }
+    let old: Option<std.sys.IoChild> = std.mem.replace(mut p.child, .Some(child))
+    match move old {
+        .Some(o) => o.abort(),
+        .None => (),
+    }
+    p.buf = std.bytes.Bytes.new()
+    p.pending = true
+    p.started_ns = now_ns
+    p.status_key = "macmon.waiting".clone()
+}
+
+/// Reads available bytes without blocking. When a complete sample arrives the
+/// child is reaped and `sample` is replaced; after four seconds the attempt is
+/// abandoned so a stuck child can never leak.
+pub fn PowerProbe.poll(mut p: PowerProbe, now_ns: u64) needs { std.sys.Process } {
+    if !p.pending { return }
+    let held: Option<std.sys.IoChild> = std.mem.take(mut p.child)
+    let .Some(c) = held else { p.pending = false; return }
+    let chunk: std.bytes.Bytes = std.bytes.Bytes.with_capacity(65536)
+    let n: u64 = try { c.read_stdout_within(mut chunk, 0u64)? } catch { std.sys.IoError { .. } => 0u64 }
+    if n > 0u64 { p.buf.push_bytes(chunk.view_of()) }
+    let text: str = std.text.from_utf8_lossy(p.buf.view_of())
+    let parsed: Option<PowerSample> = if p.buf.len() > 0u64 { power_parse(text) } else { .None }
+    let timed_out: bool = now_ns > p.started_ns.saturating_add(4_000_000_000u64)
+    match parsed {
+        .Some(s) => {
+            p.sample = .Some(s)
+            p.status_key = "macmon.ok".clone()
+            p.last_ok_ns = now_ns
+            p.pending = false
+            p.buf = std.bytes.Bytes.new()
+            c.abort()
+        }
+        .None => {
+            if timed_out {
+                p.pending = false
+                p.status_key = "macmon.failed".clone()
+                p.buf = std.bytes.Bytes.new()
+                c.abort()
+            } else {
+                let old: Option<std.sys.IoChild> = std.mem.replace(mut p.child, .Some(c))
+                match move old {
+                    .Some(o) => o.abort(),
+                    .None => (),
+                }
+            }
+        }
+    }
+}
+
+pub fn PowerProbe.stop(move p: PowerProbe) needs { std.sys.Process } {
+    match move p.child {
+        .Some(c) => c.abort(),
+        .None => (),
+    }
+}
+
+test "macmon optional fields tolerate null" {
+    let text: str = "{\"chip_power\":5.0,\"all_power\":6.0,\"ram_power\":null,\"display_power\":null,\"temp\":{},\"fans\":[],\"cpu_tiers\":[]}"
+    let s: PowerSample = power_parse(text) ?? PowerSample {}
+    assert (s.combined_power_mw ?? 0.0) == 5000.0
+    assert (s.all_power_mw ?? 0.0) == 6000.0
+    assert s.ram_power_mw is .None
+    assert s.display_power_mw is .None
+}

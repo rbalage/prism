@@ -1,0 +1,59 @@
+/// Fixed-capacity sample history for the live graphs. Old samples fall off the
+/// front, NaN is rejected and values are clamped so a bad sensor read can never
+/// poison the chart scale.
+namespace istat
+
+pub struct History {
+    pub values: Vec<f32> = [],
+    pub cap: u64 = 60u64,
+}
+
+pub fn History.new(cap: u64) -> History {
+    History { values: [], cap: if cap == 0u64 { 1u64 } else { cap } }
+}
+
+pub fn History.push(mut h: History, value: f32) {
+    if value != value { return }
+    let v: f32 = if value < -1.0e9 { -1.0e9 } else if value > 1.0e9 { 1.0e9 } else { value }
+    h.values.push(v)
+    while h.values.len() > h.cap {
+        let _ = h.values.remove(0u64) ?? 0.0
+    }
+}
+
+pub fn History.to_f64(h: History) -> Vec<f64> {
+    let out: Vec<f64> = Vec.with_capacity(h.values.len())
+    for v in h.values { out.push(v.to_f64()) }
+    out
+}
+
+pub fn History.latest(h: History) -> f32 {
+    if h.values.len() == 0u64 { return 0.0 }
+    h.values[h.values.len() - 1u64]
+}
+
+test "history keeps the newest samples in order" {
+    let h: History = History.new(3u64)
+    h.push(1.0)
+    h.push(2.0)
+    h.push(3.0)
+    h.push(4.0)
+    assert h.values.len() == 3u64
+    assert h.values[0] == 2.0
+    assert h.values[2] == 4.0
+    assert h.latest() == 4.0
+}
+
+test "history rejects NaN and clamps extremes" {
+    let h: History = History.new(4u64)
+    let nan: f32 = 0.0 / 0.0
+    h.push(nan)
+    h.push(1.0e12)
+    h.push(-1.0e12)
+    assert h.values.len() == 2u64
+    assert h.values[0] == 1.0e9
+    assert h.values[1] == -1.0e9
+    let out: Vec<f64> = h.to_f64()
+    assert out.len() == 2u64
+    assert out[0] == 1.0e9
+}

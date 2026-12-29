@@ -1,0 +1,158 @@
+/// In-process host statistics supplied by `collect_shim.c`: network totals from
+/// the routing sysctl, disk I/O + capacity from IOKit/statfs, GPU utilisation
+/// from IOAccelerator, battery state from IOPowerSources and macmon discovery.
+namespace istat
+
+@repr(C)
+@derive(Copy)
+pub struct NetTotalsRaw {
+    pub rx_bytes: u64 = 0u64,
+    pub tx_bytes: u64 = 0u64,
+    pub interface_count: i32 = 0i32,
+    pub reserved: i32 = 0i32,
+}
+
+@repr(C)
+@derive(Copy)
+pub struct DiskInfoRaw {
+    pub read_bytes: u64 = 0u64,
+    pub write_bytes: u64 = 0u64,
+    pub capacity_total: u64 = 0u64,
+    pub capacity_available: u64 = 0u64,
+}
+
+@repr(C)
+@derive(Copy)
+pub struct GpuInfoRaw {
+    pub available: i32 = 0i32,
+    pub cores: i32 = 0i32,
+    pub device_util: i32 = 0i32,
+    pub renderer_util: i32 = 0i32,
+    pub tiler_util: i32 = 0i32,
+    pub reserved: i32 = 0i32,
+    pub mem_in_use: u64 = 0u64,
+    pub mem_allocated: u64 = 0u64,
+    pub name: [u8; 128] = [0u8; 128],
+    pub metal: [u8; 64] = [0u8; 64],
+}
+
+@repr(C)
+@derive(Copy)
+pub struct BatteryInfoRaw {
+    pub present: i32 = 0i32,
+    pub percent: i32 = 0i32,
+    pub charging: i32 = 0i32,
+    pub on_ac: i32 = 0i32,
+    pub minutes_remaining: i32 = -1i32,
+    pub cycle_count: i32 = -1i32,
+    pub health_percent: i32 = -1i32,
+    pub reserved: i32 = 0i32,
+    pub state: [u8; 48] = [0u8; 48],
+    pub source: [u8; 32] = [0u8; 32],
+}
+
+pub shareable extern service HostStats {
+    @target(os: "macos")
+    priv fn net_totals(mut out: NetTotalsRaw) -> i32 = "istat_net_totals";
+    @target(os: "macos")
+    priv fn primary_ipv4(mut out: [u8]) -> i32 = "istat_primary_ipv4";
+    @target(os: "macos")
+    priv fn disk_info(mut out: DiskInfoRaw) -> i32 = "istat_disk_info";
+    @target(os: "macos")
+    priv fn gpu_info(mut out: GpuInfoRaw) -> i32 = "istat_gpu_info";
+    @target(os: "macos")
+    priv fn battery_info(mut out: BatteryInfoRaw) -> i32 = "istat_battery_info";
+    @target(os: "macos")
+    priv fn macmon_path(mut out: [u8]) -> i32 = "istat_macmon_path";
+    @target(os: "macos")
+    priv fn bluetooth_batteries(@ptr mut names: [u8], @ptr mut battery: [i32], @ptr mut kind: [i32], max: i32) -> i32 = "istat_bluetooth_batteries";
+    @target(os: "macos")
+    priv fn weather_site(mut out: [u8]) -> i32 = "istat_weather_site";
+    @target(os: "macos")
+    priv fn rule_settings(mut out: [u8]) -> i32 = "istat_rule_settings";
+}
+
+/// Decodes a NUL-terminated UTF-8 string stored in a fixed byte array.
+pub fn c_bytes_to_str(bytes: [u8]) -> str {
+    let end: u64 = for i in 0..bytes.len() { if bytes[i] == 0u8 { break i } } else { bytes.len() }
+    std.text.from_utf8_lossy(bytes[0..end])
+}
+
+pub fn net_totals() -> (u64, u64, i32) needs { HostStats } {
+    let raw: NetTotalsRaw = NetTotalsRaw {}
+    let rc: i32 = HostStats.net_totals(mut raw)
+    if rc != 0 { return (0u64, 0u64, 0i32) }
+    (raw.rx_bytes, raw.tx_bytes, raw.interface_count)
+}
+
+pub fn disk_info() -> (u64, u64, u64, u64) needs { HostStats } {
+    let raw: DiskInfoRaw = DiskInfoRaw {}
+    let rc: i32 = HostStats.disk_info(mut raw)
+    if rc != 0 { return (0u64, 0u64, 0u64, 0u64) }
+    (raw.read_bytes, raw.write_bytes, raw.capacity_total, raw.capacity_available)
+}
+
+pub fn primary_ipv4() -> str needs { HostStats } {
+    let buf: [u8; 64] = [0u8; 64]
+    let rc: i32 = HostStats.primary_ipv4(mut buf)
+    if rc != 0 { return "" }
+    c_bytes_to_str(buf)
+}
+
+pub fn macmon_path() -> str needs { HostStats } {
+    let buf: [u8; 256] = [0u8; 256]
+    let rc: i32 = HostStats.macmon_path(mut buf)
+    if rc != 0 { return "" }
+    c_bytes_to_str(buf)
+}
+
+test "c bytes decode" {
+    let buf: [u8; 8] = [65u8, 66u8, 0u8, 67u8, 0u8, 0u8, 0u8, 0u8]
+    assert c_bytes_to_str(buf) == "AB"
+}
+
+/// A Bluetooth accessory with a battery percentage.
+pub struct BtDevice {
+    pub name: str = "",
+    pub battery: u8 = 0u8,
+    pub kind: u8 = 0u8,
+}
+
+/// Reads connected Bluetooth accessory batteries from IOKit. The names buffer
+/// uses a 96-byte stride, matching `istat_bluetooth_batteries`.
+pub fn bluetooth_devices() -> Vec<BtDevice> needs { HostStats } {
+    let out: Vec<BtDevice> = []
+    let names: Vec<u8> = Vec.filled<u8>(8u64 * 96u64, 0u8)
+    let battery: Vec<i32> = Vec.filled<i32>(8u64, 0i32)
+    let kind: Vec<i32> = Vec.filled<i32>(8u64, 0i32)
+    let nbuf: [u8] = names.slice_mut(0u64, 8u64 * 96u64)
+    let bbuf: [i32] = battery.slice_mut(0u64, 8u64)
+    let kbuf: [i32] = kind.slice_mut(0u64, 8u64)
+    let count: i32 = HostStats.bluetooth_batteries(mut nbuf, mut bbuf, mut kbuf, 8)
+    if count <= 0 { return out }
+    let n: u64 = if count.to_u64() > 8u64 { 8u64 } else { count.to_u64() }
+    for i in 0..n {
+        let off: u64 = i * 96u64
+        let name: str = c_bytes_to_str(nbuf[off..off + 96u64])
+        out.push(BtDevice {
+            name, battery: battery[i].to_u8(), kind: kind[i].to_u8(),
+        })
+    }
+    out
+}
+
+/// Selected weather site as "Name|latitude|longitude".
+pub fn weather_site() -> str needs { HostStats } {
+    let buf: [u8; 128] = [0u8; 128]
+    let rc: i32 = HostStats.weather_site(mut buf)
+    if rc != 0 { return "Budapest|47.4979|19.0402".clone() }
+    c_bytes_to_str(buf)
+}
+
+/// Rule thresholds from preferences: "cpu,hold,disk,hold,bat,hold,temp,hold,cooldown".
+pub fn rule_settings_text() -> str needs { HostStats } {
+    let buf: [u8; 128] = [0u8; 128]
+    let rc: i32 = HostStats.rule_settings(mut buf)
+    if rc != 0 { return "".clone() }
+    c_bytes_to_str(buf)
+}

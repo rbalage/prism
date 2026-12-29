@@ -1,0 +1,18 @@
+Compose an instrumental 30.0-second soundtrack for a premium macOS product film called "Prism" — a sleek, native Liquid Glass system monitor. Style: modern Apple-keynote tech product music, crystalline and optimistic, clean and precise, warm and human. Think glassy FM electric-piano plucks, luminous arpeggios, soft warm analog sub bass, lush airy pads, tight soft-punch kick, crisp finger snaps and claps, delicate shaker and hi-hats, occasional real glass chimes and gentle reverse-reverb swells. Key: C major / A minor with a bright Lydian shimmer (lifted, futuristic, never sad). Tempo: exactly 120 BPM, 4/4, 15 bars, exactly 30.0 seconds total. No vocals, no speech, no choir, no lyrics.
+
+Structure locked to picture (timestamps are exact, cuts land on the beat):
+- 0.0–0.5 s: airy, quiet glass-shimmer intro from the very first sample (no silence, no slow fade-in).
+- 0.5 s: a single bright glass "ping" and soft sub bloom as the title appears.
+- 0.5–4.0 s (bars 1–2): warm pad and rising filtered shimmer build; a soft four-on-the-floor pulse enters at 2.0 s; light riser into 4.0 s.
+- 4.0–8.0 s (bars 3–4): full, confident groove — soft punchy kick, snaps/claps on beats 2 and 4, crisp 16th hats, round sub bass, playful glassy 16th-note pluck arpeggio; small sparkle accents every 0.25 s from 4.25 s to 5.75 s (six UI tiles landing).
+- 8.0–12.0 s (bars 5–6): groove continues with added shaker and a second melodic pluck layer; tiny clean "tick" accents at 8.0, 8.75, 9.5, 10.25 and 11.0 s (page flips); from 11.0 to 11.6 s a short rising filtered whoosh (spinning fans) resolves on 12.0 s.
+- 12.0–14.0 s (bars 7–8): brief lift — kick drops out for two beats, airy hats and a warm pad swell with a rising synth sweep from 13.0 to 14.0 s.
+- 14.0 s: a clean two-note notification chime (bright bell, like a friendly system alert) — then the full groove returns immediately.
+- 16.0–20.0 s (bars 9–10): emotional and visual peak — euphoric lift with lush open glassy chords, shimmering arpeggio lead, full drums, wide stereo sparkle (the Liquid Glass hero shot).
+- 20.0–24.0 s (bars 11–12): stripped-back, tight, confident stride — driving sub bass, muted kick, ticking hats, minimal glass plucks, forward momentum (numbers and engineering proof section).
+- 24.0–28.0 s (bars 13–14): bright, generous, uplifting anthem moment — open chord progression, warm pad, melodic glass hook, full groove (the "Free" reveal).
+- 28.0 s: final chord hit with a glassy ping and soft sub boom; the music resolves in C major, decays naturally and is completely silent by 30.0 s (clean ending, no abrupt cut).
+
+Mix and master: polished, wide stereo image with mono-compatible bass, gentle bus gluing, no harsh transients, no heavy distortion, no dark or aggressive textures. Integrated loudness about -14 LUFS, true peak no higher than -1.0 dBTP. Leave a little headroom for voice-over. The mood is: light refracting through glass — effortless, fast, elegant, trustworthy, quietly confident.
+
+Negative prompt: vocals, singing, speech, narration, choir, lyrics, rap, lo-fi hiss, vinyl crackle, heavy distortion, aggressive dubstep, EDM festival drop, dark horror, ominous drones, orchestral epic drums, guitar solos, jazz, swing, uneven tempo, tempo changes, abrupt ending, hard cut at the end, long silent intro, slow fade-in, clipping, muddy low end, harsh 3–5 kHz spikes, sudden loud spikes, glitches, sirens, alarm sounds, cheesy stock music, generic corporate ukulele, whistling, clapping crowd, foley, noise bed

@@ -1,0 +1,123 @@
+/// The `Procs` service: the one door to the machine's process table. `SystemProcs`
+/// reads Darwin's kernel through `DarwinProcSys` and sends signals through
+/// `std.sys.Process`; a test provides its own layer and never touches the host.
+namespace istat.procs
+
+pub service Procs {
+    /// One reading of every process this user can see.
+    fn read() -> Reading fails { std.sys.IoError };
+    /// The same reading without argument vectors: about twice as fast, for tabs
+    /// that only show names.
+    fn read_light() -> Reading fails { std.sys.IoError };
+    /// Every known uid's name.
+    fn users() -> Map<u64, str>;
+    /// Sends `sig` to `pid`; `EPERM` and `ESRCH` come back as they are.
+    fn signal(pid: u32, sig: Signal) fails { std.os.Errno };
+    /// What the detail pane shows for `pid`: whatever of it this user may see.
+    fn detail(pid: u32) -> Detail;
+    /// When `pid` started (matching `Proc.start()`), read fresh; `None` once it is gone.
+    fn start_time(pid: u32) -> Option<StartTime>;
+}
+
+pub layer SystemProcs: Procs needs { std.sys.Fs, std.sys.Clock, std.sys.Process, DarwinProcSys } {
+    fn read() -> Reading fails { std.sys.IoError } {
+        let taken: u64 = std.sys.Clock.now()
+        let now: i64 = std.sys.Clock.wall().ns / 1_000_000_000
+        match std.os.target() {
+            .MacOs => try { darwin_reading(taken, now)? } catch { std.os.Errno { code } => fail std.sys.io_of(code, "sysctl(KERN_PROC_ALL)") },
+            _ => fail std.sys.io_of(std.os.ENOSYS, "process table"),
+        }
+    }
+    fn read_light() -> Reading fails { std.sys.IoError } {
+        let taken: u64 = std.sys.Clock.now()
+        let now: i64 = std.sys.Clock.wall().ns / 1_000_000_000
+        match std.os.target() {
+            .MacOs => try { darwin_reading_light(taken, now)? } catch { std.os.Errno { code } => fail std.sys.io_of(code, "sysctl(KERN_PROC_ALL)") },
+            _ => fail std.sys.io_of(std.os.ENOSYS, "process table"),
+        }
+    }
+    fn users() -> Map<u64, str> {
+        let b: std.bytes.Bytes = std.bytes.Bytes.with_capacity(4096)
+        try { std.sys.Fs.read_into("/etc/passwd", mut b)? } catch { std.sys.IoError { .. } => b.clear() }
+        let m: Map<u64, str> = parse_passwd(b.view_of())
+        // Darwin keeps people in Directory Services, not /etc/passwd: ask `dscl` once.
+        let cmd: std.sys.Command = std.sys.Command {
+            program: "/usr/bin/dscl", args: [".", "-list", "/Users", "UniqueID"], cwd: "/",
+            stdout: .Capture, stderr: .Null, timeout_ns: 5_000_000_000,
+        }
+        let listed: str = try { std.sys.Process.run(cmd)?.stdout } catch {
+            // Without Directory Services a uid shows as its number; nothing else depends on it.
+            std.sys.IoError { .. } => return m,
+            std.sys.Nonzero { .. } => return m,
+        }
+        let ds: Map<u64, str> = parse_dscl(listed)
+        ds.for_each(|uid: u64, name: str| { if !m.contains(uid) { m.insert(uid, name.clone()) } })
+        m
+    }
+    fn signal(pid: u32, sig: Signal) fails { std.os.Errno } {
+        std.sys.Process.kill(pid.to_u64(), sig.number())?
+    }
+    fn detail(pid: u32) -> Detail {
+        match std.os.target() {
+            .MacOs => darwin_detail(pid),
+            _ => Detail {},
+        }
+    }
+    fn start_time(pid: u32) -> Option<StartTime> {
+        match std.os.target() {
+            .MacOs => match darwin_kinfo_of(pid.to_i32()) { .Some(p) => .Some(p.start()), .None => .None },
+            _ => .None,
+        }
+    }
+}
+
+/// `/etc/passwd` as uid to name. Lines that are blank, comments or malformed are skipped.
+pub fn parse_passwd(b: [u8]) -> Map<u64, str> {
+    let out: Map<u64, str> = Map.new()
+    let at: u64 = 0u64
+    while at < b.len {
+        let end: u64 = for i in at..b.len { if b[i] == '\n' { break i } } else { b.len }
+        if at < end && b[at] == '#' { at = end + 1u64; continue }
+        let c1: u64 = for i in at..end { if b[i] == ':' { break i } } else { end }
+        let c2: u64 = for i in c1 + 1u64..end { if b[i] == ':' { break i } } else { end }
+        let c3: u64 = for i in c2 + 1u64..end { if b[i] == ':' { break i } } else { end }
+        if c3 < end && c1 > at {
+            let uid: u64 = try { std.num.parse_u64(std.text.from_utf8_lossy(b[c2 + 1u64..c3]))? } catch {
+                std.Malformed { .. } => { at = end + 1u64; continue },
+                std.Overflow { .. } => { at = end + 1u64; continue },
+            }
+            if !out.contains(uid) { out.insert(uid, std.text.from_utf8_lossy(b[at..c1])) }
+        }
+        at = end + 1u64
+    }
+    out
+}
+
+/// `dscl . -list /Users UniqueID`: one `name uid` pair per line.
+pub fn parse_dscl(text: str) -> Map<u64, str> {
+    let out: Map<u64, str> = Map.new()
+    for line in text.lines() {
+        let parts: Vec<str> = line.split(" ")
+        let clean: Vec<str> = []
+        for p in parts { if !p.is_empty() { clean.push(p.clone()) } }
+        if clean.len() != 2u64 { continue }
+        let uid: u64 = try { std.num.parse_u64(clean[1].clone())? } catch {
+            std.Malformed { .. } => continue,
+            std.Overflow { .. } => continue,
+        }
+        if !out.contains(uid) { out.insert(uid, clean[0].clone()) }
+    }
+    out
+}
+
+test "parses passwd lines" {
+    let m: Map<u64, str> = parse_passwd(b"root:x:0:0:root:/var/root:/bin/sh\nrbalage:x:501:20:Balazs:/Users/rbalage:/bin/zsh\n")
+    assert m.get_cloned(0u64) is .Some("root")
+    assert m.get_cloned(501u64) is .Some("rbalage")
+}
+
+test "parses dscl output" {
+    let m: Map<u64, str> = parse_dscl("rbalage 501\nroot 0\n")
+    assert m.get_cloned(501u64) is .Some("rbalage")
+    assert m.get_cloned(0u64) is .Some("root")
+}

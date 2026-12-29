@@ -1,0 +1,7 @@
+.blood/
+.blood/store-main/
+package.lock
+build/
+istat
+.DS_Store
+*.log

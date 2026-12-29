@@ -1,0 +1,207 @@
+/// Threshold rules for alerts. Each rule must stay in violation for its hold
+/// time before firing, then respects a cooldown. Thresholds, hold times and the
+/// cooldown can come from preferences (`RuleConfig.from_text`). Pure logic.
+namespace istat
+
+pub const RULE_CPU: u8 = 1u8
+pub const RULE_MEMORY: u8 = 2u8
+pub const RULE_DISK: u8 = 3u8
+pub const RULE_BATTERY: u8 = 4u8
+pub const RULE_TEMP: u8 = 5u8
+
+const SEC: u64 = 1_000_000_000u64
+
+pub struct RuleConfig {
+    pub cpu_pct: f64 = 90.0,
+    pub cpu_hold_s: u64 = 10u64,
+    pub mem_hold_s: u64 = 10u64,
+    pub disk_free_pct: f64 = 8.0,
+    pub disk_hold_s: u64 = 30u64,
+    pub battery_pct: f64 = 20.0,
+    pub battery_hold_s: u64 = 30u64,
+    pub temp_c: f64 = 95.0,
+    pub temp_hold_s: u64 = 10u64,
+    pub cooldown_s: u64 = 300u64,
+}
+
+fn u64_or(text: str, fallback: u64) -> u64 {
+    try { std.num.parse_u64(text)? } catch { _ => fallback }
+}
+
+fn f64_or(text: str, fallback: f64) -> f64 {
+    try { std.num.parse_f64(text)? } catch { _ => fallback }
+}
+
+/// Parses "cpu,hold,disk,hold,bat,hold,temp,hold,cooldown"; bad parts fall back
+/// to defaults so a corrupt preference can never disable safety.
+pub fn rule_config_parse(text: str) -> RuleConfig {
+    let cfg: RuleConfig = RuleConfig {}
+    let trimmed: str = text.trim()
+    if trimmed.is_empty() { return cfg }
+    let parts: Vec<str> = trimmed.split(",")
+    if parts.len() < 9u64 { return cfg }
+    RuleConfig {
+        cpu_pct: f64_or(parts[0].trim().clone(), cfg.cpu_pct),
+        cpu_hold_s: u64_or(parts[1].trim().clone(), cfg.cpu_hold_s),
+        disk_free_pct: f64_or(parts[2].trim().clone(), cfg.disk_free_pct),
+        disk_hold_s: u64_or(parts[3].trim().clone(), cfg.disk_hold_s),
+        battery_pct: f64_or(parts[4].trim().clone(), cfg.battery_pct),
+        battery_hold_s: u64_or(parts[5].trim().clone(), cfg.battery_hold_s),
+        temp_c: f64_or(parts[6].trim().clone(), cfg.temp_c),
+        temp_hold_s: u64_or(parts[7].trim().clone(), cfg.temp_hold_s),
+        cooldown_s: u64_or(parts[8].trim().clone(), cfg.cooldown_s),
+        mem_hold_s: cfg.mem_hold_s,
+    }
+}
+
+pub struct RuleInput {
+    pub cpu_pct: f32 = 0.0,
+    pub mem_pressure: u8 = 1u8,
+    pub disk_free_pct: f32 = 100.0,
+    pub battery_present: bool = false,
+    pub battery_pct: u8 = 100u8,
+    pub battery_discharging: bool = false,
+    pub temperature_c: f32 = -1.0,
+}
+
+pub struct RuleEvent {
+    pub kind: u8 = 0u8,
+    pub value: f64 = 0.0,
+}
+
+@derive(std.Json)
+pub struct RuleStatus {
+    pub kind: u8 = 0u8,
+    pub value: f64 = 0.0,
+    pub threshold: f64 = 0.0,
+    pub active: bool = false,
+    pub hold_s: u64 = 0u64,
+    pub cooldown_s: u64 = 0u64,
+}
+
+pub struct RuleEngine {
+    pub cpu_since: u64 = 0u64,
+    pub mem_since: u64 = 0u64,
+    pub disk_since: u64 = 0u64,
+    pub bat_since: u64 = 0u64,
+    pub temp_since: u64 = 0u64,
+    pub cpu_last: u64 = 0u64,
+    pub mem_last: u64 = 0u64,
+    pub disk_last: u64 = 0u64,
+    pub bat_last: u64 = 0u64,
+    pub temp_last: u64 = 0u64,
+}
+
+pub fn RuleEngine.new() -> RuleEngine { RuleEngine {} }
+
+/// Returns (new_since, fired). A zero `since` means the condition is not active.
+priv fn advance(cond: bool, since: u64, last: u64, now_ns: u64, hold_s: u64, cooldown_s: u64) -> (u64, bool) {
+    if !cond { return (0u64, false) }
+    let s: u64 = if since == 0u64 { now_ns } else { since }
+    if now_ns < s.saturating_add(hold_s.saturating_mul(SEC)) { return (s, false) }
+    if last != 0u64 && now_ns < last.saturating_add(cooldown_s.saturating_mul(SEC)) { return (s, false) }
+    (s, true)
+}
+
+pub fn RuleEngine.step(mut e: RuleEngine, input: RuleInput, now_ns: u64) -> Vec<RuleEvent> {
+    e.step_with(input, now_ns, RuleConfig {})
+}
+
+pub fn RuleEngine.step_with(mut e: RuleEngine, input: RuleInput, now_ns: u64, cfg: RuleConfig) -> Vec<RuleEvent> {
+    let events: Vec<RuleEvent> = []
+
+    let (s1, f1) = advance(input.cpu_pct.to_f64() >= cfg.cpu_pct, e.cpu_since, e.cpu_last, now_ns, cfg.cpu_hold_s, cfg.cooldown_s)
+    e.cpu_since = s1
+    if f1 { e.cpu_last = now_ns; events.push(RuleEvent { kind: RULE_CPU, value: input.cpu_pct.to_f64() }) }
+
+    let (s2, f2) = advance(input.mem_pressure >= 2u8, e.mem_since, e.mem_last, now_ns, cfg.mem_hold_s, cfg.cooldown_s)
+    e.mem_since = s2
+    if f2 { e.mem_last = now_ns; events.push(RuleEvent { kind: RULE_MEMORY, value: input.mem_pressure.to_f64() }) }
+
+    let (s3, f3) = advance(input.disk_free_pct.to_f64() <= cfg.disk_free_pct, e.disk_since, e.disk_last, now_ns, cfg.disk_hold_s, cfg.cooldown_s)
+    e.disk_since = s3
+    if f3 { e.disk_last = now_ns; events.push(RuleEvent { kind: RULE_DISK, value: input.disk_free_pct.to_f64() }) }
+
+    let bat_cond: bool = input.battery_present && input.battery_discharging && input.battery_pct.to_f64() <= cfg.battery_pct
+    let (s4, f4) = advance(bat_cond, e.bat_since, e.bat_last, now_ns, cfg.battery_hold_s, cfg.cooldown_s)
+    e.bat_since = s4
+    if f4 { e.bat_last = now_ns; events.push(RuleEvent { kind: RULE_BATTERY, value: input.battery_pct.to_f64() }) }
+
+    let (s5, f5) = advance(input.temperature_c.to_f64() >= cfg.temp_c, e.temp_since, e.temp_last, now_ns, cfg.temp_hold_s, cfg.cooldown_s)
+    e.temp_since = s5
+    if f5 { e.temp_last = now_ns; events.push(RuleEvent { kind: RULE_TEMP, value: input.temperature_c.to_f64() }) }
+    events
+}
+
+/// Current rule rows for the Rules page (condition state, value, threshold).
+pub fn rule_statuses(e: RuleEngine, input: RuleInput, cfg: RuleConfig) -> Vec<RuleStatus> {
+    let out: Vec<RuleStatus> = []
+    out.push(RuleStatus { kind: RULE_CPU, value: input.cpu_pct.to_f64(), threshold: cfg.cpu_pct, active: input.cpu_pct.to_f64() >= cfg.cpu_pct, hold_s: cfg.cpu_hold_s, cooldown_s: cfg.cooldown_s })
+    out.push(RuleStatus { kind: RULE_MEMORY, value: input.mem_pressure.to_f64(), threshold: 2.0, active: input.mem_pressure >= 2u8, hold_s: cfg.mem_hold_s, cooldown_s: cfg.cooldown_s })
+    out.push(RuleStatus { kind: RULE_DISK, value: input.disk_free_pct.to_f64(), threshold: cfg.disk_free_pct, active: input.disk_free_pct.to_f64() <= cfg.disk_free_pct, hold_s: cfg.disk_hold_s, cooldown_s: cfg.cooldown_s })
+    let bat_active: bool = input.battery_present && input.battery_discharging && input.battery_pct.to_f64() <= cfg.battery_pct
+    out.push(RuleStatus { kind: RULE_BATTERY, value: input.battery_pct.to_f64(), threshold: cfg.battery_pct, active: bat_active, hold_s: cfg.battery_hold_s, cooldown_s: cfg.cooldown_s })
+    out.push(RuleStatus { kind: RULE_TEMP, value: input.temperature_c.to_f64(), threshold: cfg.temp_c, active: input.temperature_c.to_f64() >= cfg.temp_c, hold_s: cfg.temp_hold_s, cooldown_s: cfg.cooldown_s })
+    out
+}
+
+test "cpu rule needs sustained load and respects cooldown" {
+    let e: RuleEngine = RuleEngine.new()
+    let in1: RuleInput = RuleInput { cpu_pct: 95.0 }
+    let ev0: Vec<RuleEvent> = e.step(in1.clone(), 1_000_000_000u64)
+    assert ev0.len() == 0u64
+    let ev1: Vec<RuleEvent> = e.step(in1.clone(), 10_500_000_000u64)
+    assert ev1.len() == 0u64
+    let ev2: Vec<RuleEvent> = e.step(in1.clone(), 11_500_000_000u64)
+    assert ev2.len() == 1u64
+    assert ev2[0].kind == RULE_CPU
+    let ev3: Vec<RuleEvent> = e.step(in1.clone(), 12_500_000_000u64)
+    assert ev3.len() == 0u64
+    let low: RuleInput = RuleInput { cpu_pct: 20.0 }
+    let _ = e.step(low.clone(), 13_000_000_000u64)
+    let _ = e.step(in1.clone(), 20_000_000_000u64)
+    let ev4: Vec<RuleEvent> = e.step(in1.clone(), 30_500_000_000u64)
+    assert ev4.len() == 0u64
+    let ev5: Vec<RuleEvent> = e.step(in1.clone(), 400_000_000_000u64)
+    assert ev5.len() == 1u64
+}
+
+test "disk and battery rules" {
+    let e: RuleEngine = RuleEngine.new()
+    let low_disk: RuleInput = RuleInput { disk_free_pct: 5.0, battery_present: true, battery_pct: 15u8, battery_discharging: true }
+    let _ = e.step(low_disk.clone(), 1_000_000_000u64)
+    let ev: Vec<RuleEvent> = e.step(low_disk.clone(), 40_000_000_000u64)
+    assert ev.len() == 2u64
+    assert ev[0].kind == RULE_DISK
+    assert ev[1].kind == RULE_BATTERY
+    let st: Vec<RuleStatus> = rule_statuses(e, low_disk.clone(), RuleConfig {})
+    assert st.len() == 5u64
+    assert st[2].active
+    assert st[3].active
+    assert st[0].hold_s == 10u64
+    assert st[0].cooldown_s == 300u64
+}
+
+test "config parse and custom thresholds" {
+    let cfg: RuleConfig = rule_config_parse("80,5,10,20,25,20,85,5,60")
+    assert cfg.cpu_pct == 80.0
+    assert cfg.cpu_hold_s == 5u64
+    assert cfg.disk_free_pct == 10.0
+    assert cfg.disk_hold_s == 20u64
+    assert cfg.battery_pct == 25.0
+    assert cfg.temp_c == 85.0
+    assert cfg.cooldown_s == 60u64
+    let bad: RuleConfig = rule_config_parse("oops")
+    assert bad.cpu_pct == 90.0
+    assert bad.cooldown_s == 300u64
+    let e: RuleEngine = RuleEngine.new()
+    let input: RuleInput = RuleInput { cpu_pct: 85.0, disk_free_pct: 50.0, temperature_c: 10.0 }
+    let ev0: Vec<RuleEvent> = e.step_with(input.clone(), 1_000_000_000u64, cfg.clone())
+    assert ev0.len() == 0u64
+    let ev1: Vec<RuleEvent> = e.step_with(input.clone(), 6_000_000_000u64, cfg.clone())
+    assert ev1.len() == 1u64
+    assert ev1[0].kind == RULE_CPU
+    // After cooldown of 60 s the still-high CPU fires again.
+    let ev2: Vec<RuleEvent> = e.step_with(input.clone(), 67_000_000_000u64, cfg.clone())
+    assert ev2.len() == 1u64
+}

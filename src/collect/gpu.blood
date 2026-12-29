@@ -1,0 +1,62 @@
+/// GPU utilisation from IOKit's IOAccelerator registry properties (no `ioreg` spawn).
+namespace istat
+
+@derive(std.Json)
+pub struct GpuData {
+    pub available: bool = false,
+    pub error: Option<str> = .None,
+    pub name: str = "",
+    pub cores: u32 = 0u32,
+    pub metal: str = "",
+    pub device_util: f32 = 0.0,
+    pub renderer_util: f32 = 0.0,
+    pub tiler_util: f32 = 0.0,
+    pub mem_in_use: u64 = 0u64,
+    pub mem_allocated: u64 = 0u64,
+}
+
+pub fn gpu_sample() -> GpuData needs { HostStats } {
+    let raw: GpuInfoRaw = GpuInfoRaw {}
+    let rc: i32 = HostStats.gpu_info(mut raw)
+    gpu_from_raw(raw, rc)
+}
+
+pub fn gpu_from_raw(raw: GpuInfoRaw, rc: i32) -> GpuData {
+    if rc != 0 || raw.available == 0i32 {
+        return GpuData { available: false, error: .Some("no IOAccelerator device found".clone()) }
+    }
+    let raw_name: str = c_bytes_to_str(raw.name)
+    let name: str = if raw_name.is_empty() { "GPU".clone() } else { raw_name }
+    GpuData {
+        available: true, error: .None, name,
+        cores: if raw.cores > 0i32 { raw.cores.to_u32() } else { 0u32 },
+        metal: c_bytes_to_str(raw.metal),
+        device_util: raw.device_util.to_f32(),
+        renderer_util: raw.renderer_util.to_f32(),
+        tiler_util: raw.tiler_util.to_f32(),
+        mem_in_use: raw.mem_in_use,
+        mem_allocated: raw.mem_allocated,
+    }
+}
+
+test "gpu decode" {
+    let raw: GpuInfoRaw = GpuInfoRaw {
+        available: 1i32, cores: 40i32, device_util: 23i32, renderer_util: 21i32, tiler_util: 5i32,
+        mem_in_use: 643_907_584u64, mem_allocated: 1_973_000_000u64,
+    }
+    let g: GpuData = gpu_from_raw(raw, 0)
+    assert g.available
+    assert g.name == "GPU"
+    assert g.cores == 40u32
+    assert g.device_util == 23.0
+    assert g.renderer_util == 21.0
+    assert g.tiler_util == 5.0
+    assert g.mem_in_use == 643_907_584u64
+}
+
+test "gpu unavailable when probe fails" {
+    let raw: GpuInfoRaw = GpuInfoRaw {}
+    let g: GpuData = gpu_from_raw(raw, -1)
+    assert !g.available
+    assert g.error is .Some("no IOAccelerator device found")
+}

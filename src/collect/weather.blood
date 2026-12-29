@@ -1,0 +1,313 @@
+/// Optional weather (Open-Meteo, no API key) and astronomy helpers. The network
+/// fetch is a short-lived non-blocking `curl` child, like the macmon probe, so a
+/// slow or missing network can never stall the UI loop.
+namespace istat
+
+@derive(std.Json)
+pub struct HourlyForecast {
+    pub time: str = "",
+    pub temp_c: f64 = 0.0,
+    pub code: u32 = 0u32,
+    pub precip_prob: f64 = 0.0,
+}
+
+@derive(std.Json)
+pub struct DailyForecast {
+    pub date: str = "",
+    pub code: u32 = 0u32,
+    pub high_c: f64 = 0.0,
+    pub low_c: f64 = 0.0,
+    pub precip_prob: f64 = 0.0,
+}
+
+@derive(std.Json)
+pub struct WeatherData {
+    pub available: bool = false,
+    pub status_key: str = "weather.idle",
+    pub temp_c: f64 = 0.0,
+    pub feels_c: f64 = 0.0,
+    pub humidity: f64 = 0.0,
+    pub wind_kmh: f64 = 0.0,
+    pub wind_deg: f64 = 0.0,
+    pub pressure_hpa: f64 = 0.0,
+    pub cloud_pct: f64 = 0.0,
+    pub precip_mm: f64 = 0.0,
+    pub code: u32 = 0u32,
+    pub high_c: f64 = 0.0,
+    pub low_c: f64 = 0.0,
+    pub precip_prob: f64 = 0.0,
+    pub sunrise: str = "",
+    pub sunset: str = "",
+    pub moon_phase_key: str = "moon.new",
+    pub moon_illum: f64 = 0.0,
+    pub location: str = "Budapest",
+    pub hourly: Vec<HourlyForecast> = [],
+    pub daily: Vec<DailyForecast> = [],
+}
+
+@derive(std.Default, std.Json)
+priv struct WmCurrent {
+    @std.Json(default: true) temperature_2m: f64,
+    @std.Json(default: true) relative_humidity_2m: f64,
+    @std.Json(default: true) apparent_temperature: f64,
+    @std.Json(default: true) precipitation: f64,
+    @std.Json(default: true) weather_code: f64,
+    @std.Json(default: true) cloud_cover: f64,
+    @std.Json(default: true) wind_speed_10m: f64,
+    @std.Json(default: true) wind_direction_10m: f64,
+    @std.Json(default: true) surface_pressure: f64,
+}
+
+@derive(std.Default, std.Json)
+priv struct WmHourly {
+    @std.Json(default: true) time: Vec<str>,
+    @std.Json(default: true) temperature_2m: Vec<f64>,
+    @std.Json(default: true) weather_code: Vec<f64>,
+    @std.Json(default: true) precipitation_probability: Vec<f64>,
+}
+
+@derive(std.Default, std.Json)
+priv struct WmDaily {
+    @std.Json(default: true) time: Vec<str>,
+    @std.Json(default: true) weather_code: Vec<f64>,
+    @std.Json(default: true) temperature_2m_max: Vec<f64>,
+    @std.Json(default: true) temperature_2m_min: Vec<f64>,
+    @std.Json(default: true) sunrise: Vec<str>,
+    @std.Json(default: true) sunset: Vec<str>,
+    @std.Json(default: true) precipitation_probability_max: Vec<f64>,
+}
+
+@derive(std.Default, std.Json)
+priv struct WmResponse {
+    @std.Json(default: true) current: WmCurrent,
+    @std.Json(default: true) hourly: WmHourly,
+    @std.Json(default: true) daily: WmDaily,
+}
+
+/// Synodic month (days) and the epoch of a known new moon (2000-01-06 18:14 UTC)
+/// expressed as days since the Unix epoch.
+const SYNODIC_DAYS: f64 = 29.530588853
+const NEW_MOON_REF_DAYS: f64 = 10962.7597
+
+/// Moon phase from a Unix timestamp: (localization key, illuminated percent).
+pub fn moon_phase(now_unix: u64) -> (str, f64) {
+    let days: f64 = now_unix.to_f64() / 86400.0
+    let phase: f64 = (days - NEW_MOON_REF_DAYS) / SYNODIC_DAYS
+    let wrapped: f64 = phase - std.f64.floor(phase)
+    let p: f64 = if wrapped < 0.0 { wrapped + 1.0 } else { wrapped }
+    let illum: f64 = (1.0 - std.f64.cos(p * 2.0 * 3.141592653589793)) * 50.0
+    let key: str = if p < 0.03 || p >= 0.97 { "moon.new".clone() }
+        else if p < 0.22 { "moon.waxing_crescent".clone() }
+        else if p < 0.28 { "moon.first_quarter".clone() }
+        else if p < 0.47 { "moon.waxing_gibbous".clone() }
+        else if p < 0.53 { "moon.full".clone() }
+        else if p < 0.72 { "moon.waning_gibbous".clone() }
+        else if p < 0.78 { "moon.last_quarter".clone() }
+        else { "moon.waning_crescent".clone() }
+    (key, illum)
+}
+
+fn time_part(iso: str) -> str {
+    let at: u64 = try { iso.find("T")? } catch { std.NotFound { .. } => iso.len() }
+    if at >= iso.len() { return iso.clone() }
+    let rest: str = iso[at + 1u64..].clone()
+    if rest.len() >= 5u64 { rest[0..5u64].clone() } else { rest }
+}
+
+fn date_part(iso: str) -> str {
+    let at: u64 = try { iso.find("T")? } catch { std.NotFound { .. } => iso.len() }
+    if at >= iso.len() { iso.clone() } else { iso[0..at].clone() }
+}
+
+fn clamp_u32(v: f64) -> u32 {
+    if v < 0.0 { 0u32 } else if v > 1000.0 { 1000u32 } else { v.to_u32() }
+}
+
+fn idx_f64(v: Vec<f64>, i: u64, fallback: f64) -> f64 {
+    if i < v.len() { v[i] } else { fallback }
+}
+
+/// Parses an Open-Meteo forecast response (current + next 5 hours + 4 days).
+pub fn weather_parse(text: str, now_unix: u64) -> Option<WeatherData> {
+    let trimmed: str = text.trim()
+    if !trimmed.starts_with("{") { return .None }
+    let r: WmResponse = try { std.json.decode<WmResponse>(trimmed)? } catch { std.json.Bad { .. } => return .None }
+    let (moon_key, moon_illum) = moon_phase(now_unix)
+    let highs: Vec<f64> = r.daily.temperature_2m_max.clone()
+    let lows: Vec<f64> = r.daily.temperature_2m_min.clone()
+    let probs: Vec<f64> = r.daily.precipitation_probability_max.clone()
+    let dtimes: Vec<str> = r.daily.time.clone()
+    let dcodes: Vec<f64> = r.daily.weather_code.clone()
+    let sunrises: Vec<str> = r.daily.sunrise.clone()
+    let sunsets: Vec<str> = r.daily.sunset.clone()
+    let high: f64 = if highs.len() > 0u64 { highs[0] } else { r.current.temperature_2m }
+    let low: f64 = if lows.len() > 0u64 { lows[0] } else { r.current.temperature_2m }
+    let prob: f64 = if probs.len() > 0u64 { probs[0] } else { 0.0 }
+    let sunrise: str = if sunrises.len() > 0u64 { time_part(sunrises[0].clone()) } else { "".clone() }
+    let sunset: str = if sunsets.len() > 0u64 { time_part(sunsets[0].clone()) } else { "".clone() }
+
+    let hourly: Vec<HourlyForecast> = []
+    let htimes: Vec<str> = r.hourly.time.clone()
+    let htemps: Vec<f64> = r.hourly.temperature_2m.clone()
+    let hcodes: Vec<f64> = r.hourly.weather_code.clone()
+    let hprobs: Vec<f64> = r.hourly.precipitation_probability.clone()
+    let hn: u64 = if htimes.len() < 5u64 { htimes.len() } else { 5u64 }
+    for i in 0..hn {
+        hourly.push(HourlyForecast {
+            time: time_part(htimes[i].clone()),
+            temp_c: idx_f64(htemps.clone(), i, 0.0),
+            code: clamp_u32(idx_f64(hcodes.clone(), i, 0.0)),
+            precip_prob: idx_f64(hprobs.clone(), i, 0.0),
+        })
+    }
+    let daily: Vec<DailyForecast> = []
+    let dn: u64 = if dtimes.len() < 4u64 { dtimes.len() } else { 4u64 }
+    for i in 0..dn {
+        daily.push(DailyForecast {
+            date: date_part(dtimes[i].clone()),
+            code: clamp_u32(idx_f64(dcodes.clone(), i, 0.0)),
+            high_c: idx_f64(highs.clone(), i, high),
+            low_c: idx_f64(lows.clone(), i, low),
+            precip_prob: idx_f64(probs.clone(), i, 0.0),
+        })
+    }
+
+    .Some(WeatherData {
+        available: true, status_key: "weather.ok".clone(),
+        temp_c: r.current.temperature_2m, feels_c: r.current.apparent_temperature,
+        humidity: r.current.relative_humidity_2m, wind_kmh: r.current.wind_speed_10m,
+        wind_deg: r.current.wind_direction_10m, pressure_hpa: r.current.surface_pressure,
+        cloud_pct: r.current.cloud_cover, precip_mm: r.current.precipitation,
+        code: clamp_u32(r.current.weather_code), high_c: high, low_c: low, precip_prob: prob,
+        sunrise, sunset, moon_phase_key: moon_key, moon_illum: moon_illum,
+        location: "Budapest".clone(), hourly, daily,
+    })
+}
+
+fn weather_url(lat: str, lon: str) -> str {
+    "https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,surface_pressure&hourly=temperature_2m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max&forecast_hours=5&forecast_days=4&timezone=auto&wind_speed_unit=kmh"
+}
+
+/// Non-blocking Open-Meteo fetch. One curl child per 10 minutes at most.
+pub struct WeatherProbe {
+    pub child: Option<std.sys.IoChild> = .None,
+    pub buf: std.bytes.Bytes = std.bytes.Bytes.new(),
+    pub pending: bool = false,
+    pub started_ns: u64 = 0u64,
+    pub data: WeatherData = WeatherData {},
+    pub last_ok_ns: u64 = 0u64,
+    pub site_name: str = "Budapest",
+    pub site_lat: str = "47.4979",
+    pub site_lon: str = "19.0402",
+}
+
+pub fn WeatherProbe.new() -> WeatherProbe {
+    WeatherProbe { child: .None, buf: std.bytes.Bytes.new(), pending: false, started_ns: 0u64, data: WeatherData {}, last_ok_ns: 0u64, site_name: "Budapest".clone(), site_lat: "47.4979".clone(), site_lon: "19.0402".clone() }
+}
+
+fn load_site(mut p: WeatherProbe) needs { HostStats } {
+    let spec: str = weather_site()
+    let parts: Vec<str> = spec.split("|")
+    if parts.len() >= 3u64 {
+        p.site_name = parts[0].clone()
+        p.site_lat = parts[1].clone()
+        p.site_lon = parts[2].clone()
+    }
+}
+
+pub fn WeatherProbe.start_job(mut p: WeatherProbe, now_ns: u64) needs { std.sys.Process, HostStats } {
+    load_site(mut p)
+    if p.pending { return }
+    let url: str = weather_url(p.site_lat.clone(), p.site_lon.clone())
+    let cmd: std.sys.Command = std.sys.Command {
+        program: "/usr/bin/curl", args: ["-sS", "--max-time", "8", url], cwd: "/", stdout: .Capture, stderr: .Null, timeout_ns: 0u64,
+    }
+    let child: std.sys.IoChild = try {
+        std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+    } catch {
+        std.sys.IoError { .. } => {
+            p.data.status_key = "weather.error".clone()
+            return
+        }
+    }
+    let old: Option<std.sys.IoChild> = std.mem.replace(mut p.child, .Some(child))
+    match move old { .Some(o) => o.abort(), .None => () }
+    p.buf = std.bytes.Bytes.new()
+    p.pending = true
+    p.started_ns = now_ns
+    p.data.status_key = "weather.loading".clone()
+}
+
+pub fn WeatherProbe.poll(mut p: WeatherProbe, now_ns: u64, now_unix: u64) needs { std.sys.Process } {
+    if !p.pending { return }
+    let held: Option<std.sys.IoChild> = std.mem.take(mut p.child)
+    let .Some(c) = held else { p.pending = false; return }
+    let chunk: std.bytes.Bytes = std.bytes.Bytes.with_capacity(65536)
+    let n: u64 = try { c.read_stdout_within(mut chunk, 0u64)? } catch { std.sys.IoError { .. } => 0u64 }
+    if n > 0u64 { p.buf.push_bytes(chunk.view_of()) }
+    let text: str = std.text.from_utf8_lossy(p.buf.view_of())
+    let parsed: Option<WeatherData> = if p.buf.len() > 0u64 { weather_parse(text, now_unix) } else { .None }
+    let timed_out: bool = now_ns > p.started_ns.saturating_add(11_000_000_000u64)
+    match parsed {
+        .Some(w) => {
+            p.data = w
+            p.data.location = p.site_name.clone()
+            p.last_ok_ns = now_ns
+            p.pending = false
+            p.buf = std.bytes.Bytes.new()
+            c.abort()
+        }
+        .None => {
+            if timed_out {
+                p.pending = false
+                p.data.status_key = if p.data.available { "weather.stale".clone() } else { "weather.error".clone() }
+                p.buf = std.bytes.Bytes.new()
+                c.abort()
+            } else {
+                let old: Option<std.sys.IoChild> = std.mem.replace(mut p.child, .Some(c))
+                match move old { .Some(o) => o.abort(), .None => () }
+            }
+        }
+    }
+}
+
+pub fn WeatherProbe.stop(move p: WeatherProbe) needs { std.sys.Process } {
+    match move p.child {
+        .Some(c) => c.abort(),
+        .None => (),
+    }
+}
+
+test "weather parse from open-meteo sample with hourly and daily" {
+    let sample: str = "{\"current\":{\"temperature_2m\":3.4,\"relative_humidity_2m\":81,\"apparent_temperature\":0.8,\"precipitation\":0.2,\"weather_code\":61,\"cloud_cover\":92,\"wind_speed_10m\":11.5,\"wind_direction_10m\":310,\"surface_pressure\":1008.2},\"hourly\":{\"time\":[\"2026-12-29T12:00\",\"2026-12-29T13:00\",\"2026-12-29T14:00\",\"2026-12-29T15:00\",\"2026-12-29T16:00\"],\"temperature_2m\":[4.0,4.6,5.0,4.4,3.9],\"weather_code\":[61,61,3,3,2],\"precipitation_probability\":[60,40,20,10,5]},\"daily\":{\"time\":[\"2026-12-29\",\"2026-12-30\",\"2026-12-31\",\"2027-01-01\"],\"weather_code\":[61,3,2,0],\"temperature_2m_max\":[5.2,6.0,4.1,2.0],\"temperature_2m_min\":[-1.4,0.0,-2.0,-4.0],\"sunrise\":[\"2026-12-29T07:31\",\"2026-12-30T07:31\",\"2026-12-31T07:31\",\"2027-01-01T07:31\"],\"sunset\":[\"2026-12-29T16:02\",\"2026-12-29T16:03\",\"2026-12-29T16:04\",\"2026-12-29T16:05\"],\"precipitation_probability_max\":[70,20,10,0]}}"
+    let w: WeatherData = weather_parse(sample, 1798531200u64) ?? WeatherData {}
+    assert w.available
+    assert w.code == 61u32
+    assert w.high_c == 5.2
+    assert w.low_c == -1.4
+    assert w.precip_prob == 70.0
+    assert w.sunrise == "07:31"
+    assert w.sunset == "16:02"
+    assert w.hourly.len() == 5u64
+    assert w.hourly[1].time == "13:00"
+    assert w.hourly[1].temp_c == 4.6
+    assert w.hourly[4].code == 2u32
+    assert w.daily.len() == 4u64
+    assert w.daily[1].date == "2026-12-30"
+    assert w.daily[1].high_c == 6.0
+    assert w.daily[3].low_c == -4.0
+    assert w.moon_illum >= 0.0 && w.moon_illum <= 100.0
+    assert weather_parse("nope", 0u64) is .None
+}
+
+test "moon phase cycle" {
+    // 2000-01-06 18:14 UTC is the reference new moon.
+    let (k, illum) = moon_phase(947182440u64)
+    assert k == "moon.new"
+    assert illum < 1.0
+    // Half a synodic month later is full moon.
+    let half: u64 = (SYNODIC_DAYS * 0.5 * 86400.0).to_u64()
+    let (k2, illum2) = moon_phase(947182440u64 + half)
+    assert k2 == "moon.full"
+    assert illum2 > 99.0
+}

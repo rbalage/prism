@@ -1,0 +1,142 @@
+/// Pure number formatting for the monitor. All rounding happens once, at the
+/// boundary, and values that round up into the next unit are promoted so labels
+/// like "1024.0 MB" can never appear.
+namespace istat
+
+fn round_nonneg(v: f64) -> u64 {
+    if v <= 0.0 { return 0u64 }
+    if v >= 1.0e15 { return 1_000_000_000_000_000u64 }
+    (v + 0.5).to_u64()
+}
+
+fn two_digits(v: u64) -> str {
+    if v < 10u64 { "0${v}" } else { "${v}" }
+}
+
+fn tenths_text(tenths: u64, unit: str) -> str {
+    "${tenths / 10u64}.${tenths % 10u64} ${unit}"
+}
+
+/// One-decimal value; promotes to the next unit when rounding reaches 1024.
+fn scaled_label(value: f64, unit: str) -> str {
+    let tenths: u64 = round_nonneg(value * 10.0)
+    if tenths >= 10_240u64 && unit == "MB" { return scaled_label(value / 1024.0, "GB") }
+    if tenths >= 10_240u64 && unit == "GB" { return scaled_label(value / 1024.0, "TB") }
+    if tenths >= 10_240u64 && unit == "KB" { return scaled_label(value / 1024.0, "MB") }
+    tenths_text(tenths, unit)
+}
+
+pub fn percent_label(value: f32) -> str {
+    let v: f64 = if value <= 0.0 { 0.0 } else if value >= 999.0 { 999.0 } else { value.to_f64() }
+    "${round_nonneg(v)}%"
+}
+
+pub fn ratio_percent_label(ratio: f64) -> str {
+    percent_label((ratio * 100.0).to_f32())
+}
+
+/// Human-readable byte quantities (binary units, one decimal above KB).
+pub fn bytes_label(bytes: u64) -> str {
+    let b: f64 = bytes.to_f64()
+    if b >= 1_048_576.0 {
+        let mb: f64 = b / 1_048_576.0
+        // 10,485,760 MB rounds into the GB tier; let the helper promote first.
+        let tenths_mb: u64 = round_nonneg(mb * 10.0)
+        if tenths_mb >= 10_240u64 { return scaled_label(mb / 1024.0, "GB") }
+        let tenths_gb: u64 = round_nonneg(mb / 1024.0 * 10.0)
+        if mb >= 1024.0 && tenths_gb >= 10_240u64 { return scaled_label(mb / 1_048_576.0, "TB") }
+        tenths_text(tenths_mb, "MB")
+    } else if b >= 1024.0 {
+        let kb: u64 = round_nonneg(b / 1024.0)
+        if kb >= 1024u64 { return scaled_label(b / 1_048_576.0, "MB") }
+        "${kb} KB"
+    } else {
+        "${bytes} B"
+    }
+}
+
+/// Byte rate with the same tiering as `bytes_label`, suffixed with "/s".
+pub fn rate_label(bytes_per_second: f64) -> str {
+    if bytes_per_second != bytes_per_second || bytes_per_second <= 0.0 { return "0 B/s".clone() }
+    if bytes_per_second >= 1_048_576.0 {
+        let mb: f64 = bytes_per_second / 1_048_576.0
+        let tenths_mb: u64 = round_nonneg(mb * 10.0)
+        if tenths_mb >= 10_240u64 { return "${scaled_label(mb / 1024.0, "GB")}/s".clone() }
+        "${tenths_text(tenths_mb, "MB")}/s".clone()
+    } else if bytes_per_second >= 1024.0 {
+        let kb: u64 = round_nonneg(bytes_per_second / 1024.0)
+        if kb >= 1024u64 { return "${scaled_label(bytes_per_second / 1_048_576.0, "MB")}/s".clone() }
+        "${kb} KB/s".clone()
+    } else {
+        "${round_nonneg(bytes_per_second)} B/s".clone()
+    }
+}
+
+/// Power in W with a mW tier below one watt, and kW above 999.95 W.
+pub fn watts_label(milliwatts: f64) -> str {
+    if milliwatts != milliwatts || milliwatts <= 0.0 { return "0 mW".clone() }
+    if milliwatts < 999.5 { return "${round_nonneg(milliwatts)} mW".clone() }
+    let watts: f64 = milliwatts / 1000.0
+    let tenths: u64 = round_nonneg(watts * 10.0)
+    if tenths >= 10_000u64 {
+        let kw_hundredths: u64 = round_nonneg(watts / 1000.0 * 100.0)
+        return "${kw_hundredths / 100u64}.${two_digits(kw_hundredths % 100u64)} kW".clone()
+    }
+    tenths_text(tenths, "W")
+}
+
+/// Frequency with GHz above 1000 MHz.
+pub fn freq_label(mhz: f64) -> str {
+    if mhz != mhz || mhz <= 0.0 { return "—".clone() }
+    if mhz >= 1000.0 {
+        let hundredths: u64 = round_nonneg(mhz / 1000.0 * 100.0)
+        "${hundredths / 100u64}.${two_digits(hundredths % 100u64)} GHz"
+    } else {
+        "${round_nonneg(mhz)} MHz"
+    }
+}
+
+/// Degree Celsius with one decimal, e.g. "58.5°".
+pub fn celsius_label(celsius: f64) -> str {
+    if celsius != celsius || celsius <= -100.0 { return "—".clone() }
+    let tenths: u64 = round_nonneg(celsius * 10.0)
+    "${tenths / 10u64}.${tenths % 10u64}°"
+}
+
+test "percent rounding" {
+    assert percent_label(12.4) == "12%"
+    assert percent_label(12.6) == "13%"
+    assert percent_label(-3.0) == "0%"
+    assert ratio_percent_label(0.6) == "60%"
+}
+
+test "byte labels promote at unit boundaries" {
+    assert bytes_label(0u64) == "0 B"
+    assert bytes_label(1_073_741_824u64) == "1.0 GB"
+    assert bytes_label(1_048_576u64) == "1.0 MB"
+    assert bytes_label(1_073_741_823u64) == "1.0 GB"
+    assert bytes_label(1023u64) == "1023 B"
+    assert bytes_label(1024u64) == "1 KB"
+    assert bytes_label(1_099_511_627_776u64) == "1.0 TB"
+    assert bytes_label(2_147_483_647u64) == "2.0 GB"
+}
+
+test "rate labels promote and reject NaN" {
+    assert rate_label(1_024.0) == "1 KB/s"
+    assert rate_label(1_073_741_823.0) == "1.0 GB/s"
+    assert rate_label(0.0) == "0 B/s"
+    let nan: f64 = 0.0 / 0.0
+    assert rate_label(nan) == "0 B/s"
+}
+
+test "power and frequency labels" {
+    assert watts_label(61_110.0) == "61.1 W"
+    assert watts_label(500.0) == "500 mW"
+    assert watts_label(1_500.0) == "1.5 W"
+    assert watts_label(999_960.0) == "1.00 kW"
+    assert watts_label(0.0) == "0 mW"
+    assert freq_label(3850.0) == "3.85 GHz"
+    assert freq_label(950.0) == "950 MHz"
+    assert freq_label(3050.0) == "3.05 GHz"
+    assert celsius_label(58.49) == "58.5°"
+}

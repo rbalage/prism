@@ -1,0 +1,3326 @@
+// Prism UI bridge — AppKit status item, popover panel and custom-drawn views.
+// Blood sends one JSON snapshot; this file lays it out, localizes labels and
+// reports user actions back through a single integer event channel.
+#import <AppKit/AppKit.h>
+#import <ServiceManagement/ServiceManagement.h>
+#import <UserNotifications/UserNotifications.h>
+#include <math.h>
+#include <signal.h>
+#include <stdint.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#pragma mark - Localization
+
+static BOOL PZIsHungarian(void);
+
+static NSDictionary<NSString *, NSString *> *PZStrings(void) {
+    static NSDictionary<NSString *, NSString *> *en = nil;
+    static NSDictionary<NSString *, NSString *> *hu = nil;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        en = @{
+            @"overview": @"Overview", @"cpu": @"CPU", @"memory": @"Memory", @"disk": @"Disk",
+            @"network": @"Network", @"gpu": @"GPU", @"battery": @"Battery", @"sensors": @"Sensors",
+            @"power": @"Power",
+            @"load.average": @"LOAD AVERAGE", @"cores": @"CORES", @"cores.value": @"%lu cores",
+            @"cores.split": @"%luP + %luE", @"pcores": @"P-cores", @"ecores": @"E-cores",
+            @"cpu.history": @"CPU USAGE — LAST 60 s", @"percore": @"PER-CORE USAGE",
+            @"top.cpu": @"TOP PROCESSES BY CPU", @"top.memory": @"TOP PROCESSES BY MEMORY",
+            @"used": @"Used", @"of": @"of %@", @"memory.breakdown": @"MEMORY BREAKDOWN",
+            @"memory.history": @"MEMORY USED — LAST 60 s", @"swap": @"Swap", @"swap.used": @"Swap used",
+            @"app": @"App", @"wired": @"Wired", @"compressed": @"Compressed", @"cached": @"Cached",
+            @"free": @"Free", @"pressure": @"Pressure", @"pressure.normal": @"Normal",
+            @"pressure.warning": @"Warning", @"pressure.critical": @"Critical",
+            @"capacity": @"CAPACITY", @"free.of": @"%@ free of %@", @"used.bytes": @"Used %@",
+            @"free.bytes": @"Free %@", @"disk.activity": @"DISK ACTIVITY", @"read": @"Read", @"write": @"Write",
+            @"disk.history": @"READ / WRITE — LAST 60 s", @"io.totals": @"I/O TOTALS",
+            @"read.total": @"Read since launch", @"write.total": @"Written since launch",
+            @"capacity.total": @"Capacity", @"available": @"Available",
+            @"network.bandwidth": @"BANDWIDTH — LAST 60 s", @"download": @"Download", @"upload": @"Upload",
+            @"network.details": @"CONNECTION", @"ip.address": @"IP address", @"interfaces": @"Interfaces",
+            @"interfaces.value": @"%d active", @"received.total": @"Received since boot",
+            @"sent.total": @"Sent since boot",
+            @"gpu.renderer": @"Renderer", @"gpu.tiler": @"Tiler", @"gpu.temp": @"Temperature",
+            @"gpu.freq": @"Frequency", @"gpu.history": @"GPU USAGE — LAST 60 s",
+            @"gpu.memory": @"GPU MEMORY", @"gpu.inuse": @"In use", @"gpu.allocated": @"Allocated",
+            @"gpu.unavailable": @"No GPU accelerator found",
+            @"gpu.unavailable.sub": @"IOAccelerator did not report performance statistics.",
+            @"battery.charging": @"Charging", @"battery.charged": @"Charged",
+            @"battery.ac": @"On AC power", @"battery.discharging": @"Discharging",
+            @"battery.unknown": @"Battery", @"battery.history": @"BATTERY LEVEL — LAST 60 s",
+            @"battery.details": @"BATTERY DETAILS", @"time.remaining": @"Time remaining",
+            @"health": @"Health", @"cycles": @"Cycle count", @"source": @"Power source",
+            @"state": @"State", @"battery.none": @"Running on AC power",
+            @"battery.none.sub": @"No battery was detected on this Mac.",
+            @"temps": @"TEMPERATURES", @"cpu.avg": @"CPU average", @"gpu.avg": @"GPU average",
+            @"temps.need.macmon": @"Temperatures need macmon",
+            @"fans": @"FAN %d", @"fan.actual": @"%d RPM", @"fan.target": @"Target %d RPM",
+            @"fan.range": @"Range %d–%d RPM", @"fan.auto": @"Auto", @"fan.quiet": @"Quiet",
+            @"fan.balanced": @"Balanced", @"fan.max": @"Max",
+            @"fan.ready": @"Fan control is ready", @"fan.updated": @"Fan target updated",
+            @"fan.write_failed": @"Fan control is not supported on this Mac",
+            @"fan.unsupported": @"SMC is not available", @"fan.no_sensor": @"No fan sensors found",
+            @"fan.range_unknown": @"Fan range is unknown — nothing was written",
+            @"macmon.ok": @"Power data from macmon", @"macmon.missing": @"macmon is not installed",
+            @"macmon.failed": @"macmon did not return a sample", @"macmon.waiting": @"Sampling power…",
+            @"power.idle": @"Waiting for first power sample", @"power.unavailable": @"Power metrics unavailable",
+            @"power.install": @"Install with: brew install macmon",
+            @"power.chip": @"CHIP POWER", @"power.clock": @"CLOCK & ACTIVITY", @"sys.short": @"Sys", @"total": @"Total",
+            @"power.history": @"CHIP POWER — LAST 60 s", @"system": @"System",
+            @"cpu.active": @"CPU active", @"gpu.active": @"GPU active",
+            @"uptime": @"Up %@", @"updated": @"Updated", @"paused": @"Paused",
+            @"loading": @"Waiting for first sample…",
+            @"pause": @"Pause monitoring", @"resume": @"Resume monitoring", @"refresh": @"Refresh now",
+            @"settings": @"Settings", @"quit": @"Quit Prism", @"about": @"About Prism",
+            @"appearance": @"Appearance", @"appearance.system": @"System", @"appearance.light": @"Light",
+            @"appearance.dark": @"Dark", @"temperature": @"Temperature", @"celsius": @"Celsius (°C)",
+            @"fahrenheit": @"Fahrenheit (°F)", @"login": @"Launch at Login", @"refresh.menu": @"Refresh Now",
+            @"pause.menu": @"Pause Monitoring", @"resume.menu": @"Resume Monitoring",
+            @"about.body": @"Prism %@ — a fast menu-bar system monitor.\nCPU, memory, disk, network, GPU, power, battery and sensors.",
+            @"no.processes": @"No process data", @"ane": @"ANE", @"of.one": @"of %@", @"unit.cores": @"cores",
+            @"no.data": @"No data", @"macmon.missing.short": @"No macmon", @"macmon.failed.short": @"macmon error",
+            @"macmon.waiting.short": @"Waiting…", @"power.idle.short": @"Waiting…", @"macmon.ok.short": @"macmon",
+            @"fan.readonly.hint": @"Fan control is read-only in the SMC endpoint.",
+            @"hist.loading": @"Collecting samples…",
+
+            @"weather": @"Weather", @"weather.current": @"Weather", @"weather.conditions": @"CONDITIONS",
+            @"feels.like": @"Feels like %@", @"high.low": @"High %@ · Low %@", @"wind": @"Wind",
+            @"humidity": @"Humidity", @"weather.pressure": @"Pressure", @"cloud.cover": @"Cloud cover",
+            @"precipitation": @"Precipitation", @"rain.chance": @"Rain chance", @"sun.moon": @"SUN & MOON",
+            @"sunrise": @"Sunrise", @"sunset": @"Sunset", @"moon": @"Moon", @"moon.illum": @"%@ illuminated",
+            @"weather.unavailable": @"Weather unavailable", @"weather.idle": @"Waiting for weather data",
+            @"weather.loading": @"Fetching forecast…", @"weather.error": @"Could not fetch the forecast",
+            @"weather.stale": @"Showing last forecast", @"weather.ok": @"Open-Meteo · Budapest",
+            @"wmo.clear": @"Clear sky", @"wmo.partly": @"Partly cloudy", @"wmo.overcast": @"Overcast",
+            @"wmo.fog": @"Fog", @"wmo.drizzle": @"Drizzle", @"wmo.rain": @"Rain", @"wmo.snow": @"Snow",
+            @"wmo.showers": @"Rain showers", @"wmo.snow_showers": @"Snow showers", @"wmo.storm": @"Thunderstorm",
+            @"wmo.unknown": @"Unknown conditions",
+            @"moon.new": @"New moon", @"moon.waxing_crescent": @"Waxing crescent", @"moon.first_quarter": @"First quarter",
+            @"moon.waxing_gibbous": @"Waxing gibbous", @"moon.full": @"Full moon", @"moon.waning_gibbous": @"Waning gibbous",
+            @"moon.last_quarter": @"Last quarter", @"moon.waning_crescent": @"Waning crescent",
+            @"clock": @"Clock", @"date.time": @"DATE & TIME", @"world.clocks": @"WORLD CLOCKS", @"calendar": @"CALENDAR",
+            @"city.london": @"London", @"city.newyork": @"New York", @"city.losangeles": @"Los Angeles",
+            @"city.tokyo": @"Tokyo", @"city.sydney": @"Sydney",
+            @"rules": @"Alerts", @"alerts.rules": @"ALERTS & RULES",
+            @"alerts.sub": @"An alert fires when a metric stays past its limit. Each rule has a five-minute cooldown.",
+            @"rule.cpu": @"CPU usage", @"rule.cpu.desc": @"Above 90% for 10 seconds",
+            @"rule.memory": @"Memory pressure", @"rule.memory.desc": @"Warning or critical for 10 seconds",
+            @"rule.disk": @"Disk space", @"rule.disk.desc": @"Less than 8% free for 30 seconds",
+            @"rule.battery": @"Battery level", @"rule.battery.desc": @"Below 20% while discharging for 30 seconds",
+            @"rule.temperature": @"Temperature", @"rule.temperature.desc": @"95 °C or higher for 10 seconds",
+            @"rule.ok": @"OK", @"rule.active": @"Over limit", @"rule.value.free": @"%@ free",
+            @"alerts.enable": @"Enable Alerts",
+            @"notify.cpu.title": @"High CPU usage", @"notify.cpu.body": @"CPU usage is %@.",
+            @"notify.memory.title": @"Memory pressure", @"notify.memory.body": @"Memory pressure is %@.",
+            @"notify.disk.title": @"Low disk space", @"notify.disk.body": @"%@ free on the boot volume.",
+            @"notify.battery.title": @"Low battery", @"notify.battery.body": @"%@ remaining.",
+            @"notify.temp.title": @"High temperature", @"notify.temp.body": @"Sensor reading is %@.",
+            @"smart": @"SMART", @"smart.verified": @"Verified", @"smart.failing": @"Failing",
+            @"smart.not_supported": @"Not supported", @"smart.unknown": @"Unknown", @"smart.checking": @"Checking…",
+            @"smart.unavailable": @"Unavailable",
+            @"bt.accessories": @"BLUETOOTH ACCESSORIES", @"bt.none": @"No Bluetooth accessories with a battery",
+            @"weather.next.hours": @"NEXT HOURS", @"weather.next.days": @"NEXT DAYS", @"forecast": @"FORECAST",
+            @"public.ip": @"Public IP", @"ping": @"Latency", @"connection": @"Internet",
+            @"net.online": @"Online", @"net.offline": @"Offline", @"net.checking": @"Checking…",
+            @"net.stale": @"Last known (offline)", @"city.budapest": @"Budapest",
+            @"alerts.sub.fmt": @"An alert fires when a metric stays past its limit. Cooldown: %@ minutes.",
+            @"rule.cpu.desc.fmt": @"Above %@ for %llu s", @"rule.mem.desc.fmt": @"Warning or critical for %llu s",
+            @"rule.disk.desc.fmt": @"Less than %@ free for %llu s", @"rule.bat.desc.fmt": @"Below %@ while discharging for %llu s",
+            @"rule.temp.desc.fmt": @"%@ or higher for %llu s",
+            @"weather.location": @"Weather Location", @"rules.menu": @"Rules",
+            @"rule.thr.cpu": @"CPU threshold", @"rule.thr.disk": @"Disk free threshold",
+            @"rule.thr.battery": @"Battery threshold", @"rule.thr.temp": @"Temperature threshold",
+            @"rule.thr.cooldown": @"Cooldown", @"rule.minutes": @"%d min", @"menubar": @"Menu Bar",
+            @"menubar.cpuram": @"CPU + Memory", @"menubar.cpu": @"CPU only", @"menubar.ram": @"Memory only",
+            @"menubar.all": @"CPU + Memory + Network",
+            @"sensors.extra": @"POWER & CLOCKS", @"sensors.pcores": @"P-cores", @"sensors.ecores": @"E-cores",
+            @"sensors.gpuclock": @"GPU clock", @"sensors.cpuactive": @"CPU active", @"sensors.gpuactive": @"GPU active",
+            @"sensors.allpower": @"All power", @"all": @"All", @"ram": @"RAM",
+        };
+        hu = @{
+            @"overview": @"Áttekintés", @"cpu": @"CPU", @"memory": @"Memória", @"disk": @"Lemez",
+            @"network": @"Hálózat", @"gpu": @"GPU", @"battery": @"Akkumulátor", @"sensors": @"Érzékelők",
+            @"power": @"Energia",
+            @"load.average": @"TERHELÉS", @"cores": @"MAGOK", @"cores.value": @"%lu mag",
+            @"cores.split": @"%luP + %luE", @"pcores": @"P-magok", @"ecores": @"E-magok",
+            @"cpu.history": @"CPU-HASZNÁLAT — UTOLSÓ 60 s", @"percore": @"MAGONKÉNTI HASZNÁLAT",
+            @"top.cpu": @"LEGNAGYOBB CPU-FOGYASZTÓK", @"top.memory": @"LEGNAGYOBB MEMÓRIAFOGYASZTÓK",
+            @"used": @"Használt", @"of": @"%@ / %@", @"memory.breakdown": @"MEMÓRIA-FELBONTÁS",
+            @"memory.history": @"MEMÓRIAHASZNÁLAT — UTOLSÓ 60 s", @"swap": @"Swap", @"swap.used": @"Swap használt",
+            @"app": @"App", @"wired": @"Wired", @"compressed": @"Tömörített", @"cached": @"Gyorsítótár",
+            @"free": @"Szabad", @"pressure": @"Terhelés", @"pressure.normal": @"Normál",
+            @"pressure.warning": @"Figyelmeztetés", @"pressure.critical": @"Kritikus",
+            @"capacity": @"KAPACITÁS", @"free.of": @"%@ szabad / %@", @"used.bytes": @"Használt: %@",
+            @"free.bytes": @"Szabad: %@", @"disk.activity": @"LEMEZAKTIVITÁS", @"read": @"Olvasás", @"write": @"Írás",
+            @"disk.history": @"OLVASÁS / ÍRÁS — UTOLSÓ 60 s", @"io.totals": @"I/O ÖSSZESEN",
+            @"read.total": @"Olvasás indulás óta", @"write.total": @"Írás indulás óta",
+            @"capacity.total": @"Kapacitás", @"available": @"Elérhető",
+            @"network.bandwidth": @"SÁVSZÉLESSÉG — UTOLSÓ 60 s", @"download": @"Letöltés", @"upload": @"Feltöltés",
+            @"network.details": @"KAPCSOLAT", @"ip.address": @"IP-cím", @"interfaces": @"Interfészek",
+            @"interfaces.value": @"%d aktív", @"received.total": @"Fogadva indulás óta",
+            @"sent.total": @"Küldve indulás óta",
+            @"gpu.renderer": @"Renderer", @"gpu.tiler": @"Tiler", @"gpu.temp": @"Hőmérséklet",
+            @"gpu.freq": @"Frekvencia", @"gpu.history": @"GPU-HASZNÁLAT — UTOLSÓ 60 s",
+            @"gpu.memory": @"GPU-MEMÓRIA", @"gpu.inuse": @"Használatban", @"gpu.allocated": @"Lefoglalva",
+            @"gpu.unavailable": @"Nem található GPU-gyorsító",
+            @"gpu.unavailable.sub": @"Az IOAccelerator nem szolgáltatott teljesítményadatokat.",
+            @"battery.charging": @"Töltés", @"battery.charged": @"Feltöltve",
+            @"battery.ac": @"Hálózatról", @"battery.discharging": @"Merülés",
+            @"battery.unknown": @"Akkumulátor", @"battery.history": @"AKKUMULÁTOR — UTOLSÓ 60 s",
+            @"battery.details": @"AKKUMULÁTOR RÉSZLETEI", @"time.remaining": @"Hátralévő idő",
+            @"health": @"Állapot", @"cycles": @"Töltési ciklusok", @"source": @"Energiaforrás",
+            @"state": @"Állapot", @"battery.none": @"Hálózati tápellátás",
+            @"battery.none.sub": @"Ezen a Macen nincs akkumulátor.",
+            @"temps": @"HŐMÉRSÉKLETEK", @"cpu.avg": @"CPU átlag", @"gpu.avg": @"GPU átlag",
+            @"temps.need.macmon": @"A hőmérséklethez macmon kell",
+            @"fans": @"%d. VENTILÁTOR", @"fan.actual": @"%d RPM", @"fan.target": @"Cél %d RPM",
+            @"fan.range": @"Tartomány %d–%d RPM", @"fan.auto": @"Auto", @"fan.quiet": @"Halk",
+            @"fan.balanced": @"Közepes", @"fan.max": @"Max",
+            @"fan.ready": @"A ventilátorvezérlés kész", @"fan.updated": @"A ventilátor célértéke frissítve",
+            @"fan.write_failed": @"Ezen a Macen a ventilátorvezérlés nem támogatott",
+            @"fan.unsupported": @"Az SMC nem érhető el", @"fan.no_sensor": @"Nem találhatók ventilátorok",
+            @"fan.range_unknown": @"A ventilátor tartománya ismeretlen — nem történt írás",
+            @"macmon.ok": @"Energiaadatok a macmonból", @"macmon.missing": @"A macmon nincs telepítve",
+            @"macmon.failed": @"A macmon nem adott mintát", @"macmon.waiting": @"Energiamérés…",
+            @"power.idle": @"Várakozás az első energiamintára", @"power.unavailable": @"Nincs energiaadat",
+            @"power.install": @"Telepítés: brew install macmon",
+            @"power.chip": @"CHIP-ENERGIA", @"power.clock": @"ÓRAJEL ÉS AKTIVITÁS", @"sys.short": @"Rendsz.", @"total": @"Összesen",
+            @"power.history": @"CHIP-ENERGIA — UTOLSÓ 60 s", @"system": @"Rendszer",
+            @"cpu.active": @"CPU aktív", @"gpu.active": @"GPU aktív",
+            @"uptime": @"Üzemidő: %@", @"updated": @"Frissítve", @"paused": @"Szüneteltetve",
+            @"loading": @"Várakozás az első mintára…",
+            @"pause": @"Megfigyelés szüneteltetése", @"resume": @"Megfigyelés folytatása", @"refresh": @"Frissítés most",
+            @"settings": @"Beállítások", @"quit": @"Prism bezárása", @"about": @"A Prism névjegye",
+            @"appearance": @"Megjelenés", @"appearance.system": @"Rendszer", @"appearance.light": @"Világos",
+            @"appearance.dark": @"Sötét", @"temperature": @"Hőmérséklet", @"celsius": @"Celsius (°C)",
+            @"fahrenheit": @"Fahrenheit (°F)", @"login": @"Indítás bejelentkezéskor", @"refresh.menu": @"Frissítés most",
+            @"pause.menu": @"Megfigyelés szüneteltetése", @"resume.menu": @"Megfigyelés folytatása",
+            @"about.body": @"Prism %@ — gyors menüsávos rendszerfigyelő.\nCPU, memória, lemez, hálózat, GPU, energia, akkumulátor és érzékelők.",
+            @"no.processes": @"Nincs folyamatadat", @"ane": @"ANE", @"of.one": @"%@", @"unit.cores": @"mag",
+            @"no.data": @"Nincs adat", @"macmon.missing.short": @"Nincs macmon", @"macmon.failed.short": @"macmon hiba",
+            @"macmon.waiting.short": @"Várakozás…", @"power.idle.short": @"Várakozás…", @"macmon.ok.short": @"macmon",
+            @"fan.readonly.hint": @"Az SMC-végpont csak olvasható.",
+            @"hist.loading": @"Minták gyűjtése…",
+
+            @"weather": @"Időjárás", @"weather.current": @"Időjárás", @"weather.conditions": @"KÖRÜLMÉNYEK",
+            @"feels.like": @"Hőérzet: %@", @"high.low": @"Max %@ · Min %@", @"wind": @"Szél",
+            @"humidity": @"Páratartalom", @"weather.pressure": @"Légnyomás", @"cloud.cover": @"Felhőzet",
+            @"precipitation": @"Csapadék", @"rain.chance": @"Eső esélye", @"sun.moon": @"NAP ÉS HOLD",
+            @"sunrise": @"Napkelte", @"sunset": @"Napnyugta", @"moon": @"Hold", @"moon.illum": @"%@ megvilágítva",
+            @"weather.unavailable": @"Nincs időjárásadat", @"weather.idle": @"Várakozás időjárásadatra",
+            @"weather.loading": @"Előrejelzés letöltése…", @"weather.error": @"Nem sikerült letölteni az előrejelzést",
+            @"weather.stale": @"Utolsó előrejelzés", @"weather.ok": @"Open-Meteo · Budapest",
+            @"wmo.clear": @"Derült", @"wmo.partly": @"Részben felhős", @"wmo.overcast": @"Borult",
+            @"wmo.fog": @"Köd", @"wmo.drizzle": @"Szitálás", @"wmo.rain": @"Eső", @"wmo.snow": @"Hó",
+            @"wmo.showers": @"Zápor", @"wmo.snow_showers": @"Hózápor", @"wmo.storm": @"Zivatar",
+            @"wmo.unknown": @"Ismeretlen időjárás",
+            @"moon.new": @"Újhold", @"moon.waxing_crescent": @"Növő sarló", @"moon.first_quarter": @"Első negyed",
+            @"moon.waxing_gibbous": @"Növő domború", @"moon.full": @"Telihold", @"moon.waning_gibbous": @"Fogyó domború",
+            @"moon.last_quarter": @"Utolsó negyed", @"moon.waning_crescent": @"Fogyó sarló",
+            @"clock": @"Óra", @"date.time": @"DÁTUM ÉS IDŐ", @"world.clocks": @"VILÁGÓRÁK", @"calendar": @"NAPTÁR",
+            @"city.london": @"London", @"city.newyork": @"New York", @"city.losangeles": @"Los Angeles",
+            @"city.tokyo": @"Tokió", @"city.sydney": @"Sydney",
+            @"rules": @"Értesítések", @"alerts.rules": @"ÉRTESÍTÉSEK ÉS SZABÁLYOK",
+            @"alerts.sub": @"Az értesítés akkor jön, ha egy érték tartósan átlépi a korlátot. Minden szabálynak 5 perces szünete van.",
+            @"rule.cpu": @"CPU-használat", @"rule.cpu.desc": @"90% felett 10 másodpercig",
+            @"rule.memory": @"Memórianyomás", @"rule.memory.desc": @"Figyelmeztetés vagy kritikus 10 másodpercig",
+            @"rule.disk": @"Lemezhely", @"rule.disk.desc": @"Kevesebb mint 8% szabad 30 másodpercig",
+            @"rule.battery": @"Akkumulátor", @"rule.battery.desc": @"20% alatt merülés közben 30 másodpercig",
+            @"rule.temperature": @"Hőmérséklet", @"rule.temperature.desc": @"95 °C vagy magasabb 10 másodpercig",
+            @"rule.ok": @"Rendben", @"rule.active": @"Korlát felett", @"rule.value.free": @"%@ szabad",
+            @"alerts.enable": @"Értesítések engedélyezése",
+            @"notify.cpu.title": @"Magas CPU-használat", @"notify.cpu.body": @"A CPU-használat %@.",
+            @"notify.memory.title": @"Memórianyomás", @"notify.memory.body": @"A memórianyomás: %@.",
+            @"notify.disk.title": @"Kevés szabad lemezhely", @"notify.disk.body": @"%@ szabad a rendszerköteten.",
+            @"notify.battery.title": @"Alacsony akkumulátor", @"notify.battery.body": @"%@ maradt.",
+            @"notify.temp.title": @"Magas hőmérséklet", @"notify.temp.body": @"Az érzékelő értéke: %@.",
+            @"smart": @"SMART", @"smart.verified": @"Ellenőrzött", @"smart.failing": @"Hibás",
+            @"smart.not_supported": @"Nem támogatott", @"smart.unknown": @"Ismeretlen", @"smart.checking": @"Ellenőrzés…",
+            @"smart.unavailable": @"Nem elérhető",
+            @"bt.accessories": @"BLUETOOTH-KELLÉKEK", @"bt.none": @"Nincs akkumulátoros Bluetooth-kellék",
+            @"weather.next.hours": @"KÖVETKEZŐ ÓRÁK", @"weather.next.days": @"KÖVETKEZŐ NAPOK", @"forecast": @"ELŐREJELZÉS",
+            @"public.ip": @"Nyilvános IP", @"ping": @"Késleltetés", @"connection": @"Internet",
+            @"net.online": @"Online", @"net.offline": @"Offline", @"net.checking": @"Ellenőrzés…",
+            @"net.stale": @"Utolsó ismert (offline)", @"city.budapest": @"Budapest",
+            @"alerts.sub.fmt": @"Az értesítés akkor jön, ha egy érték tartósan átlépi a korlátot. Szünet: %@ perc.",
+            @"rule.cpu.desc.fmt": @"%@ felett %llu mp-ig", @"rule.mem.desc.fmt": @"Figyelmeztetés vagy kritikus %llu mp-ig",
+            @"rule.disk.desc.fmt": @"Kevesebb mint %@ szabad %llu mp-ig", @"rule.bat.desc.fmt": @"%@ alatt merüléskor %llu mp-ig",
+            @"rule.temp.desc.fmt": @"%@ vagy magasabb %llu mp-ig",
+            @"weather.location": @"Időjárás helye", @"rules.menu": @"Szabályok",
+            @"rule.thr.cpu": @"CPU-küszöb", @"rule.thr.disk": @"Szabad lemez küszöb",
+            @"rule.thr.battery": @"Akkumulátor küszöb", @"rule.thr.temp": @"Hőmérséklet küszöb",
+            @"rule.thr.cooldown": @"Szünet", @"rule.minutes": @"%d perc", @"menubar": @"Menüsáv",
+            @"menubar.cpuram": @"CPU + memória", @"menubar.cpu": @"Csak CPU", @"menubar.ram": @"Csak memória",
+            @"menubar.all": @"CPU + memória + hálózat",
+            @"sensors.extra": @"ENERGIA ÉS ÓRAJELEK", @"sensors.pcores": @"P-magok", @"sensors.ecores": @"E-magok",
+            @"sensors.gpuclock": @"GPU órajel", @"sensors.cpuactive": @"CPU aktív", @"sensors.gpuactive": @"GPU aktív",
+            @"sensors.allpower": @"Összes energia", @"all": @"Összes", @"ram": @"RAM",
+        };
+    });
+    return PZIsHungarian() ? hu : en;
+}
+
+static BOOL PZIsHungarian(void) {
+    static int cached = -1;
+    if (cached < 0) {
+        NSString *env = NSProcessInfo.processInfo.environment[@"PRISM_LANG"];
+        NSString *override = [[NSUserDefaults standardUserDefaults] stringForKey:@"PZLanguage"];
+        NSString *lang = env.length > 0 ? env : (override.length > 0 ? override : [NSLocale preferredLanguages].firstObject);
+        cached = [lang.lowercaseString hasPrefix:@"hu"] ? 1 : 0;
+    }
+    return cached == 1;
+}
+
+static NSString *PZLoc(NSString *key) {
+    if (key.length == 0) return @"";
+    NSString *value = PZStrings()[key];
+    return value ?: key;
+}
+
+static NSString *PZLocFormat(NSString *key, ...) {
+    NSString *fmt = PZLoc(key);
+    va_list args;
+    va_start(args, key);
+    NSString *out = [[NSString alloc] initWithFormat:fmt arguments:args];
+    va_end(args);
+    return out;
+}
+
+#pragma mark - Appearance and formatters
+
+static NSColor *PZRGB(CGFloat r, CGFloat g, CGFloat b, CGFloat a) {
+    return [NSColor colorWithSRGBRed:r green:g blue:b alpha:a];
+}
+
+static NSColor *PZDynamic(NSColor *(^make)(BOOL dark)) {
+    return [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *appearance) {
+        BOOL dark = [[appearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] isEqualToString:NSAppearanceNameDarkAqua];
+        return make(dark);
+    }];
+}
+
+typedef NS_ENUM(NSInteger, PZAccentKind) {
+    PZAccentCPU = 0, PZAccentMemory, PZAccentNetwork, PZAccentDisk, PZAccentGPU,
+    PZAccentBattery, PZAccentPower, PZAccentTemperature, PZAccentNeutral,
+};
+
+static NSColor *PZAccent(PZAccentKind kind) {
+    switch (kind) {
+        case PZAccentCPU: return PZDynamic(^NSColor *(BOOL d){ return d ? PZRGB(0.42, 0.92, 0.56, 1) : PZRGB(0.05, 0.52, 0.24, 1); });
+        case PZAccentMemory: return PZDynamic(^NSColor *(BOOL d){ return d ? PZRGB(0.45, 0.72, 1.00, 1) : PZRGB(0.05, 0.38, 0.84, 1); });
+        case PZAccentNetwork: return PZDynamic(^NSColor *(BOOL d){ return d ? PZRGB(0.34, 0.86, 0.88, 1) : PZRGB(0.00, 0.47, 0.56, 1); });
+        case PZAccentDisk: return PZDynamic(^NSColor *(BOOL d){ return d ? PZRGB(0.76, 0.58, 1.00, 1) : PZRGB(0.43, 0.22, 0.80, 1); });
+        case PZAccentGPU: return PZDynamic(^NSColor *(BOOL d){ return d ? PZRGB(1.00, 0.50, 0.72, 1) : PZRGB(0.76, 0.12, 0.42, 1); });
+        case PZAccentBattery: return PZDynamic(^NSColor *(BOOL d){ return d ? PZRGB(1.00, 0.82, 0.36, 1) : PZRGB(0.66, 0.42, 0.00, 1); });
+        case PZAccentPower: return PZDynamic(^NSColor *(BOOL d){ return d ? PZRGB(1.00, 0.62, 0.30, 1) : PZRGB(0.77, 0.32, 0.00, 1); });
+        case PZAccentTemperature: return PZDynamic(^NSColor *(BOOL d){ return d ? PZRGB(1.00, 0.42, 0.40, 1) : PZRGB(0.78, 0.10, 0.10, 1); });
+        default: return NSColor.labelColor;
+    }
+}
+
+static NSColor *PZCardBackground(void) {
+    return PZDynamic(^NSColor *(BOOL d){ return d ? PZRGB(1, 1, 1, 0.065) : PZRGB(0, 0, 0, 0.045); });
+}
+static NSColor *PZCardBorder(void) {
+    return PZDynamic(^NSColor *(BOOL d){ return d ? PZRGB(1, 1, 1, 0.09) : PZRGB(0, 0, 0, 0.075); });
+}
+static NSColor *PZTrackColor(void) {
+    return PZDynamic(^NSColor *(BOOL d){ return d ? PZRGB(1, 1, 1, 0.13) : PZRGB(0, 0, 0, 0.11); });
+}
+static NSColor *PZTrackSolid(void) {
+    return PZDynamic(^NSColor *(BOOL d){ return d ? PZRGB(0.21, 0.21, 0.24, 1.0) : PZRGB(0.85, 0.85, 0.88, 1.0); });
+}
+static NSColor *PZHairline(void) {
+    return PZDynamic(^NSColor *(BOOL d){ return d ? PZRGB(1, 1, 1, 0.10) : PZRGB(0, 0, 0, 0.09); });
+}
+static NSColor *PZSecondaryText(void) { return NSColor.secondaryLabelColor; }
+static NSColor *PZTertiaryText(void) { return NSColor.tertiaryLabelColor; }
+static NSColor *PZGridLine(void) {
+    return PZDynamic(^NSColor *(BOOL d){ return d ? PZRGB(1, 1, 1, 0.06) : PZRGB(0, 0, 0, 0.055); });
+}
+
+static NSFont *PZDigits(CGFloat size, NSFontWeight weight) {
+    return [NSFont monospacedDigitSystemFontOfSize:size weight:weight];
+}
+static NSFont *PZText(CGFloat size, NSFontWeight weight) {
+    return [NSFont systemFontOfSize:size weight:weight];
+}
+
+// ── number formatting ───────────────────────────────────────────────────────
+
+static NSString *PZDecimalUnit(double value, NSString *unit, BOOL perSecond) {
+    double tenths = floor(value * 10.0 + 0.5);
+    if (tenths >= 10240.0) {
+        if ([unit isEqualToString:@"MB"]) return PZDecimalUnit(value / 1024.0, @"GB", perSecond);
+        if ([unit isEqualToString:@"GB"]) return PZDecimalUnit(value / 1024.0, @"TB", perSecond);
+        if ([unit isEqualToString:@"KB"]) return PZDecimalUnit(value / 1024.0, @"MB", perSecond);
+    }
+    return [NSString stringWithFormat:@"%.1f %@%@", tenths / 10.0, unit, perSecond ? @"/s" : @""];
+}
+
+static NSString *PZFormatBytes(double bytes, BOOL perSecond) {
+    if (!isfinite(bytes) || bytes <= 0.0) return perSecond ? @"0 B/s" : @"0 B";
+    if (bytes >= 1048576.0) return PZDecimalUnit(bytes / 1048576.0, @"MB", perSecond);
+    if (bytes >= 1024.0) {
+        double kb = floor(bytes / 1024.0 + 0.5);
+        if (kb >= 1024.0) return PZDecimalUnit(bytes / 1048576.0, @"MB", perSecond);
+        return [NSString stringWithFormat:@"%.0f KB%@", kb, perSecond ? @"/s" : @""];
+    }
+    return [NSString stringWithFormat:@"%.0f B%@", floor(bytes + 0.5), perSecond ? @"/s" : @""];
+}
+
+static NSString *PZFormatWatts(double milliwatts) {
+    if (!isfinite(milliwatts) || milliwatts <= 0.0) return @"0 mW";
+    if (milliwatts < 999.5) return [NSString stringWithFormat:@"%.0f mW", floor(milliwatts + 0.5)];
+    double watts = milliwatts / 1000.0;
+    double tenths = floor(watts * 10.0 + 0.5);
+    if (tenths >= 10000.0) return [NSString stringWithFormat:@"%.2f kW", watts / 1000.0];
+    return [NSString stringWithFormat:@"%.1f W", tenths / 10.0];
+}
+
+static NSString *PZFormatWattsValue(double milliwatts) {
+    return PZFormatWatts(milliwatts);
+}
+
+static NSString *PZFormatFreq(double mhz) {
+    if (!isfinite(mhz) || mhz <= 0.0) return @"—";
+    if (mhz >= 1000.0) return [NSString stringWithFormat:@"%.2f GHz", mhz / 1000.0];
+    return [NSString stringWithFormat:@"%.0f MHz", mhz];
+}
+
+static BOOL PZFahrenheit(void) {
+    return [[NSUserDefaults standardUserDefaults] integerForKey:@"PZTemperatureUnit"] == 1;
+}
+
+static NSString *PZFormatTemp(double celsius, BOOL withUnit) {
+    if (!isfinite(celsius) || celsius <= -100.0) return @"—";
+    double shown = PZFahrenheit() ? celsius * 9.0 / 5.0 + 32.0 : celsius;
+    NSString *unit = PZFahrenheit() ? @"°F" : @"°C";
+    if (withUnit) return [NSString stringWithFormat:@"%.1f %@", shown, unit];
+    return [NSString stringWithFormat:@"%.1f°", shown];
+}
+
+static NSString *PZFormatRPM(double rpm) {
+    if (!isfinite(rpm) || rpm <= 0.0) return @"— RPM";
+    return [NSString stringWithFormat:@"%.0f RPM", rpm];
+}
+
+static NSString *PZFormatUptime(uint64_t seconds) {
+    uint64_t days = seconds / 86400; seconds %= 86400;
+    uint64_t hours = seconds / 3600; seconds %= 3600;
+    uint64_t mins = seconds / 60;
+    if (days > 0) return [NSString stringWithFormat:@"%llud %lluh", days, hours];
+    if (hours > 0) return [NSString stringWithFormat:@"%lluh %llum", hours, mins];
+    return [NSString stringWithFormat:@"%llum", mins];
+}
+
+static NSString *PZFormatMinutes(NSInteger minutes) {
+    if (minutes < 0) return @"—";
+    if (minutes >= 60) return [NSString stringWithFormat:@"%ldh %02ldm", (long)(minutes / 60), (long)(minutes % 60)];
+    return [NSString stringWithFormat:@"%ldm", (long)minutes];
+}
+
+static NSString *PZFormatPercent(double value) {
+    if (!isfinite(value) || value < 0) value = 0;
+    return [NSString stringWithFormat:@"%.0f%%", value];
+}
+
+static double PZNum(NSDictionary *d, NSString *key) {
+    id v = d[key];
+    return [v isKindOfClass:NSNumber.class] ? [v doubleValue] : 0.0;
+}
+static uint64_t PZU64(NSDictionary *d, NSString *key) {
+    id v = d[key];
+    return [v isKindOfClass:NSNumber.class] ? [v unsignedLongLongValue] : 0ULL;
+}
+static BOOL PZBool(NSDictionary *d, NSString *key) {
+    id v = d[key];
+    return [v isKindOfClass:NSNumber.class] ? [v boolValue] : NO;
+}
+static NSString *PZStr(NSDictionary *d, NSString *key) {
+    id v = d[key];
+    return [v isKindOfClass:NSString.class] ? v : @"";
+}
+static NSDictionary *PZDict(NSDictionary *d, NSString *key) {
+    id v = d[key];
+    return [v isKindOfClass:NSDictionary.class] ? v : @{};
+}
+static NSArray *PZArr(NSDictionary *d, NSString *key) {
+    id v = d[key];
+    return [v isKindOfClass:NSArray.class] ? v : @[];
+}
+
+#pragma mark - Small view helpers
+
+static NSTextField *PZLabel(NSString *text, NSFont *font, NSColor *color) {
+    NSTextField *label = [NSTextField labelWithString:text ?: @""];
+    label.font = font;
+    label.textColor = color;
+    label.backgroundColor = NSColor.clearColor;
+    label.bordered = NO;
+    label.editable = NO;
+    label.selectable = NO;
+    label.drawsBackground = NO;
+    label.lineBreakMode = NSLineBreakByTruncatingTail;
+    label.maximumNumberOfLines = 1;
+    label.translatesAutoresizingMaskIntoConstraints = YES;
+    return label;
+}
+
+static NSTextField *PZCaptionLabel(NSString *text, NSColor *color) {
+    NSMutableAttributedString *attr = [[NSMutableAttributedString alloc] initWithString:[text uppercaseString] attributes:@{
+        NSFontAttributeName: PZText(10.0, NSFontWeightSemibold),
+        NSForegroundColorAttributeName: color ?: PZSecondaryText(),
+        NSKernAttributeName: @0.5,
+    }];
+    NSTextField *label = PZLabel(@"", PZText(10.0, NSFontWeightSemibold), color ?: PZSecondaryText());
+    label.attributedStringValue = attr;
+    return label;
+}
+
+#pragma mark - Custom drawing views
+
+@interface PZCardView : NSView
+@end
+@implementation PZCardView
+- (BOOL)isFlipped { return YES; }
+- (void)drawRect:(NSRect)dirtyRect {
+    (void)dirtyRect;
+    NSRect r = NSInsetRect(self.bounds, 0.5, 0.5);
+    NSBezierPath *path = [NSBezierPath bezierPathWithRoundedRect:r xRadius:12.0 yRadius:12.0];
+    [PZCardBackground() setFill];
+    [path fill];
+    [PZCardBorder() setStroke];
+    path.lineWidth = 1.0;
+    [path stroke];
+}
+- (void)viewDidChangeEffectiveAppearance {
+    [super viewDidChangeEffectiveAppearance];
+    self.needsDisplay = YES;
+}
+@end
+
+@interface PZHairlineView : NSView
+@end
+@implementation PZHairlineView
+- (void)drawRect:(NSRect)dirtyRect {
+    (void)dirtyRect;
+    [PZHairline() setFill];
+    NSRectFill(NSMakeRect(0, 0, NSWidth(self.bounds), 1.0));
+}
+- (void)viewDidChangeEffectiveAppearance { [super viewDidChangeEffectiveAppearance]; self.needsDisplay = YES; }
+@end
+
+@interface PZDotView : NSView
+@property (nonatomic, strong) NSColor *color;
+@end
+@implementation PZDotView
+- (void)drawRect:(NSRect)dirtyRect {
+    (void)dirtyRect;
+    NSRect r = NSInsetRect(self.bounds, 0.5, 0.5);
+    NSBezierPath *p = [NSBezierPath bezierPathWithOvalInRect:r];
+    [(self.color ?: NSColor.labelColor) setFill];
+    [p fill];
+}
+- (void)setColor:(NSColor *)color { _color = color; self.needsDisplay = YES; }
+@end
+
+/// Circular progress gauge with centred value and optional caption.
+@interface PZRingView : NSView
+@property (nonatomic) double progress;
+@property (nonatomic, strong) NSColor *accent;
+@property (nonatomic) CGFloat ringWidth;
+@property (nonatomic, copy) NSString *valueText;
+@property (nonatomic, copy) NSString *captionText;
+@property (nonatomic) CGFloat valueFontSize;
+@property (nonatomic) CGFloat captionFontSize;
+@property (nonatomic, copy) NSString *a11yTitle;
+@end
+@implementation PZRingView
+- (instancetype)initWithFrame:(NSRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        _progress = 0.0; _ringWidth = 7.0; _valueFontSize = 22.0; _captionFontSize = 9.0;
+        _accent = PZAccent(PZAccentCPU);
+        self.accessibilityElement = YES;
+        self.accessibilityRole = NSAccessibilityProgressIndicatorRole;
+    }
+    return self;
+}
+- (void)setProgress:(double)progress {
+    _progress = progress;
+    self.needsDisplay = YES;
+    self.accessibilityValue = @(MAX(0.0, MIN(1.0, progress)) * 100.0);
+}
+- (void)setAccent:(NSColor *)accent { _accent = accent; self.needsDisplay = YES; }
+- (void)setValueText:(NSString *)valueText { _valueText = [valueText copy]; self.needsDisplay = YES; }
+- (void)setCaptionText:(NSString *)captionText { _captionText = [captionText copy]; self.needsDisplay = YES; }
+- (void)setA11yTitle:(NSString *)a11yTitle { _a11yTitle = [a11yTitle copy]; self.accessibilityLabel = a11yTitle; }
+- (void)viewDidChangeEffectiveAppearance { [super viewDidChangeEffectiveAppearance]; self.needsDisplay = YES; }
+- (void)drawRect:(NSRect)dirtyRect {
+    (void)dirtyRect;
+    NSRect b = self.bounds;
+    CGFloat side = MIN(NSWidth(b), NSHeight(b));
+    NSRect square = NSMakeRect(NSMidX(b) - side / 2.0, NSMidY(b) - side / 2.0, side, side);
+    CGFloat lw = self.ringWidth;
+    NSRect circle = NSInsetRect(square, lw / 2.0 + 0.5, lw / 2.0 + 0.5);
+    NSBezierPath *track = [NSBezierPath bezierPathWithOvalInRect:circle];
+    track.lineWidth = lw;
+    [PZTrackColor() setStroke];
+    [track stroke];
+    double clamped = MAX(0.0, MIN(1.0, self.progress));
+    if (clamped > 0.001) {
+        NSPoint center = NSMakePoint(NSMidX(square), NSMidY(square));
+        NSBezierPath *arc = [NSBezierPath bezierPath];
+        [arc appendBezierPathWithArcWithCenter:center radius:NSWidth(circle) / 2.0 startAngle:90.0 endAngle:90.0 - clamped * 360.0 clockwise:YES];
+        arc.lineWidth = lw;
+        arc.lineCapStyle = NSLineCapStyleRound;
+        [(self.accent ?: NSColor.labelColor) setStroke];
+        [arc stroke];
+    }
+    NSMutableParagraphStyle *para = [[NSMutableParagraphStyle alloc] init];
+    para.alignment = NSTextAlignmentCenter;
+    para.lineBreakMode = NSLineBreakByTruncatingTail;
+    NSString *value = self.valueText ?: @"";
+    NSDictionary *valueAttr = @{
+        NSFontAttributeName: PZDigits(self.valueFontSize, NSFontWeightSemibold),
+        NSForegroundColorAttributeName: NSColor.labelColor,
+        NSParagraphStyleAttributeName: para,
+    };
+    NSDictionary *capAttr = @{
+        NSFontAttributeName: PZText(self.captionFontSize, NSFontWeightSemibold),
+        NSForegroundColorAttributeName: PZSecondaryText(),
+        NSParagraphStyleAttributeName: para,
+    };
+    NSSize vs = [value sizeWithAttributes:valueAttr];
+    NSString *cap = [self.captionText uppercaseString] ?: @"";
+    NSSize cs = cap.length > 0 ? [cap sizeWithAttributes:capAttr] : NSMakeSize(0, 0);
+    CGFloat gap = cap.length > 0 ? 1.0 : 0.0;
+    CGFloat total = vs.height + gap + cs.height;
+    CGFloat y = NSMidY(square) - total / 2.0;
+    CGFloat textWidth = MAX(10.0, side - lw * 2.0 - 8.0);
+    [value drawInRect:NSMakeRect(NSMidX(square) - textWidth / 2.0, y, textWidth, vs.height) withAttributes:valueAttr];
+    if (cap.length > 0) {
+        [cap drawInRect:NSMakeRect(NSMidX(square) - textWidth / 2.0, y + vs.height + gap, textWidth, cs.height) withAttributes:capAttr];
+    }
+}
+@end
+
+/// Live history bar chart. `mirrored` draws two series up/down from a shared
+/// baseline (network and disk); otherwise one series grows from the bottom.
+@interface PZBarChartView : NSView
+@property (nonatomic, copy) NSArray<NSNumber *> *values;
+@property (nonatomic, copy) NSArray<NSNumber *> *secondValues;
+@property (nonatomic, strong) NSColor *color;
+@property (nonatomic, strong) NSColor *secondColor;
+@property (nonatomic) double maxValue;
+@property (nonatomic) double minScale;
+@property (nonatomic) BOOL mirrored;
+@property (nonatomic) BOOL grid;
+@property (nonatomic) NSInteger slotCount;
+@property (nonatomic) BOOL showZeroTicks;
+@end
+@implementation PZBarChartView
+- (instancetype)initWithFrame:(NSRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        _values = @[]; _secondValues = @[];
+        _color = PZAccent(PZAccentCPU);
+        _secondColor = PZSecondaryText();
+        self.accessibilityElement = YES;
+        self.accessibilityRole = NSAccessibilityImageRole;
+    }
+    return self;
+}
+- (void)updateValues:(NSArray<NSNumber *> *)values second:(NSArray<NSNumber *> *)second {
+    _values = [values copy] ?: @[];
+    _secondValues = [second copy] ?: @[];
+    self.needsDisplay = YES;
+}
+- (void)viewDidChangeEffectiveAppearance { [super viewDidChangeEffectiveAppearance]; self.needsDisplay = YES; }
+- (void)drawRect:(NSRect)dirtyRect {
+    (void)dirtyRect;
+    NSRect b = self.bounds;
+    CGFloat w = NSWidth(b), h = NSHeight(b);
+    if (w < 4 || h < 4) return;
+    NSInteger n = (NSInteger)MAX(self.values.count, self.mirrored ? self.secondValues.count : 0);
+    if (n <= 0) {
+        [PZTrackColor() setFill];
+        NSRectFill(NSMakeRect(0, self.mirrored ? h / 2.0 : 1.0, w, 1.0));
+        return;
+    }
+    double maxVal = 0.0;
+    for (NSNumber *v in self.values) maxVal = MAX(maxVal, [v doubleValue]);
+    for (NSNumber *v in self.secondValues) maxVal = MAX(maxVal, [v doubleValue]);
+    double scale = self.maxValue > 0.0 ? self.maxValue : MAX(maxVal * 1.08, self.minScale);
+    if (scale <= 0.0) scale = 1.0;
+    if (self.grid) {
+        [PZGridLine() setFill];
+        for (int i = 1; i < 4; i++) {
+            CGFloat y = floor(h * i / 4.0) + 0.5;
+            NSRectFill(NSMakeRect(0, y, w, 1.0));
+        }
+    }
+    [PZHairline() setFill];
+    if (self.mirrored) {
+        NSRectFill(NSMakeRect(0, floor(h / 2.0), w, 1.0));
+    } else {
+        NSRectFill(NSMakeRect(0, 1.0, w, 1.0));
+    }
+    NSInteger slots = self.slotCount > 0 ? self.slotCount : n;
+    if (slots < n) slots = n;
+    NSInteger offset = slots - n;
+    CGFloat step = w / (CGFloat)slots;
+    CGFloat barW = MIN(MAX(1.5, step - 2.0), 7.0);
+    CGFloat pad = (step - barW) / 2.0;
+    for (NSInteger i = 0; i < n; i++) {
+        double up = i < (NSInteger)self.values.count ? self.values[i].doubleValue : 0.0;
+        double down = i < (NSInteger)self.secondValues.count ? self.secondValues[i].doubleValue : 0.0;
+        CGFloat x = (offset + i) * step + pad;
+        if (self.mirrored) {
+            CGFloat half = (h - 4.0) / 2.0;
+            CGFloat mid = h / 2.0;
+            if (up > 0.0) {
+                CGFloat bh = MIN(half, (CGFloat)(up / scale) * half);
+                [self.color setFill];
+                NSRectFill(NSMakeRect(x, mid - bh - 1.0, barW, bh));
+            }
+            if (down > 0.0) {
+                CGFloat bh = MIN(half, (CGFloat)(down / scale) * half);
+                [self.secondColor setFill];
+                NSRectFill(NSMakeRect(x, mid + 1.0, barW, bh));
+            }
+        } else if (up > 0.0 || self.showZeroTicks) {
+            CGFloat avail = h - 4.0;
+            CGFloat bh = up > 0.0 ? MIN(avail, (CGFloat)(up / scale) * avail) : 1.0;
+            [self.color setFill];
+            NSRectFill(NSMakeRect(x, 2.0 + avail - bh, barW, bh));
+        }
+    }
+}
+@end
+
+/// Horizontal segmented breakdown bar (memory composition, disk capacity).
+@interface PZStackedBarView : NSView
+@property (nonatomic, copy) NSArray<NSNumber *> *values;
+@property (nonatomic, copy) NSArray<NSColor *> *colors;
+@end
+@implementation PZStackedBarView
+- (instancetype)initWithFrame:(NSRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) { _values = @[]; _colors = @[]; self.accessibilityElement = YES; self.accessibilityRole = NSAccessibilityImageRole; }
+    return self;
+}
+- (void)setValues:(NSArray<NSNumber *> *)values colors:(NSArray<NSColor *> *)colors {
+    _values = [values copy] ?: @[];
+    _colors = [colors copy] ?: @[];
+    self.needsDisplay = YES;
+}
+- (void)viewDidChangeEffectiveAppearance { [super viewDidChangeEffectiveAppearance]; self.needsDisplay = YES; }
+- (void)drawRect:(NSRect)dirtyRect {
+    (void)dirtyRect;
+    NSRect b = self.bounds;
+    CGFloat radius = NSHeight(b) / 2.0;
+    NSBezierPath *clip = [NSBezierPath bezierPathWithRoundedRect:b xRadius:radius yRadius:radius];
+    [NSGraphicsContext saveGraphicsState];
+    [clip addClip];
+    [PZTrackSolid() setFill];
+    NSRectFill(b);
+    double total = 0.0;
+    for (NSNumber *v in self.values) total += MAX(0.0, v.doubleValue);
+    if (total > 0.0) {
+        CGFloat x = 0.0;
+        CGFloat gap = 1.5;
+        for (NSUInteger i = 0; i < self.values.count; i++) {
+            double v = MAX(0.0, self.values[i].doubleValue);
+            if (v <= 0.0) continue;
+            CGFloat seg = (CGFloat)(v / total) * NSWidth(b);
+            CGFloat draw = MAX(0.0, seg - (i + 1 < self.values.count ? gap : 0.0));
+            if (i >= self.colors.count) { x += seg; continue; }
+            NSRect segRect = NSMakeRect(x, 0, draw, NSHeight(b));
+            NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect:segRect xRadius:MIN(2.5, draw / 2.0) yRadius:MIN(2.5, draw / 2.0)];
+            [self.colors[i] setFill];
+            [p fill];
+            x += seg;
+        }
+    }
+    [NSGraphicsContext restoreGraphicsState];
+}
+@end
+
+/// Range bar for fan RPM: track spans [min, max]; fill and tick show actual
+/// and target positions.
+@interface PZRangeBarView : NSView
+@property (nonatomic) double minValue, maxValue, actual, target;
+@property (nonatomic, strong) NSColor *accent;
+@end
+@implementation PZRangeBarView
+- (instancetype)initWithFrame:(NSRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) { _accent = PZAccent(PZAccentNeutral); self.accessibilityElement = YES; self.accessibilityRole = NSAccessibilityProgressIndicatorRole; }
+    return self;
+}
+- (void)viewDidChangeEffectiveAppearance { [super viewDidChangeEffectiveAppearance]; self.needsDisplay = YES; }
+- (void)drawRect:(NSRect)dirtyRect {
+    (void)dirtyRect;
+    NSRect b = self.bounds;
+    CGFloat h = NSHeight(b);
+    NSRect track = NSMakeRect(0, (h - 6.0) / 2.0, NSWidth(b), 6.0);
+    NSBezierPath *tp = [NSBezierPath bezierPathWithRoundedRect:track xRadius:3.0 yRadius:3.0];
+    [PZTrackColor() setFill];
+    [tp fill];
+    double span = self.maxValue - self.minValue;
+    if (span <= 0.0) return;
+    double ratio = MAX(0.0, MIN(1.0, (self.actual - self.minValue) / span));
+    if (ratio > 0.0) {
+        NSRect fill = NSMakeRect(0, track.origin.y, NSWidth(b) * ratio, 6.0);
+        NSBezierPath *fp = [NSBezierPath bezierPathWithRoundedRect:fill xRadius:3.0 yRadius:3.0];
+        [(self.accent ?: NSColor.labelColor) setFill];
+        [fp fill];
+    }
+    if (self.target >= self.minValue && self.target <= self.maxValue) {
+        double tr = (self.target - self.minValue) / span;
+        CGFloat x = NSWidth(b) * tr;
+        [NSColor.labelColor setFill];
+        NSRectFill(NSMakeRect(x - 1.0, 0.0, 2.0, h));
+    }
+}
+@end
+
+@interface PZKeyValueRow : NSView
+@property (nonatomic, strong) NSTextField *titleLabel;
+@property (nonatomic, strong) NSTextField *valueLabel;
+@property (nonatomic) CGFloat valueWidth;
+- (instancetype)initWithTitle:(NSString *)title value:(NSString *)value valueWidth:(CGFloat)valueWidth;
+@end
+@implementation PZKeyValueRow
+- (instancetype)initWithTitle:(NSString *)title value:(NSString *)value valueWidth:(CGFloat)valueWidth {
+    self = [super initWithFrame:NSMakeRect(0, 0, 300, 22)];
+    if (self) {
+        _valueWidth = valueWidth;
+        _titleLabel = PZLabel(title, PZText(11.5, NSFontWeightRegular), PZSecondaryText());
+        _valueLabel = PZLabel(value, PZDigits(12.0, NSFontWeightMedium), NSColor.labelColor);
+        _valueLabel.alignment = NSTextAlignmentRight;
+        [self addSubview:_titleLabel];
+        [self addSubview:_valueLabel];
+    }
+    return self;
+}
+- (BOOL)isFlipped { return YES; }
+- (void)layout {
+    [super layout];
+    CGFloat w = NSWidth(self.bounds), h = NSHeight(self.bounds);
+    CGFloat vw = MIN(_valueWidth, w * 0.7);
+    _titleLabel.frame = NSMakeRect(0, floor((h - 16.0) / 2.0), MAX(10.0, w - vw - 8.0), 16.0);
+    _valueLabel.frame = NSMakeRect(w - vw, floor((h - 16.0) / 2.0), vw, 16.0);
+}
+- (void)setValue:(NSString *)value { self.valueLabel.stringValue = value ?: @"—"; }
+- (void)setValueColor:(NSColor *)color { self.valueLabel.textColor = color ?: NSColor.labelColor; }
+@end
+
+
+
+
+static NSView *PZCard(NSRect frame) {
+    return [[PZCardView alloc] initWithFrame:frame];
+}
+
+static NSView *PZLegendDot(NSColor *color, CGFloat size) {
+    PZDotView *dot = [[PZDotView alloc] initWithFrame:NSMakeRect(0, 0, size, size)];
+    dot.color = color;
+    return dot;
+}
+
+static NSImage *PZSymbol(NSString *name, CGFloat size, NSFontWeight weight) {
+    NSImage *img = [NSImage imageWithSystemSymbolName:name accessibilityDescription:name];
+    if (!img) img = [NSImage imageWithSystemSymbolName:@"circle.fill" accessibilityDescription:name];
+    NSImageSymbolConfiguration *cfg = [NSImageSymbolConfiguration configurationWithPointSize:size weight:weight];
+    return [img imageWithSymbolConfiguration:cfg];
+}
+
+static NSColor *PZSecondarySeriesColor(void) {
+    return PZDynamic(^NSColor *(BOOL d){ return d ? PZRGB(0.56, 0.62, 0.74, 1) : PZRGB(0.34, 0.40, 0.56, 1); });
+}
+
+static NSTextField *PZAddLabel(NSView *parent, NSRect frame, NSString *text, NSFont *font, NSColor *color) {
+    NSTextField *label = PZLabel(text, font, color);
+    label.frame = frame;
+    [parent addSubview:label];
+    return label;
+}
+
+static NSTextField *PZAddRightLabel(NSView *parent, NSRect frame, NSString *text, NSFont *font, NSColor *color) {
+    NSTextField *label = PZAddLabel(parent, frame, text, font, color);
+    label.alignment = NSTextAlignmentRight;
+    return label;
+}
+
+@interface PZPageView : NSView
+@end
+@implementation PZPageView
+- (BOOL)isFlipped { return YES; }
+@end
+
+static NSView *PZMakeEmptyState(NSRect frame, NSString *symbol, NSString *title, NSString *subtitle, NSString *mono) {
+    NSView *container = [[PZPageView alloc] initWithFrame:frame];
+    container.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    CGFloat mid = NSHeight(frame) / 2.0;
+    NSImageView *iv = [[NSImageView alloc] initWithFrame:NSMakeRect(0, mid - 92, NSWidth(frame), 46)];
+    iv.image = PZSymbol(symbol, 34.0, NSFontWeightRegular);
+    iv.contentTintColor = PZTertiaryText();
+    iv.imageAlignment = NSImageAlignCenter;
+    iv.imageScaling = NSImageScaleNone;
+    [container addSubview:iv];
+    NSTextField *t = PZAddLabel(container, NSMakeRect(20, mid - 36, NSWidth(frame) - 40, 22), title, PZText(15.0, NSFontWeightSemibold), PZSecondaryText());
+    t.alignment = NSTextAlignmentCenter; t.tag = 901;
+    NSTextField *s = PZAddLabel(container, NSMakeRect(20, mid - 10, NSWidth(frame) - 40, 18), subtitle, PZText(11.5, NSFontWeightRegular), PZTertiaryText());
+    s.alignment = NSTextAlignmentCenter; s.tag = 902;
+    if (mono.length > 0) {
+        NSTextField *m = PZAddLabel(container, NSMakeRect(20, mid + 18, NSWidth(frame) - 40, 18), mono, PZDigits(11.5, NSFontWeightRegular), PZSecondaryText());
+        m.alignment = NSTextAlignmentCenter; m.tag = 903;
+    }
+    return container;
+}
+
+typedef void (^PZApplyBlock)(NSDictionary *snap);
+
+#pragma mark - Overview page
+
+static PZPageView *PZBuildOverview(PZApplyBlock *outApply) {
+    PZPageView *page = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, 476)];
+    const CGFloat tw = 179.0, th = 152.0, gap = 10.0;
+    NSRect tileFrames[6];
+    for (int i = 0; i < 6; i++) {
+        int col = i % 2, row = i / 2;
+        tileFrames[i] = NSMakeRect(col * (tw + gap), row * (th + gap), tw, th);
+    }
+
+    // ── Tile 0: CPU ──
+    PZCardView *cpuCard = [[PZCardView alloc] initWithFrame:tileFrames[0]];
+    [page addSubview:cpuCard];
+    NSTextField *cpuCap = PZCaptionLabel(PZLoc(@"cpu"), nil);
+    cpuCap.frame = NSMakeRect(12, 10, 120, 14);
+    [cpuCard addSubview:cpuCap];
+    PZRingView *cpuRing = [[PZRingView alloc] initWithFrame:NSMakeRect(8, 38, 92, 92)];
+    cpuRing.ringWidth = 7.5; cpuRing.valueFontSize = 19.0; cpuRing.captionText = @"";
+    cpuRing.accent = PZAccent(PZAccentCPU);
+    cpuRing.a11yTitle = PZLoc(@"cpu");
+    [cpuCard addSubview:cpuRing];
+    NSTextField *cpuLoadCap = PZAddLabel(cpuCard, NSMakeRect(104, 44, 68, 12), PZLoc(@"load.average"), PZText(8.5, NSFontWeightSemibold), PZTertiaryText());
+    cpuLoadCap.attributedStringValue = [[NSAttributedString alloc] initWithString:[PZLoc(@"load.average") uppercaseString] attributes:@{
+        NSFontAttributeName: PZText(8.5, NSFontWeightSemibold), NSForegroundColorAttributeName: PZTertiaryText(), NSKernAttributeName: @0.3 }];
+    NSTextField *cpuLoadVal = PZAddLabel(cpuCard, NSMakeRect(104, 57, 68, 20), @"—", PZDigits(15.0, NSFontWeightSemibold), NSColor.labelColor);
+    NSTextField *cpuCoresVal = PZAddLabel(cpuCard, NSMakeRect(104, 86, 68, 15), @"—", PZText(10.0, NSFontWeightMedium), PZSecondaryText());
+    NSTextField *cpuSplitVal = PZAddLabel(cpuCard, NSMakeRect(104, 103, 68, 14), @"", PZText(9.5, NSFontWeightRegular), PZTertiaryText());
+
+    // ── Tile 1: Memory ──
+    PZCardView *memCard = [[PZCardView alloc] initWithFrame:tileFrames[1]];
+    [page addSubview:memCard];
+    NSTextField *memCap = PZCaptionLabel(PZLoc(@"memory"), nil);
+    memCap.frame = NSMakeRect(12, 10, 130, 14);
+    [memCard addSubview:memCap];
+    PZRingView *memRing = [[PZRingView alloc] initWithFrame:NSMakeRect(8, 38, 92, 92)];
+    memRing.ringWidth = 7.5; memRing.valueFontSize = 19.0; memRing.captionText = @"";
+    memRing.accent = PZAccent(PZAccentMemory);
+    memRing.a11yTitle = PZLoc(@"memory");
+    [memCard addSubview:memRing];
+    NSTextField *memUsedCap = PZAddLabel(memCard, NSMakeRect(104, 44, 68, 12), PZLoc(@"used"), PZText(9.0, NSFontWeightMedium), PZTertiaryText());
+    NSTextField *memUsedVal = PZAddLabel(memCard, NSMakeRect(104, 56, 68, 18), @"—", PZDigits(13.0, NSFontWeightSemibold), NSColor.labelColor);
+    NSTextField *memTotalVal = PZAddLabel(memCard, NSMakeRect(104, 76, 68, 14), @"", PZText(9.5, NSFontWeightRegular), PZSecondaryText());
+    PZDotView *memPressureDot = [[PZDotView alloc] initWithFrame:NSMakeRect(104, 102, 7, 7)];
+    memPressureDot.color = PZAccent(PZAccentCPU);
+    [memCard addSubview:memPressureDot];
+    NSTextField *memPressureVal = PZAddLabel(memCard, NSMakeRect(115, 97, 58, 14), @"—", PZText(10.0, NSFontWeightMedium), PZSecondaryText());
+
+    // ── Tile 2: Network ──
+    PZCardView *netCard = [[PZCardView alloc] initWithFrame:tileFrames[2]];
+    [page addSubview:netCard];
+    NSTextField *netCap = PZCaptionLabel(PZLoc(@"network"), nil);
+    netCap.frame = NSMakeRect(12, 10, 140, 14);
+    [netCard addSubview:netCap];
+    NSTextField *netRxVal = PZAddLabel(netCard, NSMakeRect(12, 34, 158, 20), @"↓ —", PZDigits(14.5, NSFontWeightSemibold), PZAccent(PZAccentNetwork));
+    NSTextField *netTxVal = PZAddLabel(netCard, NSMakeRect(12, 54, 158, 15), @"↑ —", PZDigits(10.5, NSFontWeightMedium), PZSecondaryText());
+    PZBarChartView *netChart = [[PZBarChartView alloc] initWithFrame:NSMakeRect(10, 78, 159, 64)];
+    netChart.mirrored = YES; netChart.minScale = 1024.0; netChart.slotCount = 60;
+    netChart.color = PZAccent(PZAccentNetwork); netChart.secondColor = PZSecondarySeriesColor();
+    [netCard addSubview:netChart];
+
+    // ── Tile 3: Disk ──
+    PZCardView *diskCard = [[PZCardView alloc] initWithFrame:tileFrames[3]];
+    [page addSubview:diskCard];
+    NSTextField *diskCap = PZCaptionLabel(PZLoc(@"disk"), nil);
+    diskCap.frame = NSMakeRect(12, 10, 140, 14);
+    [diskCard addSubview:diskCap];
+    NSTextField *diskReadVal = PZAddLabel(diskCard, NSMakeRect(12, 34, 158, 20), @"R —", PZDigits(14.5, NSFontWeightSemibold), PZAccent(PZAccentDisk));
+    NSTextField *diskWriteVal = PZAddLabel(diskCard, NSMakeRect(12, 54, 158, 15), @"W —", PZDigits(10.5, NSFontWeightMedium), PZSecondaryText());
+    PZBarChartView *diskChart = [[PZBarChartView alloc] initWithFrame:NSMakeRect(10, 78, 159, 64)];
+    diskChart.mirrored = YES; diskChart.minScale = 1024.0; diskChart.slotCount = 60;
+    diskChart.color = PZAccent(PZAccentDisk); diskChart.secondColor = PZSecondarySeriesColor();
+    [diskCard addSubview:diskChart];
+
+    // ── Tile 4: GPU ──
+    PZCardView *gpuCard = [[PZCardView alloc] initWithFrame:tileFrames[4]];
+    [page addSubview:gpuCard];
+    NSTextField *gpuCap = PZCaptionLabel(PZLoc(@"gpu"), nil);
+    gpuCap.frame = NSMakeRect(12, 10, 130, 14);
+    [gpuCard addSubview:gpuCap];
+    PZRingView *gpuRing = [[PZRingView alloc] initWithFrame:NSMakeRect(8, 38, 92, 92)];
+    gpuRing.ringWidth = 7.5; gpuRing.valueFontSize = 19.0; gpuRing.captionText = @"";
+    gpuRing.accent = PZAccent(PZAccentGPU);
+    gpuRing.a11yTitle = PZLoc(@"gpu");
+    [gpuCard addSubview:gpuRing];
+    NSTextField *gpuCoresVal = PZAddLabel(gpuCard, NSMakeRect(104, 46, 68, 15), @"—", PZText(10.5, NSFontWeightMedium), PZSecondaryText());
+    NSTextField *gpuTempVal = PZAddLabel(gpuCard, NSMakeRect(104, 64, 68, 20), @"—", PZDigits(15.0, NSFontWeightSemibold), PZAccent(PZAccentTemperature));
+    NSTextField *gpuFreqVal = PZAddLabel(gpuCard, NSMakeRect(104, 88, 68, 15), @"", PZDigits(10.5, NSFontWeightMedium), PZSecondaryText());
+
+    // ── Tile 5: Battery or Power ──
+    PZCardView *lastCard = [[PZCardView alloc] initWithFrame:tileFrames[5]];
+    [page addSubview:lastCard];
+    NSTextField *lastCap = PZCaptionLabel(PZLoc(@"battery"), nil);
+    lastCap.frame = NSMakeRect(12, 10, 150, 14);
+    [lastCard addSubview:lastCap];
+    PZRingView *lastRing = [[PZRingView alloc] initWithFrame:NSMakeRect(8, 38, 92, 92)];
+    lastRing.ringWidth = 7.5; lastRing.valueFontSize = 18.0; lastRing.captionText = @"";
+    lastRing.accent = PZAccent(PZAccentBattery);
+    lastRing.a11yTitle = PZLoc(@"battery");
+    [lastCard addSubview:lastRing];
+    NSTextField *lastLine1 = PZAddLabel(lastCard, NSMakeRect(102, 46, 71, 16), @"—", PZDigits(10.0, NSFontWeightSemibold), NSColor.labelColor);
+    NSTextField *lastLine2 = PZAddLabel(lastCard, NSMakeRect(102, 64, 71, 15), @"", PZDigits(9.5, NSFontWeightRegular), PZSecondaryText());
+    NSTextField *lastLine3 = PZAddLabel(lastCard, NSMakeRect(102, 82, 71, 15), @"", PZDigits(9.5, NSFontWeightRegular), PZSecondaryText());
+
+    *outApply = ^(NSDictionary *snap) {
+        NSDictionary *cpu = PZDict(snap, @"cpu");
+        NSDictionary *memory = PZDict(snap, @"memory");
+        NSDictionary *net = PZDict(snap, @"network");
+        NSDictionary *disk = PZDict(snap, @"disk");
+        NSDictionary *gpu = PZDict(snap, @"gpu");
+        NSDictionary *batt = PZDict(snap, @"battery");
+        NSDictionary *power = PZDict(snap, @"power");
+        NSArray *cpuHist = PZArr(cpu, @"history");
+        NSArray *memHist = PZArr(memory, @"history");
+        NSArray *netRx = PZArr(net, @"rx_history"), *netTx = PZArr(net, @"tx_history");
+        NSArray *diskR = PZArr(disk, @"read_history"), *diskW = PZArr(disk, @"write_history");
+        NSArray *gpuHist = PZArr(gpu, @"history");
+
+        double usage = PZNum(cpu, @"usage");
+        cpuRing.progress = usage / 100.0;
+        cpuRing.valueText = PZFormatPercent(usage);
+        cpuLoadVal.stringValue = [NSString stringWithFormat:@"%.2f", PZNum(cpu, @"load1")];
+        unsigned long long cores = (unsigned long long)PZArr(cpu, @"cores").count, p = PZU64(cpu, @"p_cores"), e = PZU64(cpu, @"e_cores");
+        cpuCoresVal.stringValue = [NSString stringWithFormat:PZLoc(@"cores.value"), cores];
+        if (p > 0 && e > 0) {
+            cpuSplitVal.stringValue = [NSString stringWithFormat:PZLoc(@"cores.split"), p, e];
+        } else {
+            cpuSplitVal.stringValue = @"";
+        }
+        cpuRing.accessibilityValue = @(usage);
+
+        double memPct = PZNum(memory, @"percent");
+        memRing.progress = memPct / 100.0;
+        memRing.valueText = PZFormatPercent(memPct);
+        memUsedVal.stringValue = PZFormatBytes(PZNum(memory, @"used"), NO);
+        memTotalVal.stringValue = [NSString stringWithFormat:PZLoc(@"of.one"), PZFormatBytes(PZNum(memory, @"total"), NO)];
+        int pressure = (int)PZNum(memory, @"pressure");
+        NSString *pKey = pressure >= 4 ? @"pressure.critical" : (pressure >= 2 ? @"pressure.warning" : @"pressure.normal");
+        memPressureVal.stringValue = PZLoc(pKey);
+        memPressureDot.color = pressure >= 4 ? PZAccent(PZAccentTemperature) : (pressure >= 2 ? NSColor.systemOrangeColor : PZAccent(PZAccentCPU));
+        memPressureVal.textColor = pressure >= 2 ? (pressure >= 4 ? PZAccent(PZAccentTemperature) : NSColor.systemOrangeColor) : PZSecondaryText();
+        memRing.accessibilityValue = @(memPct);
+
+        double rx = PZNum(net, @"rx_bps"), tx = PZNum(net, @"tx_bps");
+        netRxVal.stringValue = [NSString stringWithFormat:@"↓ %@", PZFormatBytes(rx, YES)];
+        netTxVal.stringValue = [NSString stringWithFormat:@"↑ %@", PZFormatBytes(tx, YES)];
+        [netChart updateValues:netRx second:netTx];
+
+        double rd = PZNum(disk, @"read_bps"), wr = PZNum(disk, @"write_bps");
+        diskReadVal.stringValue = [NSString stringWithFormat:@"R %@", PZFormatBytes(rd, YES)];
+        diskWriteVal.stringValue = [NSString stringWithFormat:@"W %@", PZFormatBytes(wr, YES)];
+        [diskChart updateValues:diskR second:diskW];
+
+        if (PZBool(gpu, @"available")) {
+            double util = PZNum(gpu, @"device_util");
+            gpuRing.progress = util / 100.0;
+            gpuRing.valueText = PZFormatPercent(util);
+            unsigned long long gpuCores = PZU64(gpu, @"cores");
+            gpuCoresVal.stringValue = gpuCores > 0 ? [NSString stringWithFormat:@"%llu %@", gpuCores, PZLoc(@"unit.cores")] : @"";
+            double t = PZNum(gpu, @"temp_c");
+            gpuTempVal.stringValue = t > 0.0 ? PZFormatTemp(t, NO) : @"—";
+            double f = PZNum(gpu, @"freq_mhz");
+            gpuFreqVal.stringValue = f > 0.0 ? PZFormatFreq(f) : @"";
+        } else {
+            gpuRing.progress = 0.0;
+            gpuRing.valueText = @"—";
+            gpuCoresVal.stringValue = @"—";
+            gpuTempVal.stringValue = @"—";
+            gpuFreqVal.stringValue = @"";
+        }
+
+        if (PZBool(batt, @"present")) {
+            double pct = PZNum(batt, @"percent");
+            lastCap.attributedStringValue = [[NSAttributedString alloc] initWithString:[PZLoc(@"battery") uppercaseString] attributes:@{
+                NSFontAttributeName: PZText(10.0, NSFontWeightSemibold), NSForegroundColorAttributeName: PZSecondaryText(), NSKernAttributeName: @0.5 }];
+            lastRing.accent = PZAccent(PZAccentBattery);
+            lastRing.progress = pct / 100.0;
+            lastRing.valueText = PZFormatPercent(pct);
+            lastRing.a11yTitle = PZLoc(@"battery");
+            NSString *state = PZStr(batt, @"state");
+            lastLine1.stringValue = PZLoc([@"battery." stringByAppendingString:(state.length > 0 ? state : @"unknown")]);
+            NSInteger minutes = (NSInteger)PZNum(batt, @"minutes");
+            lastLine2.stringValue = minutes >= 0 ? PZFormatMinutes(minutes) : @"";
+            double health = PZNum(batt, @"health");
+            lastLine3.stringValue = health > 0 ? [NSString stringWithFormat:@"%@ %@", PZLoc(@"health"), PZFormatPercent(health)] : @"";
+        } else {
+            lastCap.attributedStringValue = [[NSAttributedString alloc] initWithString:[PZLoc(@"power") uppercaseString] attributes:@{
+                NSFontAttributeName: PZText(10.0, NSFontWeightSemibold), NSForegroundColorAttributeName: PZSecondaryText(), NSKernAttributeName: @0.5 }];
+            lastRing.accent = PZAccent(PZAccentPower);
+            double chip = PZNum(power, @"chip_mw");
+            lastRing.progress = MIN(1.0, chip / 100000.0);
+            lastRing.valueText = PZBool(power, @"available") ? PZFormatWatts(chip) : @"—";
+            lastRing.a11yTitle = PZLoc(@"power");
+            lastLine1.stringValue = PZBool(power, @"available") ? [NSString stringWithFormat:@"CPU %@", PZFormatWatts(PZNum(power, @"cpu_mw"))] : PZLoc(@"no.data");
+            lastLine2.stringValue = PZBool(power, @"available") ? [NSString stringWithFormat:@"GPU %@", PZFormatWatts(PZNum(power, @"gpu_mw"))] : PZLoc([PZStr(power, @"status_key") stringByAppendingString:@".short"]);
+            lastLine3.stringValue = PZBool(power, @"available") ? [NSString stringWithFormat:@"%@ %@", PZLoc(@"sys.short"), PZFormatWatts(PZNum(power, @"sys_mw"))] : @"";
+        }
+        (void)cpuHist; (void)memHist; (void)gpuHist;
+    };
+    return page;
+}
+
+#pragma mark - CPU page
+
+static PZPageView *PZBuildCPU(PZApplyBlock *outApply) {
+    PZPageView *page = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, 476)];
+    PZCardView *top = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 150)];
+    [page addSubview:top];
+    PZRingView *ring = [[PZRingView alloc] initWithFrame:NSMakeRect(18, 26, 100, 100)];
+    ring.ringWidth = 9.0; ring.valueFontSize = 25.0; ring.captionText = @"";
+    ring.accent = PZAccent(PZAccentCPU); ring.a11yTitle = PZLoc(@"cpu");
+    [top addSubview:ring];
+    NSTextField *loadCap = PZCaptionLabel(PZLoc(@"load.average"), nil);
+    loadCap.frame = NSMakeRect(136, 24, 218, 14);
+    [top addSubview:loadCap];
+    NSTextField *loadVal = PZAddLabel(top, NSMakeRect(136, 40, 218, 22), @"—", PZDigits(17.0, NSFontWeightSemibold), NSColor.labelColor);
+    NSTextField *loadSub = PZAddLabel(top, NSMakeRect(136, 64, 218, 14), @"1m · 5m · 15m", PZText(10.0, NSFontWeightRegular), PZTertiaryText());
+    NSTextField *coresCap = PZCaptionLabel(PZLoc(@"cores"), nil);
+    coresCap.frame = NSMakeRect(136, 86, 218, 14);
+    [top addSubview:coresCap];
+    NSTextField *coresVal = PZAddLabel(top, NSMakeRect(136, 102, 218, 18), @"—", PZDigits(13.5, NSFontWeightMedium), NSColor.labelColor);
+
+    PZCardView *histCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 160, 368, 140)];
+    [page addSubview:histCard];
+    NSTextField *histCap = PZCaptionLabel(PZLoc(@"cpu.history"), nil);
+    histCap.frame = NSMakeRect(14, 10, 250, 14);
+    [histCard addSubview:histCap];
+    NSTextField *histVal = PZAddRightLabel(histCard, NSMakeRect(262, 8, 92, 18), @"—", PZDigits(13.0, NSFontWeightSemibold), PZAccent(PZAccentCPU));
+    PZBarChartView *chart = [[PZBarChartView alloc] initWithFrame:NSMakeRect(14, 32, 340, 94)];
+    chart.maxValue = 100.0; chart.grid = YES; chart.color = PZAccent(PZAccentCPU); chart.slotCount = 60;
+    chart.accessibilityLabel = PZLoc(@"cpu.history");
+    [histCard addSubview:chart];
+
+    PZCardView *coreCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 310, 368, 84)];
+    [page addSubview:coreCard];
+    NSTextField *coreCap = PZCaptionLabel(PZLoc(@"percore"), nil);
+    coreCap.frame = NSMakeRect(14, 10, 250, 14);
+    [coreCard addSubview:coreCap];
+    PZBarChartView *coreChart = [[PZBarChartView alloc] initWithFrame:NSMakeRect(14, 28, 340, 46)];
+    coreChart.maxValue = 100.0; coreChart.color = PZAccent(PZAccentCPU); coreChart.showZeroTicks = YES;
+    coreChart.accessibilityLabel = PZLoc(@"percore");
+    [coreCard addSubview:coreChart];
+
+    PZCardView *procCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 404, 368, 72)];
+    [page addSubview:procCard];
+    NSTextField *procCap = PZCaptionLabel(PZLoc(@"top.cpu"), nil);
+    procCap.frame = NSMakeRect(14, 8, 300, 14);
+    [procCard addSubview:procCap];
+    NSMutableArray<NSTextField *> *procNames = [NSMutableArray array];
+    NSMutableArray<NSTextField *> *procVals = [NSMutableArray array];
+    for (int i = 0; i < 3; i++) {
+        NSTextField *n = PZAddLabel(procCard, NSMakeRect(14, 24 + i * 15, 250, 14), @"", PZText(11.0, NSFontWeightRegular), PZSecondaryText());
+        NSTextField *v = PZAddRightLabel(procCard, NSMakeRect(270, 24 + i * 15, 84, 14), @"", PZDigits(11.0, NSFontWeightMedium), NSColor.labelColor);
+        [procNames addObject:n]; [procVals addObject:v];
+    }
+    NSTextField *procEmpty = PZAddLabel(procCard, NSMakeRect(14, 26, 300, 16), PZLoc(@"no.processes"), PZText(11.0, NSFontWeightRegular), PZTertiaryText());
+
+    *outApply = ^(NSDictionary *snap) {
+        NSDictionary *cpu = PZDict(snap, @"cpu");
+        double usage = PZNum(cpu, @"usage");
+        ring.progress = usage / 100.0; ring.valueText = PZFormatPercent(usage);
+        loadVal.stringValue = [NSString stringWithFormat:@"%.2f · %.2f · %.2f", PZNum(cpu, @"load1"), PZNum(cpu, @"load5"), PZNum(cpu, @"load15")];
+        unsigned long long cores = (unsigned long long)PZArr(cpu, @"cores").count, p = PZU64(cpu, @"p_cores"), e = PZU64(cpu, @"e_cores");
+        NSString *coresText = [NSString stringWithFormat:PZLoc(@"cores.value"), cores];
+        if (p > 0 && e > 0) coresText = [coresText stringByAppendingString:[NSString stringWithFormat:@" · %@", [NSString stringWithFormat:PZLoc(@"cores.split"), p, e]]];
+        coresVal.stringValue = coresText;
+        histVal.stringValue = PZFormatPercent(usage);
+        [chart updateValues:PZArr(cpu, @"history") second:nil];
+        [coreChart updateValues:PZArr(cpu, @"cores") second:nil];
+        chart.accessibilityLabel = [NSString stringWithFormat:@"%@ %@", PZLoc(@"cpu.history"), PZFormatPercent(usage)];
+        NSArray *top = PZArr(cpu, @"top");
+        procEmpty.hidden = top.count > 0;
+        for (int i = 0; i < 3; i++) {
+            NSTextField *n = procNames[i], *v = procVals[i];
+            if (i < (int)top.count && [top[i] isKindOfClass:NSDictionary.class]) {
+                NSDictionary *p = top[i];
+                n.stringValue = PZStr(p, @"name");
+                v.stringValue = PZFormatPercent(PZNum(p, @"cpu"));
+                n.hidden = NO; v.hidden = NO;
+            } else {
+                n.hidden = YES; v.hidden = YES;
+            }
+        }
+    };
+    return page;
+}
+
+#pragma mark - Memory page
+
+static PZPageView *PZBuildMemory(PZApplyBlock *outApply) {
+    PZPageView *page = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, 476)];
+    PZCardView *top = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 150)];
+    [page addSubview:top];
+    PZRingView *memRing = [[PZRingView alloc] initWithFrame:NSMakeRect(16, 28, 96, 96)];
+    memRing.ringWidth = 8.5; memRing.valueFontSize = 22.0; memRing.captionText = PZLoc(@"memory"); memRing.captionFontSize = 8.5;
+    memRing.accent = PZAccent(PZAccentMemory); memRing.a11yTitle = PZLoc(@"memory");
+    [top addSubview:memRing];
+    PZRingView *swapRing = [[PZRingView alloc] initWithFrame:NSMakeRect(124, 28, 96, 96)];
+    swapRing.ringWidth = 8.5; swapRing.valueFontSize = 22.0; swapRing.captionText = PZLoc(@"swap"); swapRing.captionFontSize = 8.5;
+    swapRing.accent = PZAccent(PZAccentDisk); swapRing.a11yTitle = PZLoc(@"swap");
+    [top addSubview:swapRing];
+    NSTextField *usedVal = PZAddLabel(top, NSMakeRect(238, 42, 118, 26), @"—", PZDigits(20.0, NSFontWeightSemibold), NSColor.labelColor);
+    NSTextField *totalVal = PZAddLabel(top, NSMakeRect(238, 70, 118, 16), @"", PZText(11.0, NSFontWeightRegular), PZSecondaryText());
+    PZDotView *pressureDot = [[PZDotView alloc] initWithFrame:NSMakeRect(238, 104, 8, 8)];
+    pressureDot.color = PZAccent(PZAccentCPU);
+    [top addSubview:pressureDot];
+    NSTextField *pressureVal = PZAddLabel(top, NSMakeRect(252, 99, 104, 16), @"—", PZText(11.5, NSFontWeightMedium), PZSecondaryText());
+
+    PZCardView *breakCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 160, 368, 124)];
+    [page addSubview:breakCard];
+    NSTextField *breakCap = PZCaptionLabel(PZLoc(@"memory.breakdown"), nil);
+    breakCap.frame = NSMakeRect(14, 8, 300, 14);
+    [breakCard addSubview:breakCap];
+    PZStackedBarView *stack = [[PZStackedBarView alloc] initWithFrame:NSMakeRect(14, 28, 340, 10)];
+    [breakCard addSubview:stack];
+    NSArray<NSString *> *itemKeys = @[@"app", @"wired", @"compressed", @"cached", @"free"];
+    NSArray<NSColor *> *(^itemColors)(void) = ^NSArray<NSColor *> *{
+        return @[PZAccent(PZAccentMemory), PZAccent(PZAccentDisk), PZAccent(PZAccentGPU), PZAccent(PZAccentNetwork)];
+    };
+    NSMutableArray<NSView *> *dots = [NSMutableArray array];
+    NSMutableArray<NSTextField *> *labels = [NSMutableArray array];
+    NSMutableArray<NSTextField *> *values = [NSMutableArray array];
+    for (int i = 0; i < 5; i++) {
+        int col = i < 3 ? 0 : 1;
+        int row = i < 3 ? i : i - 3;
+        CGFloat x = col == 0 ? 14 : 194;
+        CGFloat y = 48 + row * 22;
+        PZDotView *dot = [[PZDotView alloc] initWithFrame:NSMakeRect(x, y + 4, 7, 7)];
+        dot.color = i < 4 ? itemColors()[i] : PZSecondaryText();
+        [breakCard addSubview:dot];
+        [dots addObject:dot];
+        NSTextField *l = PZAddLabel(breakCard, NSMakeRect(x + 12, y, 86, 15), PZLoc(itemKeys[i]), PZText(11.0, NSFontWeightRegular), PZSecondaryText());
+        NSTextField *v = PZAddRightLabel(breakCard, NSMakeRect(x + 96, y, 62, 15), @"", PZDigits(11.0, NSFontWeightMedium), NSColor.labelColor);
+        [labels addObject:l]; [values addObject:v];
+    }
+    values[1].textColor = NSColor.labelColor;
+
+    PZCardView *histCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 294, 368, 112)];
+    [page addSubview:histCard];
+    NSTextField *histCap = PZCaptionLabel(PZLoc(@"memory.history"), nil);
+    histCap.frame = NSMakeRect(14, 8, 250, 14);
+    [histCard addSubview:histCap];
+    NSTextField *histVal = PZAddRightLabel(histCard, NSMakeRect(262, 6, 92, 18), @"—", PZDigits(13.0, NSFontWeightSemibold), PZAccent(PZAccentMemory));
+    PZBarChartView *chart = [[PZBarChartView alloc] initWithFrame:NSMakeRect(14, 28, 340, 74)];
+    chart.maxValue = 100.0; chart.grid = YES; chart.color = PZAccent(PZAccentMemory); chart.slotCount = 60;
+    [histCard addSubview:chart];
+
+    PZCardView *procCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 416, 368, 60)];
+    [page addSubview:procCard];
+    NSTextField *procCap = PZCaptionLabel(PZLoc(@"top.memory"), nil);
+    procCap.frame = NSMakeRect(14, 7, 300, 14);
+    [procCard addSubview:procCap];
+    NSMutableArray<NSTextField *> *procNames = [NSMutableArray array];
+    NSMutableArray<NSTextField *> *procVals = [NSMutableArray array];
+    for (int i = 0; i < 2; i++) {
+        NSTextField *n = PZAddLabel(procCard, NSMakeRect(14, 24 + i * 16, 260, 14), @"", PZText(11.0, NSFontWeightRegular), PZSecondaryText());
+        NSTextField *v = PZAddRightLabel(procCard, NSMakeRect(278, 24 + i * 16, 76, 14), @"", PZDigits(11.0, NSFontWeightMedium), NSColor.labelColor);
+        [procNames addObject:n]; [procVals addObject:v];
+    }
+
+    *outApply = ^(NSDictionary *snap) {
+        NSDictionary *m = PZDict(snap, @"memory");
+        double pct = PZNum(m, @"percent");
+        memRing.progress = pct / 100.0; memRing.valueText = PZFormatPercent(pct);
+        double swapTotal = PZNum(m, @"swap_total"), swapUsed = PZNum(m, @"swap_used");
+        double swapPct = swapTotal > 0 ? swapUsed / swapTotal * 100.0 : 0.0;
+        swapRing.progress = swapPct / 100.0; swapRing.valueText = PZFormatPercent(swapPct);
+        swapRing.a11yTitle = [NSString stringWithFormat:@"%@ %@", PZLoc(@"swap"), PZFormatBytes(swapUsed, NO)];
+        usedVal.stringValue = PZFormatBytes(PZNum(m, @"used"), NO);
+        totalVal.stringValue = [NSString stringWithFormat:PZLoc(@"of.one"), PZFormatBytes(PZNum(m, @"total"), NO)];
+        int pressure = (int)PZNum(m, @"pressure");
+        NSString *pKey = pressure >= 4 ? @"pressure.critical" : (pressure >= 2 ? @"pressure.warning" : @"pressure.normal");
+        pressureVal.stringValue = PZLoc(pKey);
+        pressureDot.color = pressure >= 4 ? PZAccent(PZAccentTemperature) : (pressure >= 2 ? NSColor.systemOrangeColor : PZAccent(PZAccentCPU));
+        pressureVal.textColor = pressure >= 2 ? (pressure >= 4 ? PZAccent(PZAccentTemperature) : NSColor.systemOrangeColor) : PZSecondaryText();
+        double app = PZNum(m, @"app"), wired = PZNum(m, @"wired"), comp = PZNum(m, @"compressed"), cached = PZNum(m, @"cached"), freeB = PZNum(m, @"free");
+        [stack setValues:@[@(app), @(wired), @(comp), @(cached), @(freeB)] colors:itemColors()];
+        NSArray<NSNumber *> *vals = @[@(app), @(wired), @(comp), @(cached), @(freeB)];
+        for (int i = 0; i < 5; i++) values[i].stringValue = PZFormatBytes(vals[i].doubleValue, NO);
+        histVal.stringValue = PZFormatPercent(pct);
+        [chart updateValues:PZArr(m, @"history") second:nil];
+        NSArray *top = PZArr(m, @"top");
+        for (int i = 0; i < 2; i++) {
+            NSTextField *n = procNames[i], *v = procVals[i];
+            if (i < (int)top.count && [top[i] isKindOfClass:NSDictionary.class]) {
+                NSDictionary *p = top[i];
+                n.stringValue = PZStr(p, @"name");
+                v.stringValue = [NSString stringWithFormat:@"%.1f%%", PZNum(p, @"mem")];
+                n.hidden = NO; v.hidden = NO;
+            } else { n.hidden = YES; v.hidden = YES; }
+        }
+        (void)labels; (void)dots;
+    };
+    return page;
+}
+
+#pragma mark - Disk page
+
+static PZPageView *PZBuildDisk(PZApplyBlock *outApply) {
+    PZPageView *page = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, 476)];
+    PZCardView *capCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 132)];
+    [page addSubview:capCard];
+    NSTextField *capCap = PZCaptionLabel(PZLoc(@"capacity"), nil);
+    capCap.frame = NSMakeRect(14, 10, 240, 14);
+    [capCard addSubview:capCap];
+    NSTextField *capMain = PZAddLabel(capCard, NSMakeRect(14, 28, 340, 24), @"—", PZDigits(17.0, NSFontWeightSemibold), NSColor.labelColor);
+    PZStackedBarView *bar = [[PZStackedBarView alloc] initWithFrame:NSMakeRect(14, 62, 340, 10)];
+    [capCard addSubview:bar];
+    NSTextField *capLeft = PZAddLabel(capCard, NSMakeRect(14, 82, 170, 16), @"", PZText(11.0, NSFontWeightRegular), PZSecondaryText());
+    NSTextField *capRight = PZAddRightLabel(capCard, NSMakeRect(184, 82, 170, 16), @"", PZText(11.0, NSFontWeightRegular), PZAccent(PZAccentDisk));
+    NSTextField *smartCap = PZAddLabel(capCard, NSMakeRect(14, 106, 80, 14), [PZLoc(@"smart") uppercaseString], PZText(9.0, NSFontWeightSemibold), PZTertiaryText());
+    NSTextField *smartVal = PZAddRightLabel(capCard, NSMakeRect(140, 104, 214, 16), @"—", PZDigits(11.0, NSFontWeightSemibold), PZSecondaryText());
+    (void)smartCap;
+
+    PZCardView *actCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 142, 368, 200)];
+    [page addSubview:actCard];
+    NSTextField *actCap = PZCaptionLabel(PZLoc(@"disk.activity"), nil);
+    actCap.frame = NSMakeRect(14, 10, 300, 14);
+    [actCard addSubview:actCap];
+    PZDotView *readDot = [[PZDotView alloc] initWithFrame:NSMakeRect(14, 38, 7, 7)]; readDot.color = PZAccent(PZAccentDisk);
+    [actCard addSubview:readDot];
+    PZAddLabel(actCard, NSMakeRect(26, 33, 110, 15), PZLoc(@"read"), PZText(11.0, NSFontWeightMedium), PZSecondaryText());
+    NSTextField *readVal = PZAddLabel(actCard, NSMakeRect(14, 50, 170, 30), @"—", PZDigits(23.0, NSFontWeightSemibold), PZAccent(PZAccentDisk));
+    PZDotView *writeDot = [[PZDotView alloc] initWithFrame:NSMakeRect(190, 38, 7, 7)]; writeDot.color = PZSecondarySeriesColor();
+    [actCard addSubview:writeDot];
+    PZAddLabel(actCard, NSMakeRect(202, 33, 110, 15), PZLoc(@"write"), PZText(11.0, NSFontWeightMedium), PZSecondaryText());
+    NSTextField *writeVal = PZAddLabel(actCard, NSMakeRect(190, 50, 164, 30), @"—", PZDigits(23.0, NSFontWeightSemibold), NSColor.labelColor);
+    PZBarChartView *chart = [[PZBarChartView alloc] initWithFrame:NSMakeRect(14, 92, 340, 94)];
+    chart.mirrored = YES; chart.minScale = 1024.0; chart.color = PZAccent(PZAccentDisk); chart.secondColor = PZSecondarySeriesColor(); chart.slotCount = 60;
+    [actCard addSubview:chart];
+
+    PZCardView *totCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 352, 368, 124)];
+    [page addSubview:totCard];
+    NSTextField *totCap = PZCaptionLabel(PZLoc(@"io.totals"), nil);
+    totCap.frame = NSMakeRect(14, 10, 300, 14);
+    [totCard addSubview:totCap];
+    NSArray<NSString *> *rowKeys = @[@"read.total", @"write.total", @"capacity.total", @"available"];
+    NSMutableArray<PZKeyValueRow *> *rows = [NSMutableArray array];
+    for (int i = 0; i < 4; i++) {
+        PZKeyValueRow *row = [[PZKeyValueRow alloc] initWithTitle:PZLoc(rowKeys[i]) value:@"—" valueWidth:140];
+        row.frame = NSMakeRect(14, 30 + i * 22, 340, 22);
+        [totCard addSubview:row];
+        [rows addObject:row];
+    }
+
+    *outApply = ^(NSDictionary *snap) {
+        NSDictionary *d = PZDict(snap, @"disk");
+        double total = PZNum(d, @"total"), avail = PZNum(d, @"available");
+        double used = MAX(0.0, total - avail);
+        double freePct = total > 0 ? avail / total * 100.0 : 0.0;
+        capMain.stringValue = PZLocFormat(@"free.of", PZFormatBytes(avail, NO), PZFormatBytes(total, NO));
+        capMain.accessibilityLabel = capMain.stringValue;
+        [bar setValues:@[@(used), @(avail)] colors:@[PZAccent(PZAccentDisk)]];
+        capLeft.stringValue = PZLocFormat(@"used.bytes", PZFormatBytes(used, NO));
+        capRight.stringValue = [NSString stringWithFormat:@"%@ (%.0f%%)", PZLocFormat(@"free.bytes", PZFormatBytes(avail, NO)), freePct];
+        NSString *smartKey = PZStr(d, @"smart_key");
+        smartVal.stringValue = PZLoc(smartKey);
+        smartVal.textColor = [smartKey isEqualToString:@"smart.verified"] ? PZAccent(PZAccentCPU)
+            : ([smartKey isEqualToString:@"smart.failing"] ? PZAccent(PZAccentTemperature) : PZSecondaryText());
+        smartVal.accessibilityLabel = [NSString stringWithFormat:@"%@: %@", PZLoc(@"smart"), smartVal.stringValue];
+        double rd = PZNum(d, @"read_bps"), wr = PZNum(d, @"write_bps");
+        readVal.stringValue = PZFormatBytes(rd, YES);
+        writeVal.stringValue = PZFormatBytes(wr, YES);
+        [chart updateValues:PZArr(d, @"read_history") second:PZArr(d, @"write_history")];
+        rows[0].valueLabel.stringValue = PZFormatBytes(PZNum(d, @"read_total"), NO);
+        rows[1].valueLabel.stringValue = PZFormatBytes(PZNum(d, @"write_total"), NO);
+        rows[2].valueLabel.stringValue = PZFormatBytes(total, NO);
+        rows[3].valueLabel.stringValue = PZFormatBytes(avail, NO);
+    };
+    return page;
+}
+
+#pragma mark - Network page
+
+static PZPageView *PZBuildNetwork(PZApplyBlock *outApply) {
+    PZPageView *page = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, 476)];
+    PZCardView *top = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 140)];
+    [page addSubview:top];
+    NSTextField *cap = PZCaptionLabel(PZLoc(@"network"), nil);
+    cap.frame = NSMakeRect(14, 10, 300, 14);
+    [top addSubview:cap];
+    PZDotView *rxDot = [[PZDotView alloc] initWithFrame:NSMakeRect(14, 34, 7, 7)]; rxDot.color = PZAccent(PZAccentNetwork);
+    [top addSubview:rxDot];
+    PZAddLabel(top, NSMakeRect(26, 29, 140, 15), PZLoc(@"download"), PZText(11.0, NSFontWeightMedium), PZSecondaryText());
+    NSTextField *rxVal = PZAddLabel(top, NSMakeRect(14, 44, 174, 30), @"—", PZDigits(23.0, NSFontWeightSemibold), PZAccent(PZAccentNetwork));
+    PZDotView *txDot = [[PZDotView alloc] initWithFrame:NSMakeRect(194, 34, 7, 7)]; txDot.color = PZSecondarySeriesColor();
+    [top addSubview:txDot];
+    PZAddLabel(top, NSMakeRect(206, 29, 140, 15), PZLoc(@"upload"), PZText(11.0, NSFontWeightMedium), PZSecondaryText());
+    NSTextField *txVal = PZAddLabel(top, NSMakeRect(194, 44, 160, 30), @"—", PZDigits(23.0, NSFontWeightSemibold), NSColor.labelColor);
+    NSTextField *sub = PZAddLabel(top, NSMakeRect(14, 88, 340, 18), @"", PZDigits(11.0, NSFontWeightRegular), PZTertiaryText());
+
+    PZCardView *chartCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 150, 368, 150)];
+    [page addSubview:chartCard];
+    NSTextField *chartCap = PZCaptionLabel(PZLoc(@"network.bandwidth"), nil);
+    chartCap.frame = NSMakeRect(14, 10, 300, 14);
+    [chartCard addSubview:chartCap];
+    PZBarChartView *chart = [[PZBarChartView alloc] initWithFrame:NSMakeRect(14, 30, 340, 108)];
+    chart.mirrored = YES; chart.minScale = 1024.0; chart.grid = YES; chart.slotCount = 60;
+    chart.color = PZAccent(PZAccentNetwork); chart.secondColor = PZSecondarySeriesColor();
+    [chartCard addSubview:chart];
+
+    PZCardView *detCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 310, 368, 166)];
+    [page addSubview:detCard];
+    NSTextField *detCap = PZCaptionLabel(PZLoc(@"network.details"), nil);
+    detCap.frame = NSMakeRect(14, 10, 300, 14);
+    [detCard addSubview:detCap];
+    NSArray<NSString *> *rowKeys = @[@"ip.address", @"public.ip", @"ping", @"connection", @"received.total", @"sent.total"];
+    NSMutableArray<PZKeyValueRow *> *rows = [NSMutableArray array];
+    for (int i = 0; i < 6; i++) {
+        PZKeyValueRow *row = [[PZKeyValueRow alloc] initWithTitle:PZLoc(rowKeys[i]) value:@"—" valueWidth:170];
+        row.frame = NSMakeRect(14, 30 + i * 20, 340, 20);
+        [detCard addSubview:row];
+        [rows addObject:row];
+    }
+
+    *outApply = ^(NSDictionary *snap) {
+        NSDictionary *n = PZDict(snap, @"network");
+        double rx = PZNum(n, @"rx_bps"), tx = PZNum(n, @"tx_bps");
+        rxVal.stringValue = [NSString stringWithFormat:@"↓ %@", PZFormatBytes(rx, YES)];
+        txVal.stringValue = [NSString stringWithFormat:@"↑ %@", PZFormatBytes(tx, YES)];
+        sub.stringValue = [NSString stringWithFormat:@"%@ ↓ %@   ↑ %@", PZLoc(@"total"), PZFormatBytes(PZNum(n, @"rx_total"), NO), PZFormatBytes(PZNum(n, @"tx_total"), NO)];
+        [chart updateValues:PZArr(n, @"rx_history") second:PZArr(n, @"tx_history")];
+        NSString *ip = PZStr(n, @"ip");
+        rows[0].valueLabel.stringValue = ip.length > 0 ? ip : @"—";
+        NSString *pub = PZStr(n, @"public_ip");
+        rows[1].valueLabel.stringValue = pub.length > 0 ? pub : @"—";
+        NSString *status = PZStr(n, @"status_key");
+        if (status.length == 0) status = @"net.checking";
+        BOOL online = [status isEqualToString:@"net.online"];
+        rows[2].valueLabel.stringValue = online ? [NSString stringWithFormat:@"%.1f ms", PZNum(n, @"ping_ms")] : @"—";
+        rows[3].valueLabel.stringValue = PZLoc(status);
+        rows[3].valueLabel.textColor = online ? PZAccent(PZAccentCPU) : ([status isEqualToString:@"net.offline"] ? PZAccent(PZAccentTemperature) : PZSecondaryText());
+        rows[4].valueLabel.stringValue = PZFormatBytes(PZNum(n, @"rx_total"), NO);
+        rows[5].valueLabel.stringValue = PZFormatBytes(PZNum(n, @"tx_total"), NO);
+    };
+    return page;
+}
+
+#pragma mark - GPU page
+
+static PZPageView *PZBuildGPU(PZApplyBlock *outApply) {
+    PZPageView *page = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, 476)];
+    NSMutableArray<NSView *> *content = [NSMutableArray array];
+    PZCardView *top = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 170)];
+    [page addSubview:top]; [content addObject:top];
+    PZRingView *ring = [[PZRingView alloc] initWithFrame:NSMakeRect(18, 34, 100, 100)];
+    ring.ringWidth = 9.0; ring.valueFontSize = 25.0; ring.captionText = PZLoc(@"gpu");
+    ring.accent = PZAccent(PZAccentGPU); ring.a11yTitle = PZLoc(@"gpu");
+    [top addSubview:ring];
+    NSTextField *nameVal = PZAddLabel(top, NSMakeRect(136, 26, 218, 20), @"—", PZText(14.0, NSFontWeightSemibold), NSColor.labelColor);
+    NSArray<NSString *> *rowKeys = @[@"gpu.renderer", @"gpu.tiler", @"gpu.temp", @"gpu.freq"];
+    NSMutableArray<PZKeyValueRow *> *rows = [NSMutableArray array];
+    for (int i = 0; i < 4; i++) {
+        PZKeyValueRow *row = [[PZKeyValueRow alloc] initWithTitle:PZLoc(rowKeys[i]) value:@"—" valueWidth:78];
+        row.frame = NSMakeRect(136, 52 + i * 23, 218, 22);
+        [top addSubview:row];
+        [rows addObject:row];
+    }
+    PZCardView *histCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 180, 368, 140)];
+    [page addSubview:histCard]; [content addObject:histCard];
+    NSTextField *histCap = PZCaptionLabel(PZLoc(@"gpu.history"), nil);
+    histCap.frame = NSMakeRect(14, 10, 250, 14);
+    [histCard addSubview:histCap];
+    NSTextField *histVal = PZAddRightLabel(histCard, NSMakeRect(262, 8, 92, 18), @"—", PZDigits(13.0, NSFontWeightSemibold), PZAccent(PZAccentGPU));
+    PZBarChartView *chart = [[PZBarChartView alloc] initWithFrame:NSMakeRect(14, 32, 340, 94)];
+    chart.maxValue = 100.0; chart.grid = YES; chart.color = PZAccent(PZAccentGPU); chart.slotCount = 60;
+    [histCard addSubview:chart];
+    PZCardView *memCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 330, 368, 146)];
+    [page addSubview:memCard]; [content addObject:memCard];
+    NSTextField *memCap = PZCaptionLabel(PZLoc(@"gpu.memory"), nil);
+    memCap.frame = NSMakeRect(14, 10, 300, 14);
+    [memCard addSubview:memCap];
+    PZStackedBarView *memBar = [[PZStackedBarView alloc] initWithFrame:NSMakeRect(14, 34, 340, 10)];
+    [memCard addSubview:memBar];
+    NSArray<NSString *> *memKeys = @[@"gpu.inuse", @"gpu.allocated"];
+    NSMutableArray<PZKeyValueRow *> *memRows = [NSMutableArray array];
+    for (int i = 0; i < 2; i++) {
+        PZKeyValueRow *row = [[PZKeyValueRow alloc] initWithTitle:PZLoc(memKeys[i]) value:@"—" valueWidth:140];
+        row.frame = NSMakeRect(14, 56 + i * 24, 340, 22);
+        [memCard addSubview:row];
+        [memRows addObject:row];
+    }
+    PZKeyValueRow *metalRow = [[PZKeyValueRow alloc] initWithTitle:@"Metal" value:@"—" valueWidth:220];
+    metalRow.frame = NSMakeRect(14, 104, 340, 22);
+    [memCard addSubview:metalRow]; [memRows addObject:metalRow];
+
+    NSView *empty = PZMakeEmptyState(NSMakeRect(0, 0, 368, 476), @"display", PZLoc(@"gpu.unavailable"), PZLoc(@"gpu.unavailable.sub"), @"");
+    empty.hidden = YES;
+    [page addSubview:empty];
+
+    *outApply = ^(NSDictionary *snap) {
+        NSDictionary *g = PZDict(snap, @"gpu");
+        BOOL available = PZBool(g, @"available");
+        empty.hidden = available;
+        for (NSView *v in content) v.hidden = !available;
+        if (!available) return;
+        double util = PZNum(g, @"device_util");
+        ring.progress = util / 100.0; ring.valueText = PZFormatPercent(util);
+        nameVal.stringValue = PZStr(g, @"name");
+        rows[0].valueLabel.stringValue = PZFormatPercent(PZNum(g, @"renderer_util"));
+        rows[1].valueLabel.stringValue = PZFormatPercent(PZNum(g, @"tiler_util"));
+        double temp = PZNum(g, @"temp_c");
+        rows[2].valueLabel.stringValue = temp > 0.0 ? PZFormatTemp(temp, YES) : @"—";
+        double freq = PZNum(g, @"freq_mhz");
+        rows[3].valueLabel.stringValue = freq > 0.0 ? PZFormatFreq(freq) : @"—";
+        histVal.stringValue = PZFormatPercent(util);
+        [chart updateValues:PZArr(g, @"history") second:nil];
+        double inUse = PZNum(g, @"mem_in_use"), alloc = PZNum(g, @"mem_allocated");
+        double other = MAX(0.0, alloc - inUse);
+        [memBar setValues:@[@(inUse), @(other)] colors:@[PZAccent(PZAccentGPU)]];
+        memRows[0].valueLabel.stringValue = PZFormatBytes(inUse, NO);
+        memRows[1].valueLabel.stringValue = PZFormatBytes(alloc, NO);
+        NSString *metal = PZStr(g, @"metal");
+        memRows[2].valueLabel.stringValue = metal.length > 0 ? metal : @"—";
+        memRows[2].valueLabel.font = PZDigits(11.0, NSFontWeightMedium);
+    };
+    return page;
+}
+
+#pragma mark - Battery page
+
+static PZPageView *PZBuildBattery(PZApplyBlock *outApply) {
+    PZPageView *page = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, 476)];
+    NSMutableArray<NSView *> *batteryContent = [NSMutableArray array];
+    PZCardView *top = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 150)];
+    [page addSubview:top]; [batteryContent addObject:top];
+    PZRingView *ring = [[PZRingView alloc] initWithFrame:NSMakeRect(18, 25, 100, 100)];
+    ring.ringWidth = 9.0; ring.valueFontSize = 25.0; ring.captionText = @"";
+    ring.accent = PZAccent(PZAccentBattery); ring.a11yTitle = PZLoc(@"battery");
+    [top addSubview:ring];
+    NSTextField *stateVal = PZAddLabel(top, NSMakeRect(136, 34, 218, 26), @"—", PZDigits(21.0, NSFontWeightSemibold), NSColor.labelColor);
+    NSTextField *stateSub = PZAddLabel(top, NSMakeRect(136, 64, 218, 18), @"", PZText(12.0, NSFontWeightRegular), PZSecondaryText());
+    NSTextField *stateSub2 = PZAddLabel(top, NSMakeRect(136, 88, 218, 18), @"", PZText(11.0, NSFontWeightRegular), PZTertiaryText());
+
+    PZCardView *histCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 160, 368, 104)];
+    [page addSubview:histCard]; [batteryContent addObject:histCard];
+    NSTextField *histCap = PZCaptionLabel(PZLoc(@"battery.history"), nil);
+    histCap.frame = NSMakeRect(14, 8, 270, 14);
+    [histCard addSubview:histCap];
+    NSTextField *histVal = PZAddRightLabel(histCard, NSMakeRect(272, 6, 82, 18), @"—", PZDigits(13.0, NSFontWeightSemibold), PZAccent(PZAccentBattery));
+    PZBarChartView *chart = [[PZBarChartView alloc] initWithFrame:NSMakeRect(14, 28, 340, 64)];
+    chart.maxValue = 100.0; chart.grid = YES; chart.color = PZAccent(PZAccentBattery); chart.slotCount = 60;
+    [histCard addSubview:chart];
+
+    PZCardView *detCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 274, 368, 126)];
+    [page addSubview:detCard]; [batteryContent addObject:detCard];
+    NSTextField *detCap = PZCaptionLabel(PZLoc(@"battery.details"), nil);
+    detCap.frame = NSMakeRect(14, 8, 300, 14);
+    [detCard addSubview:detCap];
+    NSArray<NSString *> *rowKeys = @[@"source", @"state", @"time.remaining", @"health", @"cycles"];
+    NSMutableArray<PZKeyValueRow *> *rows = [NSMutableArray array];
+    for (int i = 0; i < 5; i++) {
+        PZKeyValueRow *row = [[PZKeyValueRow alloc] initWithTitle:PZLoc(rowKeys[i]) value:@"—" valueWidth:170];
+        row.frame = NSMakeRect(14, 26 + i * 20, 340, 20);
+        [detCard addSubview:row];
+        [rows addObject:row];
+    }
+
+    PZCardView *btCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 410, 368, 66)];
+    [page addSubview:btCard];
+    NSTextField *btCap = PZCaptionLabel(PZLoc(@"bt.accessories"), nil);
+    btCap.frame = NSMakeRect(14, 8, 300, 14);
+    [btCard addSubview:btCap];
+    NSTextField *btNone = PZAddLabel(btCard, NSMakeRect(14, 26, 340, 16), PZLoc(@"bt.none"), PZText(11.0, NSFontWeightRegular), PZTertiaryText());
+    NSMutableArray<NSTextField *> *btNames = [NSMutableArray array];
+    NSMutableArray<NSTextField *> *btVals = [NSMutableArray array];
+    for (int i = 0; i < 2; i++) {
+        NSTextField *n = PZAddLabel(btCard, NSMakeRect(14, 24 + i * 18, 260, 16), @"", PZText(11.5, NSFontWeightMedium), NSColor.labelColor);
+        NSTextField *v = PZAddRightLabel(btCard, NSMakeRect(280, 24 + i * 18, 74, 16), @"", PZDigits(11.5, NSFontWeightSemibold), PZAccent(PZAccentBattery));
+        [btNames addObject:n]; [btVals addObject:v];
+    }
+
+    NSView *empty = PZMakeEmptyState(NSMakeRect(0, 0, 368, 264), @"powerplug", PZLoc(@"battery.none"), PZLoc(@"battery.none.sub"), @"");
+    empty.hidden = YES;
+    [page addSubview:empty];
+
+    *outApply = ^(NSDictionary *snap) {
+        NSDictionary *b = PZDict(snap, @"battery");
+        BOOL present = PZBool(b, @"present");
+        empty.hidden = present;
+        for (NSView *v in batteryContent) v.hidden = !present;
+        if (present) {
+            double pct = PZNum(b, @"percent");
+            ring.progress = pct / 100.0; ring.valueText = PZFormatPercent(pct);
+            NSString *state = PZStr(b, @"state");
+            NSString *stateKey = [@"battery." stringByAppendingString:(state.length > 0 ? state : @"unknown")];
+            stateVal.stringValue = PZLoc(stateKey);
+            BOOL onAC = PZBool(b, @"on_ac");
+            stateSub.stringValue = onAC ? PZLoc(@"battery.ac") : PZLoc(@"battery.discharging");
+            NSInteger minutes = (NSInteger)PZNum(b, @"minutes");
+            stateSub2.stringValue = minutes >= 0 ? [NSString stringWithFormat:@"%@ %@", PZLoc(@"time.remaining"), PZFormatMinutes(minutes)] : @"";
+            histVal.stringValue = PZFormatPercent(pct);
+            [chart updateValues:PZArr(b, @"history") second:nil];
+            rows[0].valueLabel.stringValue = onAC ? @"AC Power" : @"Battery Power";
+            rows[1].valueLabel.stringValue = PZLoc(stateKey);
+            rows[2].valueLabel.stringValue = minutes >= 0 ? PZFormatMinutes(minutes) : @"—";
+            double health = PZNum(b, @"health");
+            rows[3].valueLabel.stringValue = health > 0 ? PZFormatPercent(health) : @"—";
+            double cycles = PZNum(b, @"cycles");
+            rows[4].valueLabel.stringValue = cycles > 0 ? [NSString stringWithFormat:@"%.0f", cycles] : @"—";
+        }
+        NSArray *bt = PZArr(b, @"bt");
+        btNone.hidden = bt.count > 0;
+        for (int i = 0; i < 2; i++) {
+            if (i < (int)bt.count && [bt[i] isKindOfClass:NSDictionary.class]) {
+                NSDictionary *d = bt[i];
+                btNames[i].stringValue = PZStr(d, @"name");
+                btVals[i].stringValue = PZFormatPercent(PZNum(d, @"battery"));
+                btNames[i].hidden = NO; btVals[i].hidden = NO;
+            } else {
+                btNames[i].hidden = YES; btVals[i].hidden = YES;
+            }
+        }
+    };
+    return page;
+}
+
+#pragma mark - Sensors page
+
+static PZPageView *PZBuildSensors(id target, PZApplyBlock *outApply) {
+    PZPageView *page = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, 476)];
+    PZCardView *tempCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 96)];
+    [page addSubview:tempCard];
+    NSTextField *tempCap = PZCaptionLabel(PZLoc(@"temps"), nil);
+    tempCap.frame = NSMakeRect(14, 8, 300, 14);
+    [tempCard addSubview:tempCap];
+    NSTextField *cpuTempTitle = PZAddLabel(tempCard, NSMakeRect(14, 28, 160, 15), PZLoc(@"cpu.avg"), PZText(11.0, NSFontWeightMedium), PZSecondaryText());
+    NSTextField *cpuTempVal = PZAddLabel(tempCard, NSMakeRect(14, 43, 160, 26), @"—", PZDigits(20.0, NSFontWeightSemibold), PZAccent(PZAccentTemperature));
+    NSTextField *gpuTempTitle = PZAddLabel(tempCard, NSMakeRect(190, 28, 160, 15), PZLoc(@"gpu.avg"), PZText(11.0, NSFontWeightMedium), PZSecondaryText());
+    NSTextField *gpuTempVal = PZAddLabel(tempCard, NSMakeRect(190, 43, 160, 26), @"—", PZDigits(20.0, NSFontWeightSemibold), PZAccent(PZAccentTemperature));
+    NSTextField *tempNote = PZAddLabel(tempCard, NSMakeRect(14, 36, 340, 18), PZLoc(@"temps.need.macmon"), PZText(12.0, NSFontWeightMedium), PZSecondaryText());
+    NSTextField *tempHint = PZAddLabel(tempCard, NSMakeRect(14, 58, 340, 16), PZLoc(@"power.install"), PZDigits(10.5, NSFontWeightRegular), PZTertiaryText());
+
+    NSMutableArray<PZCardView *> *fanCards = [NSMutableArray array];
+    NSMutableArray<NSTextField *> *fanCapLabels = [NSMutableArray array];
+    NSMutableArray<NSTextField *> *fanActualLabels = [NSMutableArray array];
+    NSMutableArray<NSTextField *> *fanSubLabels = [NSMutableArray array];
+    NSMutableArray<NSView *> *fanMinLabels = [NSMutableArray array];
+    NSMutableArray<NSView *> *fanMaxLabels = [NSMutableArray array];
+    NSMutableArray<PZRangeBarView *> *fanBars = [NSMutableArray array];
+    NSMutableArray<NSSegmentedControl *> *fanControls = [NSMutableArray array];
+    for (int i = 0; i < 2; i++) {
+        PZCardView *card = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 104 + i * 126, 368, 118)];
+        card.hidden = YES;
+        [page addSubview:card];
+        NSTextField *cap = PZCaptionLabel(PZLocFormat(@"fans", i + 1), nil);
+        cap.frame = NSMakeRect(14, 8, 300, 14);
+        [card addSubview:cap];
+        NSTextField *actual = PZAddLabel(card, NSMakeRect(14, 22, 220, 26), @"—", PZDigits(21.0, NSFontWeightSemibold), NSColor.labelColor);
+        NSTextField *sub = PZAddLabel(card, NSMakeRect(14, 48, 340, 16), @"", PZDigits(10.0, NSFontWeightRegular), PZSecondaryText());
+        PZRangeBarView *bar = [[PZRangeBarView alloc] initWithFrame:NSMakeRect(14, 66, 340, 10)];
+        bar.accent = PZAccent(PZAccentCPU);
+        [card addSubview:bar];
+        NSTextField *minL = PZAddLabel(card, NSMakeRect(14, 78, 160, 13), @"", PZDigits(9.0, NSFontWeightRegular), PZTertiaryText());
+        NSTextField *maxL = PZAddRightLabel(card, NSMakeRect(194, 78, 160, 13), @"", PZDigits(9.0, NSFontWeightRegular), PZTertiaryText());
+        NSSegmentedControl *seg = [NSSegmentedControl segmentedControlWithLabels:@[PZLoc(@"fan.auto"), PZLoc(@"fan.quiet"), PZLoc(@"fan.balanced"), PZLoc(@"fan.max")] trackingMode:NSSegmentSwitchTrackingSelectOne target:target action:@selector(fanPresetClicked:)];
+        seg.frame = NSMakeRect(14, 94, 300, 20);
+        seg.tag = i;
+        seg.selectedSegment = -1;
+        seg.font = PZText(10.5, NSFontWeightMedium);
+        seg.accessibilityLabel = PZLocFormat(@"fans", i + 1);
+        [card addSubview:seg];
+        [fanCards addObject:card]; [fanCapLabels addObject:cap]; [fanActualLabels addObject:actual];
+        [fanSubLabels addObject:sub]; [fanBars addObject:bar]; [fanControls addObject:seg];
+        [fanMinLabels addObject:minL]; [fanMaxLabels addObject:maxL];
+    }
+
+    // Compact extra sensor grid: clocks, activity and total board power.
+    PZCardView *miniCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 356, 368, 80)];
+    [page addSubview:miniCard];
+    NSTextField *miniCap = PZCaptionLabel(PZLoc(@"sensors.extra"), nil);
+    miniCap.frame = NSMakeRect(14, 6, 300, 12);
+    [miniCard addSubview:miniCap];
+    NSArray<NSString *> *miniKeys = @[@"sensors.pcores", @"sensors.ecores", @"sensors.gpuclock", @"sensors.cpuactive", @"sensors.gpuactive", @"sensors.allpower"];
+    NSMutableArray<NSTextField *> *miniVals = [NSMutableArray array];
+    for (int i = 0; i < 6; i++) {
+        int col = i % 3, row = i / 3;
+        CGFloat x = 14 + col * 118;
+        CGFloat y = 21 + row * 28;
+        PZAddLabel(miniCard, NSMakeRect(x, y, 110, 11), [PZLoc(miniKeys[i]) uppercaseString], PZText(8.0, NSFontWeightSemibold), PZTertiaryText());
+        NSTextField *v = PZAddLabel(miniCard, NSMakeRect(x, y + 11, 110, 15), @"—", PZDigits(11.5, NSFontWeightSemibold), NSColor.labelColor);
+        [miniVals addObject:v];
+    }
+
+    NSTextField *statusLabel = PZAddLabel(page, NSMakeRect(4, 442, 360, 16), @"", PZText(11.0, NSFontWeightMedium), PZSecondaryText());
+    statusLabel.alignment = NSTextAlignmentCenter;
+    NSTextField *statusSub = PZAddLabel(page, NSMakeRect(4, 458, 360, 14), @"", PZText(10.0, NSFontWeightRegular), PZTertiaryText());
+    statusSub.alignment = NSTextAlignmentCenter;
+
+    *outApply = ^(NSDictionary *snap) {
+        NSDictionary *s = PZDict(snap, @"sensors");
+        NSDictionary *power = PZDict(snap, @"power");
+        NSArray *temps = PZArr(s, @"temps");
+        double cpuT = -999.0, gpuT = -999.0;
+        for (NSDictionary *t in temps) {
+            if (![t isKindOfClass:NSDictionary.class]) continue;
+            NSString *label = PZStr(t, @"label");
+            double v = PZNum(t, @"celsius");
+            if ([label isEqualToString:@"cpu"]) cpuT = v;
+            if ([label isEqualToString:@"gpu"]) gpuT = v;
+        }
+        BOOL haveTemps = cpuT > -100.0 || gpuT > -100.0;
+        cpuTempTitle.hidden = !haveTemps; cpuTempVal.hidden = !haveTemps;
+        gpuTempTitle.hidden = !haveTemps; gpuTempVal.hidden = !haveTemps;
+        tempNote.hidden = haveTemps;
+        BOOL macmonMissing = [PZStr(power, @"status_key") isEqualToString:@"macmon.missing"];
+        tempHint.hidden = haveTemps || !macmonMissing;
+        if (haveTemps) {
+            cpuTempVal.stringValue = cpuT > -100.0 ? PZFormatTemp(cpuT, YES) : @"—";
+            gpuTempVal.stringValue = gpuT > -100.0 ? PZFormatTemp(gpuT, YES) : @"—";
+        }
+        NSArray *fans = PZArr(s, @"fans");
+        BOOL canControl = PZBool(s, @"can_control");
+        for (int i = 0; i < 2; i++) {
+            PZCardView *card = fanCards[i];
+            if (i < (int)fans.count && [fans[i] isKindOfClass:NSDictionary.class]) {
+                NSDictionary *f = fans[i];
+                card.hidden = NO;
+                double actual = PZNum(f, @"actual"), target = PZNum(f, @"target"), mn = PZNum(f, @"min"), mx = PZNum(f, @"max");
+                fanActualLabels[i].stringValue = PZFormatRPM(actual);
+                fanActualLabels[i].accessibilityLabel = fanActualLabels[i].stringValue;
+                fanSubLabels[i].stringValue = [NSString stringWithFormat:@"%@ · %@", PZLocFormat(@"fan.target", (int)round(target)), PZLocFormat(@"fan.range", (int)round(mn), (int)round(mx))];
+                PZRangeBarView *bar = fanBars[i];
+                bar.minValue = mn; bar.maxValue = mx; bar.actual = actual; bar.target = target;
+                bar.accessibilityLabel = PZLocFormat(@"fans", i + 1);
+                bar.accessibilityValue = @(actual);
+                bar.needsDisplay = YES;
+                ((NSTextField *)fanMinLabels[i]).stringValue = PZFormatRPM(mn);
+                ((NSTextField *)fanMaxLabels[i]).stringValue = PZFormatRPM(mx);
+                NSSegmentedControl *seg = fanControls[i];
+                seg.enabled = canControl;
+                seg.alphaValue = canControl ? 1.0 : 0.55;
+            } else {
+                card.hidden = YES;
+            }
+        }
+        BOOL pwrOK = PZBool(power, @"available");
+        miniVals[0].stringValue = pwrOK ? PZFormatFreq(PZNum(power, @"p_mhz")) : @"—";
+        miniVals[1].stringValue = pwrOK ? PZFormatFreq(PZNum(power, @"e_mhz")) : @"—";
+        miniVals[2].stringValue = pwrOK ? PZFormatFreq(PZNum(power, @"gpu_mhz")) : @"—";
+        miniVals[3].stringValue = pwrOK ? PZFormatPercent(PZNum(power, @"cpu_active")) : @"—";
+        miniVals[4].stringValue = pwrOK ? PZFormatPercent(PZNum(power, @"gpu_active")) : @"—";
+        double allMw = PZNum(power, @"all_mw");
+        miniVals[5].stringValue = pwrOK && allMw > 0.0 ? PZFormatWatts(allMw) : @"—";
+
+        NSString *statusKey = PZStr(s, @"status_key");
+        statusLabel.stringValue = PZLoc(statusKey);
+        BOOL bad = [statusKey isEqualToString:@"fan.write_failed"] || [statusKey isEqualToString:@"fan.unsupported"] || [statusKey isEqualToString:@"fan.no_sensor"] || [statusKey isEqualToString:@"fan.range_unknown"];
+        statusLabel.textColor = bad ? PZAccent(PZAccentTemperature) : PZSecondaryText();
+        if ([statusKey isEqualToString:@"fan.write_failed"]) {
+            statusSub.stringValue = PZLoc(@"fan.readonly.hint");
+        } else if (fans.count == 0) {
+            statusSub.stringValue = @"";
+        } else {
+            statusSub.stringValue = @"";
+        }
+        (void)fanCapLabels;
+    };
+    return page;
+}
+
+#pragma mark - Power page
+
+static PZPageView *PZBuildPower(PZApplyBlock *outApply) {
+    PZPageView *page = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, 476)];
+    NSMutableArray<NSView *> *content = [NSMutableArray array];
+    PZCardView *top = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 164)];
+    [page addSubview:top]; [content addObject:top];
+    PZRingView *ring = [[PZRingView alloc] initWithFrame:NSMakeRect(18, 30, 100, 100)];
+    ring.ringWidth = 9.0; ring.valueFontSize = 19.0; ring.captionText = PZLoc(@"power.chip"); ring.captionFontSize = 8.0;
+    ring.accent = PZAccent(PZAccentPower); ring.a11yTitle = PZLoc(@"power");
+    [top addSubview:ring];
+    NSArray<NSString *> *rowKeys = @[@"cpu", @"gpu", @"ane", @"system", @"all", @"ram"];
+    NSMutableArray<PZKeyValueRow *> *rows = [NSMutableArray array];
+    for (int i = 0; i < 6; i++) {
+        PZKeyValueRow *row = [[PZKeyValueRow alloc] initWithTitle:PZLoc(rowKeys[i]) value:@"—" valueWidth:100];
+        row.frame = NSMakeRect(136, 12 + i * 25, 218, 22);
+        [top addSubview:row];
+        [rows addObject:row];
+    }
+    PZCardView *clockCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 174, 368, 112)];
+    [page addSubview:clockCard]; [content addObject:clockCard];
+    NSTextField *clockCap = PZCaptionLabel(PZLoc(@"power.clock"), nil);
+    clockCap.frame = NSMakeRect(14, 10, 300, 14);
+    [clockCard addSubview:clockCap];
+    NSArray<NSString *> *clockKeys = @[@"pcores", @"ecores", @"gpu"];
+    NSMutableArray<NSTextField *> *clockVals = [NSMutableArray array];
+    for (int i = 0; i < 3; i++) {
+        CGFloat x = 14 + i * 118;
+        PZAddLabel(clockCard, NSMakeRect(x, 34, 112, 15), PZLoc(clockKeys[i]), PZText(10.5, NSFontWeightMedium), PZSecondaryText());
+        NSTextField *v = PZAddLabel(clockCard, NSMakeRect(x, 50, 112, 24), @"—", PZDigits(17.0, NSFontWeightSemibold), NSColor.labelColor);
+        [clockVals addObject:v];
+    }
+    NSTextField *activityVal = PZAddLabel(clockCard, NSMakeRect(14, 84, 340, 16), @"", PZText(10.5, NSFontWeightRegular), PZTertiaryText());
+
+    PZCardView *histCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 296, 368, 180)];
+    [page addSubview:histCard]; [content addObject:histCard];
+    NSTextField *histCap = PZCaptionLabel(PZLoc(@"power.history"), nil);
+    histCap.frame = NSMakeRect(14, 10, 280, 14);
+    [histCard addSubview:histCap];
+    NSTextField *histVal = PZAddRightLabel(histCard, NSMakeRect(280, 8, 74, 18), @"—", PZDigits(13.0, NSFontWeightSemibold), PZAccent(PZAccentPower));
+    PZBarChartView *chart = [[PZBarChartView alloc] initWithFrame:NSMakeRect(14, 32, 340, 132)];
+    chart.minScale = 1.0; chart.grid = YES; chart.color = PZAccent(PZAccentPower); chart.slotCount = 60;
+    [histCard addSubview:chart];
+
+    NSView *empty = PZMakeEmptyState(NSMakeRect(0, 0, 368, 476), @"bolt.slash", PZLoc(@"power.unavailable"), PZLoc(@"macmon.missing"), PZLoc(@"power.install"));
+    empty.hidden = YES;
+    [page addSubview:empty];
+
+    *outApply = ^(NSDictionary *snap) {
+        NSDictionary *p = PZDict(snap, @"power");
+        BOOL available = PZBool(p, @"available");
+        empty.hidden = available;
+        for (NSView *v in content) v.hidden = !available;
+        if (!available) {
+            // Update the empty state's subtitle/hint based on the status key.
+            NSString *statusKey = PZStr(p, @"status_key");
+            for (NSView *v in empty.subviews) {
+                if ([v isKindOfClass:NSTextField.class]) {
+                    NSTextField *t = (NSTextField *)v;
+                    if (t.tag == 902) t.stringValue = PZLoc(statusKey.length > 0 ? statusKey : @"power.idle");
+                    if (t.tag == 903) t.hidden = ![statusKey isEqualToString:@"macmon.missing"];
+                }
+            }
+            return;
+        }
+        double chip = PZNum(p, @"chip_mw");
+        ring.progress = MIN(1.0, chip / 100000.0);
+        ring.valueText = PZFormatWatts(chip);
+        rows[0].valueLabel.stringValue = PZFormatWatts(PZNum(p, @"cpu_mw"));
+        rows[1].valueLabel.stringValue = PZFormatWatts(PZNum(p, @"gpu_mw"));
+        rows[2].valueLabel.stringValue = PZFormatWatts(PZNum(p, @"ane_mw"));
+        rows[3].valueLabel.stringValue = PZFormatWatts(PZNum(p, @"sys_mw"));
+        rows[4].valueLabel.stringValue = PZNum(p, @"all_mw") > 0.0 ? PZFormatWatts(PZNum(p, @"all_mw")) : @"—";
+        rows[5].valueLabel.stringValue = PZNum(p, @"ram_mw") > 0.0 ? PZFormatWatts(PZNum(p, @"ram_mw")) : @"—";
+        clockVals[0].stringValue = PZFormatFreq(PZNum(p, @"p_mhz"));
+        clockVals[1].stringValue = PZFormatFreq(PZNum(p, @"e_mhz"));
+        clockVals[2].stringValue = PZFormatFreq(PZNum(p, @"gpu_mhz"));
+        activityVal.stringValue = [NSString stringWithFormat:@"%@ %@ · %@ %@", PZLoc(@"cpu.active"), PZFormatPercent(PZNum(p, @"cpu_active")), PZLoc(@"gpu.active"), PZFormatPercent(PZNum(p, @"gpu_active"))];
+        histVal.stringValue = PZFormatWatts(chip);
+        [chart updateValues:PZArr(p, @"history") second:nil];
+        for (int i = 0; i < 4; i++) (void)rows[i];
+    };
+    return page;
+}
+
+#pragma mark - Weather, Clock and Rules pages
+
+static NSLocale *PZLocale(void) {
+    return PZIsHungarian() ? [NSLocale localeWithLocaleIdentifier:@"hu_HU"] : [NSLocale currentLocale];
+}
+
+static NSString *PZWeatherKey(int code) {
+    if (code == 0) return @"wmo.clear";
+    if (code == 1 || code == 2) return @"wmo.partly";
+    if (code == 3) return @"wmo.overcast";
+    if (code == 45 || code == 48) return @"wmo.fog";
+    if (code >= 51 && code <= 57) return @"wmo.drizzle";
+    if (code >= 61 && code <= 67) return @"wmo.rain";
+    if (code >= 71 && code <= 77) return @"wmo.snow";
+    if (code >= 80 && code <= 82) return @"wmo.showers";
+    if (code == 85 || code == 86) return @"wmo.snow_showers";
+    if (code >= 95) return @"wmo.storm";
+    return @"wmo.unknown";
+}
+
+static NSString *PZWeatherSymbolName(int code) {
+    if (code == 0) return @"sun.max.fill";
+    if (code <= 2) return @"cloud.sun.fill";
+    if (code == 3) return @"cloud.fill";
+    if (code == 45 || code == 48) return @"cloud.fog.fill";
+    if (code >= 51 && code <= 57) return @"cloud.drizzle.fill";
+    if (code >= 61 && code <= 67) return @"cloud.rain.fill";
+    if ((code >= 71 && code <= 77) || code == 85 || code == 86) return @"cloud.snow.fill";
+    if (code >= 80 && code <= 82) return @"cloud.heavyrain.fill";
+    if (code >= 95) return @"cloud.bolt.rain.fill";
+    return @"cloud.fill";
+}
+
+static NSColor *PZWeatherTint(int code) {
+    if (code == 0) return PZAccent(PZAccentBattery);
+    if (code >= 95) return PZAccent(PZAccentDisk);
+    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return PZAccent(PZAccentNetwork);
+    if ((code >= 71 && code <= 77) || code == 85 || code == 86) return NSColor.labelColor;
+    return PZSecondaryText();
+}
+
+static NSString *PZCompass(double deg) {
+    static NSArray<NSString *> *en = nil;
+    static NSArray<NSString *> *hu = nil;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        en = @[@"N", @"NE", @"E", @"SE", @"S", @"SW", @"W", @"NW"];
+        hu = @[@"É", @"ÉK", @"K", @"DK", @"D", @"DNY", @"NY", @"ÉNY"];
+    });
+    long idx = lround(deg / 45.0);
+    idx = ((idx % 8) + 8) % 8;
+    return (PZIsHungarian() ? hu : en)[idx];
+}
+
+static PZPageView *PZBuildWeather(PZApplyBlock *outApply) {
+    PZPageView *page = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, 476)];
+    NSMutableArray<NSView *> *content = [NSMutableArray array];
+
+    // Current conditions + merged sun/moon line.
+    PZCardView *cur = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 176)];
+    [page addSubview:cur]; [content addObject:cur];
+    NSTextField *curCap = PZCaptionLabel(PZLoc(@"weather"), nil);
+    curCap.frame = NSMakeRect(14, 10, 200, 14);
+    [cur addSubview:curCap];
+    NSTextField *place = PZAddRightLabel(cur, NSMakeRect(210, 9, 144, 14), @"Budapest", PZText(10.0, NSFontWeightMedium), PZSecondaryText());
+    NSImageView *icon = [[NSImageView alloc] initWithFrame:NSMakeRect(16, 36, 84, 84)];
+    icon.imageScaling = NSImageScaleProportionallyUpOrDown;
+    icon.imageAlignment = NSImageAlignCenter;
+    [cur addSubview:icon];
+    NSTextField *tempLabel = PZAddLabel(cur, NSMakeRect(108, 24, 246, 52), @"—", PZDigits(38.0, NSFontWeightSemibold), NSColor.labelColor);
+    NSTextField *condLabel = PZAddLabel(cur, NSMakeRect(112, 76, 240, 20), @"", PZText(14.5, NSFontWeightMedium), NSColor.labelColor);
+    NSTextField *feelsLabel = PZAddLabel(cur, NSMakeRect(112, 98, 240, 16), @"", PZText(11.0, NSFontWeightRegular), PZSecondaryText());
+    NSTextField *hlLabel = PZAddLabel(cur, NSMakeRect(112, 116, 240, 16), @"", PZText(11.0, NSFontWeightRegular), PZSecondaryText());
+    NSTextField *astroLine = PZAddLabel(cur, NSMakeRect(14, 144, 340, 18), @"", PZText(10.5, NSFontWeightMedium), PZSecondaryText());
+
+    // Six mini condition cells in two rows of three.
+    PZCardView *condCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 186, 368, 94)];
+    [page addSubview:condCard]; [content addObject:condCard];
+    NSTextField *condCap = PZCaptionLabel(PZLoc(@"weather.conditions"), nil);
+    condCap.frame = NSMakeRect(14, 8, 300, 14);
+    [condCard addSubview:condCap];
+    NSArray<NSString *> *condKeys = @[@"wind", @"humidity", @"weather.pressure", @"cloud.cover", @"precipitation", @"rain.chance"];
+    NSMutableArray<NSTextField *> *condVals = [NSMutableArray array];
+    for (int i = 0; i < 6; i++) {
+        int col = i % 3, row = i / 3;
+        CGFloat x = 14 + col * 118;
+        CGFloat y = 28 + row * 32;
+        NSTextField *l = PZAddLabel(condCard, NSMakeRect(x, y, 112, 11), [PZLoc(condKeys[i]) uppercaseString], PZText(8.5, NSFontWeightSemibold), PZTertiaryText());
+        NSTextField *v = PZAddLabel(condCard, NSMakeRect(x, y + 12, 112, 17), @"—", PZDigits(12.5, NSFontWeightSemibold), NSColor.labelColor);
+        [condVals addObject:v];
+        (void)l;
+    }
+
+    // Hourly (next 5 hours) and daily (next 4 days) forecast.
+    PZCardView *fc = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 290, 368, 186)];
+    [page addSubview:fc]; [content addObject:fc];
+    NSTextField *fcCap = PZCaptionLabel(PZLoc(@"forecast"), nil);
+    fcCap.frame = NSMakeRect(14, 8, 300, 14);
+    [fc addSubview:fcCap];
+    NSTextField *hoursCap = PZAddLabel(fc, NSMakeRect(14, 24, 200, 11), PZLoc(@"weather.next.hours"), PZText(8.5, NSFontWeightSemibold), PZTertiaryText());
+    (void)hoursCap;
+    const CGFloat colW5 = 340.0 / 5.0;
+    NSMutableArray<NSImageView *> *hourIcons = [NSMutableArray array];
+    NSMutableArray<NSTextField *> *hourTimes = [NSMutableArray array];
+    NSMutableArray<NSTextField *> *hourTemps = [NSMutableArray array];
+    NSMutableArray<NSTextField *> *hourPrecips = [NSMutableArray array];
+    for (int i = 0; i < 5; i++) {
+        CGFloat x = 14 + i * colW5;
+        NSImageView *iv = [[NSImageView alloc] initWithFrame:NSMakeRect(x + (colW5 - 24) / 2, 52, 24, 24)];
+        iv.imageScaling = NSImageScaleProportionallyUpOrDown;
+        iv.imageAlignment = NSImageAlignCenter;
+        [fc addSubview:iv];
+        NSTextField *t = PZAddLabel(fc, NSMakeRect(x, 38, colW5, 12), @"", PZText(9.5, NSFontWeightMedium), PZSecondaryText());
+        t.alignment = NSTextAlignmentCenter;
+        NSTextField *tv = PZAddLabel(fc, NSMakeRect(x, 76, colW5, 15), @"", PZDigits(12.0, NSFontWeightSemibold), NSColor.labelColor);
+        tv.alignment = NSTextAlignmentCenter;
+        NSTextField *pv = PZAddLabel(fc, NSMakeRect(x, 92, colW5, 11), @"", PZDigits(8.5, NSFontWeightRegular), PZAccent(PZAccentNetwork));
+        pv.alignment = NSTextAlignmentCenter;
+        [hourIcons addObject:iv]; [hourTimes addObject:t]; [hourTemps addObject:tv]; [hourPrecips addObject:pv];
+    }
+    PZHairlineView *sep = [[PZHairlineView alloc] initWithFrame:NSMakeRect(14, 106, 340, 1)];
+    [fc addSubview:sep];
+    NSTextField *daysCap = PZAddLabel(fc, NSMakeRect(14, 110, 200, 11), PZLoc(@"weather.next.days"), PZText(8.5, NSFontWeightSemibold), PZTertiaryText());
+    (void)daysCap;
+    const CGFloat colW4 = 340.0 / 4.0;
+    NSMutableArray<NSImageView *> *dayIcons = [NSMutableArray array];
+    NSMutableArray<NSTextField *> *dayNames = [NSMutableArray array];
+    NSMutableArray<NSTextField *> *dayTemps = [NSMutableArray array];
+    for (int i = 0; i < 4; i++) {
+        CGFloat x = 14 + i * colW4;
+        NSTextField *d = PZAddLabel(fc, NSMakeRect(x, 124, colW4, 14), @"", PZText(10.0, NSFontWeightMedium), PZSecondaryText());
+        d.alignment = NSTextAlignmentCenter;
+        NSImageView *iv = [[NSImageView alloc] initWithFrame:NSMakeRect(x + (colW4 - 22) / 2, 139, 22, 22)];
+        iv.imageScaling = NSImageScaleProportionallyUpOrDown;
+        iv.imageAlignment = NSImageAlignCenter;
+        [fc addSubview:iv];
+        NSTextField *tv = PZAddLabel(fc, NSMakeRect(x, 162, colW4, 14), @"", PZDigits(10.5, NSFontWeightSemibold), NSColor.labelColor);
+        tv.alignment = NSTextAlignmentCenter;
+        [dayNames addObject:d]; [dayIcons addObject:iv]; [dayTemps addObject:tv];
+    }
+
+    NSView *empty = PZMakeEmptyState(NSMakeRect(0, 0, 368, 476), @"cloud.slash", PZLoc(@"weather.unavailable"), @"", @"");
+    empty.hidden = YES;
+    [page addSubview:empty];
+
+    *outApply = ^(NSDictionary *snap) {
+        NSDictionary *w = PZDict(snap, @"weather");
+        BOOL available = PZBool(w, @"available");
+        empty.hidden = available;
+        for (NSView *v in content) v.hidden = !available;
+        if (!available) {
+            NSString *statusKey = PZStr(w, @"status_key");
+            for (NSView *v in empty.subviews) {
+                if ([v isKindOfClass:NSTextField.class] && v.tag == 902) {
+                    ((NSTextField *)v).stringValue = PZLoc(statusKey.length > 0 ? statusKey : @"weather.idle");
+                }
+            }
+            return;
+        }
+        int code = (int)PZNum(w, @"code");
+        icon.image = PZSymbol(PZWeatherSymbolName(code), 56.0, NSFontWeightRegular);
+        icon.contentTintColor = PZWeatherTint(code);
+        tempLabel.stringValue = PZFormatTemp(PZNum(w, @"temp_c"), YES);
+        condLabel.stringValue = PZLoc(PZWeatherKey(code));
+        feelsLabel.stringValue = PZLocFormat(@"feels.like", PZFormatTemp(PZNum(w, @"feels_c"), YES));
+        hlLabel.stringValue = PZLocFormat(@"high.low", PZFormatTemp(PZNum(w, @"high_c"), YES), PZFormatTemp(PZNum(w, @"low_c"), YES));
+        NSString *locName = PZStr(w, @"location");
+        place.stringValue = locName.length > 0 ? locName : @"Budapest";
+        NSString *rise = PZStr(w, @"sunrise"), *set = PZStr(w, @"sunset");
+        NSString *moon = PZLoc(PZStr(w, @"moon_phase_key"));
+        astroLine.stringValue = [NSString stringWithFormat:@"↑ %@   ↓ %@   ☾ %@ %@", rise.length > 0 ? rise : @"—", set.length > 0 ? set : @"—", moon, PZFormatPercent(PZNum(w, @"moon_illum"))];
+
+        condVals[0].stringValue = [NSString stringWithFormat:@"%.0f km/h %@", PZNum(w, @"wind_kmh"), PZCompass(PZNum(w, @"wind_deg"))];
+        condVals[1].stringValue = PZFormatPercent(PZNum(w, @"humidity"));
+        condVals[2].stringValue = [NSString stringWithFormat:@"%.0f hPa", PZNum(w, @"pressure_hpa")];
+        condVals[3].stringValue = PZFormatPercent(PZNum(w, @"cloud_pct"));
+        condVals[4].stringValue = [NSString stringWithFormat:@"%.1f mm", PZNum(w, @"precip_mm")];
+        condVals[5].stringValue = PZFormatPercent(PZNum(w, @"precip_prob"));
+
+        NSArray *hourly = PZArr(w, @"hourly");
+        for (int i = 0; i < 5; i++) {
+            BOOL show = i < (int)hourly.count && [hourly[i] isKindOfClass:NSDictionary.class];
+            hourIcons[i].hidden = !show; hourTimes[i].hidden = !show; hourTemps[i].hidden = !show; hourPrecips[i].hidden = !show;
+            if (!show) continue;
+            NSDictionary *h = hourly[i];
+            int hc = (int)PZNum(h, @"code");
+            hourIcons[i].image = PZSymbol(PZWeatherSymbolName(hc), 18.0, NSFontWeightRegular);
+            hourIcons[i].contentTintColor = PZWeatherTint(hc);
+            hourTimes[i].stringValue = PZStr(h, @"time");
+            hourTemps[i].stringValue = PZFormatTemp(PZNum(h, @"temp_c"), NO);
+            double hp = PZNum(h, @"precip_prob");
+            hourPrecips[i].stringValue = hp >= 5.0 ? [NSString stringWithFormat:@"☂ %.0f%%", hp] : @"";
+        }
+        NSArray *daily = PZArr(w, @"daily");
+        NSDateFormatter *df = [[NSDateFormatter alloc] init];
+        df.locale = PZLocale();
+        df.dateFormat = @"yyyy-MM-dd";
+        NSDateFormatter *outFmt = [[NSDateFormatter alloc] init];
+        outFmt.locale = PZLocale();
+        outFmt.dateFormat = [NSDateFormatter dateFormatFromTemplate:@"EEE" options:0 locale:PZLocale()];
+        for (int i = 0; i < 4; i++) {
+            BOOL show = i < (int)daily.count && [daily[i] isKindOfClass:NSDictionary.class];
+            dayIcons[i].hidden = !show; dayNames[i].hidden = !show; dayTemps[i].hidden = !show;
+            if (!show) continue;
+            NSDictionary *d = daily[i];
+            NSDate *date = [df dateFromString:PZStr(d, @"date")];
+            dayNames[i].stringValue = date ? [outFmt stringFromDate:date] : PZStr(d, @"date");
+            int dc = (int)PZNum(d, @"code");
+            dayIcons[i].image = PZSymbol(PZWeatherSymbolName(dc), 17.0, NSFontWeightRegular);
+            dayIcons[i].contentTintColor = PZWeatherTint(dc);
+            dayTemps[i].stringValue = [NSString stringWithFormat:@"%@ / %@", PZFormatTemp(PZNum(d, @"high_c"), NO), PZFormatTemp(PZNum(d, @"low_c"), NO)];
+        }
+    };
+    return page;
+}
+
+/// Month grid with locale-aware first weekday and today highlighted.
+@interface PZCalendarView : NSView
+@property (nonatomic, strong) NSDate *date;
+@end
+@implementation PZCalendarView
+- (instancetype)initWithFrame:(NSRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        _date = [NSDate date];
+        self.accessibilityElement = YES;
+        self.accessibilityRole = NSAccessibilityGroupRole;
+    }
+    return self;
+}
+- (BOOL)isFlipped { return YES; }
+- (void)setDate:(NSDate *)date {
+    _date = date;
+    self.needsDisplay = YES;
+}
+- (void)viewDidChangeEffectiveAppearance { [super viewDidChangeEffectiveAppearance]; self.needsDisplay = YES; }
+- (void)drawRect:(NSRect)dirtyRect {
+    (void)dirtyRect;
+    NSDate *date = self.date ?: [NSDate date];
+    NSLocale *locale = PZLocale();
+    NSCalendar *cal = [[NSCalendar alloc] initWithCalendarIdentifier:NSCalendarIdentifierGregorian];
+    cal.locale = locale;
+    NSDateFormatter *fmt = [[NSDateFormatter alloc] init];
+    fmt.locale = locale;
+    fmt.dateFormat = [NSDateFormatter dateFormatFromTemplate:@"MMMM yyyy" options:0 locale:locale];
+    NSMutableParagraphStyle *left = [[NSMutableParagraphStyle alloc] init];
+    left.alignment = NSTextAlignmentLeft;
+    NSMutableParagraphStyle *center = [[NSMutableParagraphStyle alloc] init];
+    center.alignment = NSTextAlignmentCenter;
+    CGFloat w = NSWidth(self.bounds), h = NSHeight(self.bounds);
+    NSString *title = [[fmt stringFromDate:date] uppercaseString];
+    self.accessibilityLabel = title;
+    [title drawInRect:NSMakeRect(0, 0, w, 16) withAttributes:@{
+        NSFontAttributeName: PZText(10.0, NSFontWeightSemibold),
+        NSForegroundColorAttributeName: PZSecondaryText(),
+        NSKernAttributeName: @0.5,
+        NSParagraphStyleAttributeName: left,
+    }];
+    NSArray<NSString *> *weekdays = fmt.shortStandaloneWeekdaySymbols;
+    NSInteger firstWeekday = cal.firstWeekday;
+    CGFloat cellW = w / 7.0;
+    CGFloat headerY = 22.0;
+    for (int c = 0; c < 7; c++) {
+        NSInteger idx = ((firstWeekday - 1 + c) % 7);
+        NSString *sym = [weekdays[idx] uppercaseString];
+        [sym drawInRect:NSMakeRect(c * cellW, headerY, cellW, 12) withAttributes:@{
+            NSFontAttributeName: PZText(8.5, NSFontWeightSemibold),
+            NSForegroundColorAttributeName: PZTertiaryText(),
+            NSParagraphStyleAttributeName: center,
+        }];
+    }
+    NSDateComponents *comp = [cal components:(NSCalendarUnitYear | NSCalendarUnitMonth) fromDate:date];
+    NSDate *first = [cal dateFromComponents:comp];
+    NSRange days = [cal rangeOfUnit:NSCalendarUnitDay inUnit:NSCalendarUnitMonth forDate:first];
+    NSInteger weekday = [cal component:NSCalendarUnitWeekday fromDate:first];
+    NSInteger offset = (weekday - firstWeekday + 7) % 7;
+    NSDateComponents *todayComp = [cal components:(NSCalendarUnitYear | NSCalendarUnitMonth | NSCalendarUnitDay) fromDate:[NSDate date]];
+    NSDateComponents *dcomp = [cal components:(NSCalendarUnitYear | NSCalendarUnitMonth | NSCalendarUnitDay) fromDate:date];
+    CGFloat rowH = (h - headerY - 13.0) / 6.0;
+    for (NSInteger day = 1; day <= (NSInteger)days.length; day++) {
+        NSInteger slot = offset + day - 1;
+        NSInteger r = slot / 7, c = slot % 7;
+        CGFloat cx = c * cellW + cellW / 2.0;
+        CGFloat cy = headerY + 13.0 + r * rowH + rowH / 2.0;
+        BOOL isToday = (todayComp.year == dcomp.year && todayComp.month == dcomp.month && todayComp.day == day);
+        if (isToday) {
+            NSRect circle = NSMakeRect(cx - 7.5, cy - 7.5, 15.0, 15.0);
+            NSBezierPath *p = [NSBezierPath bezierPathWithOvalInRect:circle];
+            [PZAccent(PZAccentMemory) setFill];
+            [p fill];
+        }
+        NSString *num = [NSString stringWithFormat:@"%ld", (long)day];
+        [num drawInRect:NSMakeRect(c * cellW, cy - 6.0, cellW, 12.5) withAttributes:@{
+            NSFontAttributeName: PZDigits(9.5, isToday ? NSFontWeightSemibold : NSFontWeightRegular),
+            NSForegroundColorAttributeName: isToday ? NSColor.whiteColor : NSColor.labelColor,
+            NSParagraphStyleAttributeName: center,
+        }];
+    }
+}
+@end
+
+static PZPageView *PZBuildClock(PZApplyBlock *outApply) {
+    PZPageView *page = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, 476)];
+    PZCardView *timeCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 150)];
+    [page addSubview:timeCard];
+    NSTextField *timeCap = PZCaptionLabel(PZLoc(@"date.time"), nil);
+    timeCap.frame = NSMakeRect(14, 10, 300, 14);
+    [timeCard addSubview:timeCap];
+    NSTextField *timeVal = PZAddLabel(timeCard, NSMakeRect(14, 30, 340, 48), @"--:--:--", PZDigits(40.0, NSFontWeightSemibold), NSColor.labelColor);
+    NSTextField *dateVal = PZAddLabel(timeCard, NSMakeRect(14, 84, 340, 20), @"", PZText(14.0, NSFontWeightRegular), PZSecondaryText());
+    NSTextField *tzVal = PZAddLabel(timeCard, NSMakeRect(14, 110, 340, 16), @"", PZText(11.0, NSFontWeightRegular), PZTertiaryText());
+
+    PZCardView *worldCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 160, 368, 170)];
+    [page addSubview:worldCard];
+    NSTextField *worldCap = PZCaptionLabel(PZLoc(@"world.clocks"), nil);
+    worldCap.frame = NSMakeRect(14, 10, 300, 14);
+    [worldCard addSubview:worldCap];
+    NSArray<NSString *> *cityKeys = @[@"city.london", @"city.newyork", @"city.losangeles", @"city.tokyo", @"city.sydney"];
+    NSMutableArray<NSTextField *> *cityNames = [NSMutableArray array];
+    NSMutableArray<NSTextField *> *cityTimes = [NSMutableArray array];
+    for (int i = 0; i < 5; i++) {
+        CGFloat y = 34 + i * 26;
+        NSTextField *n = PZAddLabel(worldCard, NSMakeRect(14, y, 190, 18), PZLoc(cityKeys[i]), PZText(12.5, NSFontWeightMedium), NSColor.labelColor);
+        NSTextField *t = PZAddRightLabel(worldCard, NSMakeRect(204, y, 150, 18), @"—", PZDigits(13.5, NSFontWeightMedium), PZSecondaryText());
+        [cityNames addObject:n]; [cityTimes addObject:t];
+    }
+
+    PZCardView *calCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 340, 368, 136)];
+    [page addSubview:calCard];
+    PZCalendarView *calView = [[PZCalendarView alloc] initWithFrame:NSMakeRect(14, 10, 340, 116)];
+    [calCard addSubview:calView];
+
+    *outApply = ^(NSDictionary *snap) {
+        (void)snap;
+        NSDate *now = [NSDate date];
+        NSLocale *locale = PZLocale();
+        NSDateFormatter *tf = [[NSDateFormatter alloc] init];
+        tf.locale = locale;
+        tf.dateFormat = @"HH:mm:ss";
+        timeVal.stringValue = [tf stringFromDate:now];
+        NSDateFormatter *df = [[NSDateFormatter alloc] init];
+        df.locale = locale;
+        df.dateFormat = [NSDateFormatter dateFormatFromTemplate:@"EEEE d MMMM yyyy" options:0 locale:locale];
+        dateVal.stringValue = [df stringFromDate:now];
+        NSTimeZone *local = [NSTimeZone localTimeZone];
+        NSInteger offMin = [local secondsFromGMTForDate:now] / 60;
+        tzVal.stringValue = [NSString stringWithFormat:@"%@ · %@ · UTC%@%02ld:%02ld", local.name, [local abbreviationForDate:now] ?: @"", offMin >= 0 ? @"+" : @"-", (long)labs(offMin) / 60, (long)labs(offMin) % 60];
+        NSArray<NSString *> *zones = @[@"Europe/London", @"America/New_York", @"America/Los_Angeles", @"Asia/Tokyo", @"Australia/Sydney"];
+        for (int i = 0; i < 5; i++) {
+            NSTimeZone *tz = [NSTimeZone timeZoneWithName:zones[i]];
+            NSDateFormatter *wf = [[NSDateFormatter alloc] init];
+            wf.locale = locale;
+            wf.timeZone = tz ?: local;
+            wf.dateFormat = [NSDateFormatter dateFormatFromTemplate:@"EEE HH:mm" options:0 locale:locale];
+            cityTimes[i].stringValue = [wf stringFromDate:now];
+        }
+        calView.date = now;
+    };
+    return page;
+}
+
+static PZPageView *PZBuildRules(PZApplyBlock *outApply) {
+    PZPageView *page = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, 476)];
+    PZCardView *intro = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 66)];
+    [page addSubview:intro];
+    NSTextField *cap = PZCaptionLabel(PZLoc(@"alerts.rules"), nil);
+    cap.frame = NSMakeRect(14, 10, 300, 14);
+    [intro addSubview:cap];
+    NSTextField *sub = PZAddLabel(intro, NSMakeRect(14, 28, 340, 32), PZLoc(@"alerts.sub"), PZText(11.0, NSFontWeightRegular), PZSecondaryText());
+    sub.maximumNumberOfLines = 2;
+    sub.lineBreakMode = NSLineBreakByWordWrapping;
+    NSMutableArray<NSTextField *> *descLabels = [NSMutableArray array];
+
+    PZCardView *list = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 76, 368, 400)];
+    [page addSubview:list];
+    NSArray<NSString *> *nameKeys = @[@"rule.cpu", @"rule.memory", @"rule.disk", @"rule.battery", @"rule.temperature"];
+    NSArray<NSString *> *descKeys = @[@"rule.cpu.desc", @"rule.memory.desc", @"rule.disk.desc", @"rule.battery.desc", @"rule.temperature.desc"];
+    NSMutableArray<NSTextField *> *valueLabels = [NSMutableArray array];
+    NSMutableArray<NSTextField *> *statusLabels = [NSMutableArray array];
+    for (int i = 0; i < 5; i++) {
+        CGFloat y = 10 + i * 76;
+        PZAddLabel(list, NSMakeRect(14, y, 220, 18), PZLoc(nameKeys[i]), PZText(13.0, NSFontWeightSemibold), NSColor.labelColor);
+        NSTextField *d = PZAddLabel(list, NSMakeRect(14, y + 21, 220, 30), PZLoc(descKeys[i]), PZText(10.5, NSFontWeightRegular), PZSecondaryText());
+        d.maximumNumberOfLines = 2;
+        d.lineBreakMode = NSLineBreakByWordWrapping;
+        [descLabels addObject:d];
+        NSTextField *v = PZAddRightLabel(list, NSMakeRect(232, y - 2, 122, 26), @"—", PZDigits(20.0, NSFontWeightSemibold), NSColor.labelColor);
+        NSTextField *s = PZAddRightLabel(list, NSMakeRect(232, y + 27, 122, 16), PZLoc(@"rule.ok"), PZText(10.5, NSFontWeightSemibold), PZSecondaryText());
+        [valueLabels addObject:v]; [statusLabels addObject:s];
+        if (i < 4) {
+            PZHairlineView *line = [[PZHairlineView alloc] initWithFrame:NSMakeRect(14, y + 63, 340, 1)];
+            [list addSubview:line];
+        }
+    }
+
+    *outApply = ^(NSDictionary *snap) {
+        NSArray *rules = PZArr(snap, @"rules");
+        BOOL batteryPresent = PZBool(PZDict(snap, @"battery"), @"present");
+        for (NSDictionary *r in rules) {
+            if (![r isKindOfClass:NSDictionary.class]) continue;
+            int kind = (int)PZNum(r, @"kind");
+            if (kind < 1 || kind > 5) continue;
+            double v = PZNum(r, @"value");
+            BOOL active = PZBool(r, @"active");
+            NSString *vt = @"—";
+            switch (kind) {
+                case 1: vt = PZFormatPercent(v); break;
+                case 2: {
+                    int p = (int)v;
+                    vt = PZLoc(p >= 4 ? @"pressure.critical" : (p >= 2 ? @"pressure.warning" : @"pressure.normal"));
+                    break;
+                }
+                case 3: vt = PZLocFormat(@"rule.value.free", PZFormatPercent(v)); break;
+                case 4: vt = batteryPresent ? PZFormatPercent(v) : @"—"; break;
+                case 5: vt = v > 0.0 ? PZFormatTemp(v, YES) : @"—"; break;
+                default: break;
+            }
+            NSTextField *vl = valueLabels[kind - 1];
+            NSTextField *sl = statusLabels[kind - 1];
+            vl.stringValue = vt;
+            sl.stringValue = active ? PZLoc(@"rule.active") : PZLoc(@"rule.ok");
+            vl.textColor = active ? PZAccent(PZAccentTemperature) : NSColor.labelColor;
+            sl.textColor = active ? PZAccent(PZAccentTemperature) : PZSecondaryText();
+            double threshold = PZNum(r, @"threshold");
+            unsigned long long hold = (unsigned long long)PZNum(r, @"hold_s");
+            NSString *desc = @"";
+            switch (kind) {
+                case 1: desc = PZLocFormat(@"rule.cpu.desc.fmt", PZFormatPercent(threshold), hold); break;
+                case 2: desc = PZLocFormat(@"rule.mem.desc.fmt", hold); break;
+                case 3: desc = PZLocFormat(@"rule.disk.desc.fmt", PZFormatPercent(threshold), hold); break;
+                case 4: desc = PZLocFormat(@"rule.bat.desc.fmt", PZFormatPercent(threshold), hold); break;
+                case 5: desc = PZLocFormat(@"rule.temp.desc.fmt", PZFormatTemp(threshold, YES), hold); break;
+                default: break;
+            }
+            descLabels[kind - 1].stringValue = desc;
+            if (kind == 1 && rules.count > 0) {
+                double coolS = PZNum(rules[0], @"cooldown_s");
+                NSString *cool = [NSString stringWithFormat:@"%ld", (long)llround(coolS / 60.0)];
+                sub.stringValue = PZLocFormat(@"alerts.sub.fmt", cool);
+            }
+        }
+        if (rules.count == 0) sub.stringValue = PZLoc(@"alerts.sub");
+    };
+    return page;
+}
+
+#pragma mark - Controller
+
+static volatile sig_atomic_t pz_terminate_requested = 0;
+static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
+
+@interface PZRootView : NSView
+@end
+@implementation PZRootView
+- (BOOL)isFlipped { return YES; }
+@end
+
+@interface PZBackdropView : NSView
+@property (nonatomic) BOOL dark;
+@end
+@implementation PZBackdropView
+- (void)drawRect:(NSRect)dirtyRect {
+    (void)dirtyRect;
+    NSRect r = NSInsetRect(self.bounds, 1, 1);
+    NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect:r xRadius:18 yRadius:18];
+    NSColor *bg = self.dark ? PZRGB(0.10, 0.10, 0.115, 1.0) : PZRGB(0.955, 0.955, 0.97, 1.0);
+    [bg setFill];
+    [p fill];
+    NSColor *border = self.dark ? PZRGB(1, 1, 1, 0.11) : PZRGB(0, 0, 0, 0.10);
+    [border setStroke];
+    p.lineWidth = 1.0;
+    [p stroke];
+}
+@end
+
+@interface PZPanel : NSPanel
+@end
+@implementation PZPanel
+- (BOOL)canBecomeKeyWindow { return YES; }
+- (BOOL)canBecomeMainWindow { return NO; }
+@end
+
+@interface IstUiController : NSObject
+- (void)applySnapshot:(NSDictionary *)snapshot;
+- (int)pumpWithTimeout:(NSTimeInterval)timeout;
+- (void)shutdown;
+@end
+
+@interface IstUiController ()
+- (void)runSelfTest;
+- (BOOL)alertsEnabled;
+- (void)deliverAlertsFromSnapshot:(NSDictionary *)snap;
+- (void)applyHeader:(NSDictionary *)snap;
+- (void)applyVisiblePage;
+- (void)showPage:(NSInteger)index;
+- (void)appearanceMenu:(NSMenuItem *)sender;
+- (void)temperatureMenu:(NSMenuItem *)sender;
+- (void)refreshNow:(id)sender;
+- (void)pauseToggle:(id)sender;
+- (void)quitClicked:(id)sender;
+- (void)fanPresetClicked:(NSSegmentedControl *)sender;
+- (void)statusItemClicked:(id)sender;
+- (NSMenu *)buildStatusMenu;
+- (NSMenu *)buildSettingsMenu;
+- (void)applyStoredAppearance;
+@end
+
+@implementation IstUiController {
+    NSStatusItem *_statusItem;
+    PZPanel *_panel;
+    NSView *_panelContainer;
+    PZRootView *_rootView;
+    PZBackdropView *_backdrop;
+    PZPageView *_contentView;
+    NSSegmentedControl *_tabs;
+    NSButton *_pauseButton, *_refreshButton, *_settingsButton;
+    NSTextField *_titleLabel, *_subtitleLabel;
+    NSArray<NSView *> *_pages;
+    NSArray<PZApplyBlock> *_appliers;
+    NSDictionary *_snapshot;
+    NSInteger _tabIndex;
+    BOOL _popoverShown;
+    BOOL _paused;
+    BOOL _stopped;
+    int _pendingAction;
+    id _localMonitor, _globalMonitor;
+    NSWindow *_renderWindow;
+    NSString *_renderDir;
+    NSTimeInterval _openTime, _renderDelay;
+    BOOL _renderedOnce;
+    BOOL _hasSnapshot;
+    NSString *_lastSubtitle;
+    BOOL _lastPauseShown;
+    NSInteger _lastSparkBucket;
+    NSString *_lastStatusTitle;
+    BOOL _statusPausedShown;
+    NSInteger _statusTick;
+    BOOL _autoOpened;
+    BOOL _selfTested;
+}
+
+- (instancetype)init {
+    self = [super init];
+    if (self) {
+        [NSApplication sharedApplication];
+        NSApp.activationPolicy = NSApplicationActivationPolicyAccessory;
+        [NSApp finishLaunching];
+        _openTime = [NSDate timeIntervalSinceReferenceDate];
+        _renderDir = [NSProcessInfo.processInfo.environment[@"PRISM_RENDER_DIR"] copy];
+        NSString *delay = NSProcessInfo.processInfo.environment[@"PRISM_RENDER_DELAY"];
+        _renderDelay = delay.length > 0 ? delay.doubleValue : 0.6;
+        [self applyStoredAppearance];
+        [self buildStatusItem];
+        [self buildInterface];
+        if (_renderDir.length > 0) {
+            [self setupRenderWindow];
+        } else {
+            [self buildPanel];
+        }
+        [self installMonitors];
+        if (_renderDir.length == 0 && getenv("PRISM_SELFTEST") == NULL) {
+            [[UNUserNotificationCenter currentNotificationCenter] requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound) completionHandler:^(BOOL granted, NSError *error) {
+                (void)granted; (void)error;
+            }];
+        }
+    }
+    return self;
+}
+
+#pragma mark Appearance and settings
+
+- (void)applyStoredAppearance {
+    NSInteger idx = [[NSUserDefaults standardUserDefaults] integerForKey:@"PZAppearance"];
+    if (idx == 1) NSApp.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
+    else if (idx == 2) NSApp.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+    else NSApp.appearance = nil;
+}
+
+- (BOOL)loginEnabled {
+    if (@available(macOS 13.0, *)) {
+        return SMAppService.mainAppService.status == SMAppServiceStatusEnabled;
+    }
+    return NO;
+}
+
+- (void)toggleLogin:(NSMenuItem *)sender {
+    (void)sender;
+    if (@available(macOS 13.0, *)) {
+        NSError *error = nil;
+        BOOL ok = NO;
+        if (self.loginEnabled) ok = [SMAppService.mainAppService unregisterAndReturnError:&error];
+        else ok = [SMAppService.mainAppService registerAndReturnError:&error];
+        if (!ok) {
+            NSAlert *alert = [[NSAlert alloc] init];
+            alert.messageText = PZLoc(@"login");
+            alert.informativeText = error.localizedDescription ?: @"Could not update the login item.";
+            [alert addButtonWithTitle:@"OK"];
+            [alert runModal];
+        }
+    }
+}
+
+- (void)appearanceMenu:(NSMenuItem *)sender {
+    [[NSUserDefaults standardUserDefaults] setInteger:sender.tag forKey:@"PZAppearance"];
+    [self applyStoredAppearance];
+    if (_snapshot) [self applySnapshot:_snapshot];
+}
+
+- (void)temperatureMenu:(NSMenuItem *)sender {
+    [[NSUserDefaults standardUserDefaults] setInteger:sender.tag forKey:@"PZTemperatureUnit"];
+    if (_snapshot) [self applySnapshot:_snapshot];
+}
+
+- (NSMenu *)buildSettingsMenu {
+    NSMenu *menu = [[NSMenu alloc] initWithTitle:PZLoc(@"settings")];
+    NSMenuItem *appItem = [[NSMenuItem alloc] initWithTitle:PZLoc(@"appearance") action:nil keyEquivalent:@""];
+    NSMenu *appMenu = [[NSMenu alloc] initWithTitle:PZLoc(@"appearance")];
+    NSArray<NSString *> *appTitles = @[PZLoc(@"appearance.system"), PZLoc(@"appearance.light"), PZLoc(@"appearance.dark")];
+    NSInteger appSel = [[NSUserDefaults standardUserDefaults] integerForKey:@"PZAppearance"];
+    for (NSInteger i = 0; i < 3; i++) {
+        NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:appTitles[i] action:@selector(appearanceMenu:) keyEquivalent:@""];
+        item.target = self; item.tag = i;
+        item.state = (i == appSel) ? NSControlStateValueOn : NSControlStateValueOff;
+        [appMenu addItem:item];
+    }
+    appItem.submenu = appMenu;
+    [menu addItem:appItem];
+
+    NSMenuItem *tempItem = [[NSMenuItem alloc] initWithTitle:PZLoc(@"temperature") action:nil keyEquivalent:@""];
+    NSMenu *tempMenu = [[NSMenu alloc] initWithTitle:PZLoc(@"temperature")];
+    NSArray<NSString *> *tempTitles = @[PZLoc(@"celsius"), PZLoc(@"fahrenheit")];
+    NSInteger tempSel = [[NSUserDefaults standardUserDefaults] integerForKey:@"PZTemperatureUnit"];
+    for (NSInteger i = 0; i < 2; i++) {
+        NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:tempTitles[i] action:@selector(temperatureMenu:) keyEquivalent:@""];
+        item.target = self; item.tag = i;
+        item.state = (i == tempSel) ? NSControlStateValueOn : NSControlStateValueOff;
+        [tempMenu addItem:item];
+    }
+    tempItem.submenu = tempMenu;
+    [menu addItem:tempItem];
+
+    NSMenuItem *weatherItem = [[NSMenuItem alloc] initWithTitle:PZLoc(@"weather.location") action:nil keyEquivalent:@""];
+    NSMenu *weatherMenu = [[NSMenu alloc] initWithTitle:PZLoc(@"weather.location")];
+    NSArray<NSString *> *siteKeys = @[@"city.budapest", @"city.london", @"city.newyork", @"city.losangeles", @"city.tokyo", @"city.sydney"];
+    NSInteger siteSel = [[NSUserDefaults standardUserDefaults] integerForKey:@"PZWeatherLocation"];
+    for (NSInteger i = 0; i < 6; i++) {
+        NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:PZLoc(siteKeys[i]) action:@selector(weatherLocationMenu:) keyEquivalent:@""];
+        item.target = self; item.tag = i;
+        item.state = (i == siteSel) ? NSControlStateValueOn : NSControlStateValueOff;
+        [weatherMenu addItem:item];
+    }
+    weatherItem.submenu = weatherMenu;
+    [menu addItem:weatherItem];
+
+    NSMenuItem *rulesItem = [[NSMenuItem alloc] initWithTitle:PZLoc(@"rules.menu") action:nil keyEquivalent:@""];
+    NSMenu *rulesMenu = [[NSMenu alloc] initWithTitle:PZLoc(@"rules.menu")];
+    [self addChoiceSubmenuToMenu:rulesMenu title:PZLoc(@"rule.thr.cpu") action:@selector(ruleCpuMenu:) key:@"PZRuleCpu" values:@[@70, @80, @90, @95] labels:@[@"70%", @"80%", @"90%", @"95%"] defaultValue:90];
+    [self addChoiceSubmenuToMenu:rulesMenu title:PZLoc(@"rule.thr.disk") action:@selector(ruleDiskMenu:) key:@"PZRuleDisk" values:@[@5, @8, @10, @15] labels:@[@"5%", @"8%", @"10%", @"15%"] defaultValue:8];
+    [self addChoiceSubmenuToMenu:rulesMenu title:PZLoc(@"rule.thr.battery") action:@selector(ruleBatteryMenu:) key:@"PZRuleBattery" values:@[@10, @15, @20, @25] labels:@[@"10%", @"15%", @"20%", @"25%"] defaultValue:20];
+    [self addChoiceSubmenuToMenu:rulesMenu title:PZLoc(@"rule.thr.temp") action:@selector(ruleTempMenu:) key:@"PZRuleTemp" values:@[@85, @90, @95, @100] labels:@[@"85 °C", @"90 °C", @"95 °C", @"100 °C"] defaultValue:95];
+    [self addChoiceSubmenuToMenu:rulesMenu title:PZLoc(@"rule.thr.cooldown") action:@selector(ruleCooldownMenu:) key:@"PZRuleCooldown" values:@[@60, @300, @900] labels:@[PZLocFormat(@"rule.minutes", 1), PZLocFormat(@"rule.minutes", 5), PZLocFormat(@"rule.minutes", 15)] defaultValue:300];
+    rulesItem.submenu = rulesMenu;
+    [menu addItem:rulesItem];
+
+    [self addChoiceSubmenuToMenu:menu title:PZLoc(@"menubar") action:@selector(menuBarModeMenu:) key:@"PZMenuBarMode" values:@[@0, @1, @2, @3] labels:@[PZLoc(@"menubar.cpuram"), PZLoc(@"menubar.cpu"), PZLoc(@"menubar.ram"), PZLoc(@"menubar.all")] defaultValue:0];
+
+    NSMenuItem *login = [[NSMenuItem alloc] initWithTitle:PZLoc(@"login") action:@selector(toggleLogin:) keyEquivalent:@""];
+    login.target = self;
+    login.state = self.loginEnabled ? NSControlStateValueOn : NSControlStateValueOff;
+    [menu addItem:login];
+    [menu addItem:NSMenuItem.separatorItem];
+    NSMenuItem *alerts = [[NSMenuItem alloc] initWithTitle:PZLoc(@"alerts.enable") action:@selector(toggleAlerts:) keyEquivalent:@""];
+    alerts.target = self;
+    alerts.state = self.alertsEnabled ? NSControlStateValueOn : NSControlStateValueOff;
+    [menu addItem:alerts];
+    return menu;
+}
+
+- (void)addChoiceSubmenuToMenu:(NSMenu *)menu title:(NSString *)title action:(SEL)action key:(NSString *)defaultsKey values:(NSArray<NSNumber *> *)values labels:(NSArray<NSString *> *)labels defaultValue:(NSInteger)defaultValue {
+    NSMenuItem *parent = [[NSMenuItem alloc] initWithTitle:title action:nil keyEquivalent:@""];
+    NSMenu *sub = [[NSMenu alloc] initWithTitle:title];
+    id saved = [[NSUserDefaults standardUserDefaults] objectForKey:defaultsKey];
+    NSInteger current = saved ? [[NSUserDefaults standardUserDefaults] integerForKey:defaultsKey] : defaultValue;
+    for (NSUInteger i = 0; i < values.count; i++) {
+        NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:labels[i] action:action keyEquivalent:@""];
+        item.target = self;
+        item.tag = values[i].integerValue;
+        item.state = (item.tag == current) ? NSControlStateValueOn : NSControlStateValueOff;
+        [sub addItem:item];
+    }
+    parent.submenu = sub;
+    [menu addItem:parent];
+}
+
+- (void)weatherLocationMenu:(NSMenuItem *)sender {
+    [[NSUserDefaults standardUserDefaults] setInteger:sender.tag forKey:@"PZWeatherLocation"];
+    _pendingAction = (int)((1u << 8) | 9u);
+    if (_snapshot) {
+        NSMutableDictionary *w = [PZDict(_snapshot, @"weather") mutableCopy];
+        NSArray<NSString *> *siteKeys = @[@"city.budapest", @"city.london", @"city.newyork", @"city.losangeles", @"city.tokyo", @"city.sydney"];
+        if (sender.tag >= 0 && sender.tag < (NSInteger)siteKeys.count) {
+            // Display the city name immediately; the next snapshot supplies the data.
+            w[@"location"] = PZLoc(siteKeys[sender.tag]);
+        }
+    }
+}
+
+- (void)ruleCpuMenu:(NSMenuItem *)sender { [[NSUserDefaults standardUserDefaults] setInteger:sender.tag forKey:@"PZRuleCpu"]; }
+- (void)ruleDiskMenu:(NSMenuItem *)sender { [[NSUserDefaults standardUserDefaults] setInteger:sender.tag forKey:@"PZRuleDisk"]; }
+- (void)ruleBatteryMenu:(NSMenuItem *)sender { [[NSUserDefaults standardUserDefaults] setInteger:sender.tag forKey:@"PZRuleBattery"]; }
+- (void)ruleTempMenu:(NSMenuItem *)sender { [[NSUserDefaults standardUserDefaults] setInteger:sender.tag forKey:@"PZRuleTemp"]; }
+- (void)ruleCooldownMenu:(NSMenuItem *)sender { [[NSUserDefaults standardUserDefaults] setInteger:sender.tag forKey:@"PZRuleCooldown"]; }
+
+- (void)menuBarModeMenu:(NSMenuItem *)sender {
+    [[NSUserDefaults standardUserDefaults] setInteger:sender.tag forKey:@"PZMenuBarMode"];
+    [self updateStatusItem];
+}
+
+- (BOOL)alertsEnabled {
+    id value = [[NSUserDefaults standardUserDefaults] objectForKey:@"PZAlertsEnabled"];
+    return value == nil ? YES : [value boolValue];
+}
+
+- (void)toggleAlerts:(NSMenuItem *)sender {
+    (void)sender;
+    BOOL next = !self.alertsEnabled;
+    [[NSUserDefaults standardUserDefaults] setBool:next forKey:@"PZAlertsEnabled"];
+    if (next) {
+        [[UNUserNotificationCenter currentNotificationCenter] requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound) completionHandler:^(BOOL granted, NSError *error) {
+            (void)granted; (void)error;
+        }];
+    }
+}
+
+- (void)deliverAlertKind:(NSInteger)kind value:(double)value {
+    NSString *title = @"";
+    NSString *body = @"";
+    switch (kind) {
+        case 1:
+            title = PZLoc(@"notify.cpu.title");
+            body = PZLocFormat(@"notify.cpu.body", PZFormatPercent(value));
+            break;
+        case 2: {
+            int p = (int)value;
+            NSString *level = PZLoc(p >= 4 ? @"pressure.critical" : @"pressure.warning");
+            title = PZLoc(@"notify.memory.title");
+            body = PZLocFormat(@"notify.memory.body", level);
+            break;
+        }
+        case 3:
+            title = PZLoc(@"notify.disk.title");
+            body = PZLocFormat(@"notify.disk.body", PZLocFormat(@"rule.value.free", PZFormatPercent(value)));
+            break;
+        case 4:
+            title = PZLoc(@"notify.battery.title");
+            body = PZLocFormat(@"notify.battery.body", PZFormatPercent(value));
+            break;
+        case 5:
+            title = PZLoc(@"notify.temp.title");
+            body = PZLocFormat(@"notify.temp.body", PZFormatTemp(value, YES));
+            break;
+        default:
+            return;
+    }
+    UNMutableNotificationContent *content = [[UNMutableNotificationContent alloc] init];
+    content.title = title;
+    content.body = body;
+    NSString *ident = [NSString stringWithFormat:@"prism-%ld-%.0f", (long)kind, [NSDate date].timeIntervalSince1970];
+    UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:ident content:content trigger:nil];
+    [[UNUserNotificationCenter currentNotificationCenter] addNotificationRequest:request withCompletionHandler:^(NSError *error) { (void)error; }];
+}
+
+- (void)deliverAlertsFromSnapshot:(NSDictionary *)snap {
+    if (_renderDir.length > 0 || getenv("PRISM_SELFTEST") != NULL) return;
+    if (!self.alertsEnabled) return;
+    NSArray *fired = PZArr(snap, @"fired");
+    for (NSDictionary *f in fired) {
+        if (![f isKindOfClass:NSDictionary.class]) continue;
+        [self deliverAlertKind:(NSInteger)PZNum(f, @"kind") value:PZNum(f, @"value")];
+    }
+}
+
+- (NSMenu *)buildStatusMenu {
+    NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Prism"];
+    NSMenuItem *refresh = [[NSMenuItem alloc] initWithTitle:PZLoc(@"refresh.menu") action:@selector(refreshNow:) keyEquivalent:@""];
+    refresh.target = self; refresh.image = PZSymbol(@"arrow.clockwise", 13.0, NSFontWeightRegular);
+    [menu addItem:refresh];
+    NSMenuItem *pause = [[NSMenuItem alloc] initWithTitle:(_paused ? PZLoc(@"resume.menu") : PZLoc(@"pause.menu")) action:@selector(pauseToggle:) keyEquivalent:@""];
+    pause.target = self; pause.image = PZSymbol(_paused ? @"play.fill" : @"pause.fill", 13.0, NSFontWeightRegular);
+    [menu addItem:pause];
+    [menu addItem:NSMenuItem.separatorItem];
+    NSMenuItem *settings = [[NSMenuItem alloc] initWithTitle:PZLoc(@"settings") action:nil keyEquivalent:@""];
+    settings.image = PZSymbol(@"gearshape", 13.0, NSFontWeightRegular);
+    settings.submenu = [self buildSettingsMenu];
+    [menu addItem:settings];
+    [menu addItem:NSMenuItem.separatorItem];
+    NSMenuItem *about = [[NSMenuItem alloc] initWithTitle:PZLoc(@"about") action:@selector(aboutClicked:) keyEquivalent:@""];
+    about.target = self; about.image = PZSymbol(@"info.circle", 13.0, NSFontWeightRegular);
+    [menu addItem:about];
+    NSMenuItem *quit = [[NSMenuItem alloc] initWithTitle:PZLoc(@"quit") action:@selector(quitClicked:) keyEquivalent:@"q"];
+    quit.target = self; quit.image = PZSymbol(@"power", 13.0, NSFontWeightRegular);
+    [menu addItem:quit];
+    return menu;
+}
+
+#pragma mark UI construction
+
+- (void)buildStatusItem {
+    _statusItem = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
+    NSStatusBarButton *button = _statusItem.button;
+    button.target = self;
+    button.action = @selector(statusItemClicked:);
+    [button sendActionOn:(NSEventMaskLeftMouseUp | NSEventMaskRightMouseUp)];
+    button.imagePosition = NSImageLeading;
+    button.imageHugsTitle = YES;
+    button.title = @"Prism";
+    button.font = PZDigits(11.5, NSFontWeightMedium);
+    button.imagePosition = NSImageLeading;
+    button.toolTip = @"Prism";
+    button.accessibilityLabel = @"Prism";
+}
+
+- (NSButton *)headerButton:(NSString *)symbol tooltip:(NSString *)tip action:(SEL)action frame:(NSRect)frame {
+    NSButton *b = [NSButton buttonWithImage:PZSymbol(symbol, 12.5, NSFontWeightMedium) target:self action:action];
+    b.frame = frame;
+    b.imagePosition = NSImageOnly;
+    b.bordered = YES;
+    b.toolTip = tip;
+    b.accessibilityLabel = tip;
+    if (@available(macOS 26.0, *)) {
+        b.bezelStyle = getenv("PRISM_LEGACY_UI") ? NSBezelStyleToolbar : NSBezelStyleGlass;
+    } else {
+        b.bezelStyle = NSBezelStyleToolbar;
+    }
+    return b;
+}
+
+- (void)buildInterface {
+    _rootView = [[PZRootView alloc] initWithFrame:NSMakeRect(0, 0, 400, 600)];
+    _backdrop = [[PZBackdropView alloc] initWithFrame:_rootView.bounds];
+    _backdrop.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    _backdrop.hidden = YES;
+    [_rootView addSubview:_backdrop];
+
+    _titleLabel = PZAddLabel(_rootView, NSMakeRect(16, 10, 120, 22), @"Prism", PZText(16.0, NSFontWeightSemibold), NSColor.labelColor);
+    _subtitleLabel = PZAddLabel(_rootView, NSMakeRect(16, 32, 268, 15), PZLoc(@"loading"), PZText(10.5, NSFontWeightRegular), PZSecondaryText());
+
+    _pauseButton = [self headerButton:@"pause.fill" tooltip:PZLoc(@"pause") action:@selector(pauseClicked:) frame:NSMakeRect(292, 14, 28, 28)];
+    _refreshButton = [self headerButton:@"arrow.clockwise" tooltip:PZLoc(@"refresh") action:@selector(refreshClicked:) frame:NSMakeRect(324, 14, 28, 28)];
+    _settingsButton = [self headerButton:@"gearshape.fill" tooltip:PZLoc(@"settings") action:@selector(settingsClicked:) frame:NSMakeRect(356, 14, 28, 28)];
+    [_rootView addSubview:_pauseButton];
+    [_rootView addSubview:_refreshButton];
+    [_rootView addSubview:_settingsButton];
+
+    NSArray<NSString *> *tabSymbols = @[@"square.grid.2x2", @"cpu", @"memorychip", @"internaldrive", @"network", @"display", @"battery.100", @"thermometer.medium", @"bolt.fill", @"cloud.sun.fill", @"clock", @"bell.badge"];
+    NSArray<NSString *> *tabKeys = @[@"overview", @"cpu", @"memory", @"disk", @"network", @"gpu", @"battery", @"sensors", @"power", @"weather", @"clock", @"rules"];
+    NSMutableArray<NSString *> *emptyLabels = [NSMutableArray array];
+    for (NSUInteger i = 0; i < tabSymbols.count; i++) [emptyLabels addObject:@""];
+    _tabs = [NSSegmentedControl segmentedControlWithLabels:emptyLabels trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(tabChanged:)];
+    _tabs.frame = NSMakeRect(16, 58, 368, 28);
+    _tabs.segmentDistribution = NSSegmentDistributionFillEqually;
+    for (NSUInteger i = 0; i < tabSymbols.count; i++) {
+        [_tabs setImage:PZSymbol(tabSymbols[i], 13.0, NSFontWeightMedium) forSegment:(NSInteger)i];
+        [_tabs setToolTip:PZLoc(tabKeys[i]) forSegment:(NSInteger)i];
+    }
+    _tabs.selectedSegment = 0;
+    _tabs.accessibilityLabel = @"Prism";
+    [_rootView addSubview:_tabs];
+
+    PZHairlineView *line = [[PZHairlineView alloc] initWithFrame:NSMakeRect(16, 96, 368, 1)];
+    [_rootView addSubview:line];
+
+    _contentView = [[PZPageView alloc] initWithFrame:NSMakeRect(16, 106, 368, 476)];
+    [_rootView addSubview:_contentView];
+
+    NSMutableArray<NSView *> *pages = [NSMutableArray array];
+    NSMutableArray<PZApplyBlock> *appliers = [NSMutableArray array];
+    PZApplyBlock apply = nil;
+    PZPageView *p = nil;
+
+    apply = nil; p = PZBuildOverview(&apply); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
+    apply = nil; p = PZBuildCPU(&apply); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
+    apply = nil; p = PZBuildMemory(&apply); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
+    apply = nil; p = PZBuildDisk(&apply); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
+    apply = nil; p = PZBuildNetwork(&apply); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
+    apply = nil; p = PZBuildGPU(&apply); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
+    apply = nil; p = PZBuildBattery(&apply); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
+    apply = nil; p = PZBuildSensors(self, &apply); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
+    apply = nil; p = PZBuildPower(&apply); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
+    apply = nil; p = PZBuildWeather(&apply); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
+    apply = nil; p = PZBuildClock(&apply); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
+    apply = nil; p = PZBuildRules(&apply); p.hidden = YES; [_contentView addSubview:p]; [pages addObject:p]; [appliers addObject:[apply copy]];
+
+    _pages = [pages copy];
+    _appliers = [appliers copy];
+    _tabIndex = 0;
+    [self showPage:0];
+}
+
+- (void)buildPanel {
+    _panel = [[PZPanel alloc] initWithContentRect:NSMakeRect(0, 0, 400, 600)
+                                         styleMask:(NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel)
+                                           backing:NSBackingStoreBuffered
+                                             defer:NO];
+    _panel.opaque = NO;
+    _panel.backgroundColor = NSColor.clearColor;
+    _panel.hasShadow = YES;
+    _panel.level = NSPopUpMenuWindowLevel;
+    _panel.releasedWhenClosed = NO;
+    _panel.hidesOnDeactivate = NO;
+    _panel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorTransient;
+    _panelContainer = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 400, 600)];
+    _panelContainer.wantsLayer = YES;
+    _panelContainer.layer.cornerRadius = 18.0;
+    _panelContainer.layer.masksToBounds = YES;
+    _panel.contentView = _panelContainer;
+    _rootView.frame = NSMakeRect(0, 0, 400, 600);
+    _rootView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    BOOL usedGlass = NO;
+    if (@available(macOS 26.0, *)) {
+        if (getenv("PRISM_LEGACY_UI") == NULL && NSClassFromString(@"NSGlassEffectView") != nil) {
+            NSGlassEffectView *glass = [[NSGlassEffectView alloc] initWithFrame:_panelContainer.bounds];
+            glass.style = NSGlassEffectViewStyleRegular;
+            glass.cornerRadius = 18.0;
+            glass.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+            glass.contentView = _rootView;
+            [_panelContainer addSubview:glass];
+            usedGlass = YES;
+        }
+    }
+    if (!usedGlass) {
+        NSVisualEffectView *ve = [[NSVisualEffectView alloc] initWithFrame:_panelContainer.bounds];
+        ve.material = NSVisualEffectMaterialPopover;
+        ve.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+        ve.state = NSVisualEffectStateActive;
+        ve.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        ve.wantsLayer = YES;
+        ve.layer.cornerRadius = 18.0;
+        ve.layer.masksToBounds = YES;
+        [_panelContainer addSubview:ve];
+        [_panelContainer addSubview:_rootView];
+    }
+}
+
+- (void)setupRenderWindow {
+    _renderWindow = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 400, 600)
+                                                styleMask:NSWindowStyleMaskBorderless
+                                                  backing:NSBackingStoreBuffered
+                                                    defer:NO];
+    _renderWindow.releasedWhenClosed = NO;
+    _renderWindow.backgroundColor = NSColor.clearColor;
+    _renderWindow.opaque = NO;
+    _renderWindow.contentView = _rootView;
+    [_renderWindow setFrameOrigin:NSMakePoint(-8000, -8000)];
+    _backdrop.hidden = NO;
+    [_renderWindow orderFrontRegardless];
+}
+
+- (void)installMonitors {
+    __weak IstUiController *weakSelf = self;
+    _localMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *e) {
+        IstUiController *s = weakSelf;
+        if (!s) return e;
+        return [s handleLocalKey:e];
+    }];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(appDidResignActive:) name:NSApplicationDidResignActiveNotification object:nil];
+    _globalMonitor = [NSEvent addGlobalMonitorForEventsMatchingMask:(NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown) handler:^(NSEvent *e) {
+        (void)e;
+        IstUiController *s = weakSelf;
+        if (!s) return;
+        dispatch_async(dispatch_get_main_queue(), ^{ [s closePopover]; });
+    }];
+}
+
+- (NSEvent *)handleLocalKey:(NSEvent *)event {
+    if (event.keyCode == 53 && _popoverShown) {
+        [self closePopover];
+        return nil;
+    }
+    return event;
+}
+
+#pragma mark Popover
+
+- (void)showPopover {
+    if (!_panel || !_statusItem.button || !_statusItem.button.window) return;
+    NSWindow *buttonWindow = _statusItem.button.window;
+    NSRect winRect = [_statusItem.button convertRect:_statusItem.button.bounds toView:nil];
+    NSRect screenRect = [buttonWindow convertRectToScreen:winRect];
+    NSScreen *screen = buttonWindow.screen ?: NSScreen.mainScreen;
+    NSRect vf = screen ? screen.visibleFrame : NSMakeRect(0, 0, 1440, 900);
+    CGFloat w = 400.0, h = 600.0;
+    CGFloat x = round(NSMidX(screenRect) - w / 2.0);
+    x = MAX(NSMinX(vf) + 8.0, MIN(x, NSMaxX(vf) - w - 8.0));
+    CGFloat y = NSMinY(screenRect) - h - 6.0;
+    if (y < NSMinY(vf) + 8.0) y = NSMinY(vf) + 8.0;
+    [_panel setFrame:NSMakeRect(x, y, w, h) display:YES];
+    [NSApp activateIgnoringOtherApps:YES];
+    [_panel makeKeyAndOrderFront:nil];
+    _popoverShown = _panel.isVisible;
+    if (_snapshot) {
+        [self applyHeader:_snapshot];
+        [self applyVisiblePage];
+    }
+}
+
+- (void)closePopover {
+    if (_popoverShown) {
+        _popoverShown = NO;
+        [_panel orderOut:nil];
+    }
+}
+
+- (void)appDidResignActive:(NSNotification *)notification {
+    (void)notification;
+    [self closePopover];
+}
+
+- (void)statusItemClicked:(id)sender {
+    (void)sender;
+    NSEvent *event = NSApp.currentEvent;
+    if (event != nil && (event.type == NSEventTypeRightMouseUp || ((event.modifierFlags & NSEventModifierFlagControl) && event.type == NSEventTypeLeftMouseUp))) {
+        [self showStatusMenu];
+        return;
+    }
+    if (_popoverShown) [self closePopover];
+    else [self showPopover];
+}
+
+- (void)showStatusMenu {
+    if (!_statusItem.button) return;
+    NSMenu *menu = [self buildStatusMenu];
+    [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, NSHeight(_statusItem.button.bounds)) inView:_statusItem.button];
+}
+
+- (void)settingsClicked:(id)sender {
+    (void)sender;
+    NSMenu *menu = [self buildSettingsMenu];
+    [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, 0) inView:_settingsButton];
+}
+
+- (void)tabChanged:(id)sender {
+    (void)sender;
+    [self showPage:_tabs.selectedSegment];
+}
+
+- (void)showPage:(NSInteger)index {
+    if (index < 0 || index >= (NSInteger)_pages.count) return;
+    _tabIndex = index;
+    for (NSUInteger i = 0; i < _pages.count; i++) {
+        _pages[i].hidden = (i != (NSUInteger)index);
+    }
+    if (_tabs.selectedSegment != index) _tabs.selectedSegment = index;
+    if (_snapshot) _appliers[(NSUInteger)index](_snapshot);
+}
+
+#pragma mark Actions
+
+- (void)pauseClicked:(id)sender { (void)sender; _pendingAction = (int)((1u << 8) | 8u); }
+- (void)refreshClicked:(id)sender { (void)sender; _pendingAction = (int)((1u << 8) | 7u); }
+- (void)refreshNow:(id)sender { (void)sender; _pendingAction = (int)((1u << 8) | 7u); }
+- (void)pauseToggle:(id)sender { (void)sender; _pendingAction = (int)((1u << 8) | 8u); }
+- (void)quitClicked:(id)sender { (void)sender; _pendingAction = (int)((1u << 8) | 2u); }
+
+- (void)fanPresetClicked:(NSSegmentedControl *)sender {
+    NSInteger seg = sender.selectedSegment;
+    if (seg < 0 || seg > 3) return;
+    const NSUInteger actions[4] = { 3u, 4u, 5u, 6u };
+    NSUInteger widget = (NSUInteger)MAX(0, sender.tag);
+    _pendingAction = (int)(((widget + 1u) << 8u) | actions[seg]);
+}
+
+- (void)aboutClicked:(id)sender {
+    (void)sender;
+    NSAlert *alert = [[NSAlert alloc] init];
+    alert.messageText = @"Prism";
+    NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"0.2.0";
+    alert.informativeText = [NSString stringWithFormat:@"%@\n\n%@", PZLocFormat(@"about.body", version), @"Built with Blood · AppKit · Liquid Glass"];
+    [alert addButtonWithTitle:@"OK"];
+    [alert runModal];
+}
+
+#pragma mark Snapshot application
+
+- (NSImage *)sparkImage:(NSArray *)history {
+    NSArray *hist = [history isKindOfClass:NSArray.class] ? history : @[];
+    NSUInteger n = MIN(hist.count, (NSUInteger)24);
+    if (n == 0) return nil;
+    NSImage *img = [NSImage imageWithSize:NSMakeSize(26, 14) flipped:NO drawingHandler:^BOOL(NSRect rect) {
+        (void)rect;
+        [NSColor.blackColor setFill];
+        double step = 26.0 / 24.0;
+        double bw = MAX(1.4, step - 0.7);
+        for (NSUInteger i = 0; i < n; i++) {
+            double v = [hist[hist.count - n + i] doubleValue];
+            v = MIN(100.0, MAX(0.0, v));
+            double h = MAX(1.5, v / 100.0 * 12.0);
+            NSRectFill(NSMakeRect(i * step, 1.0, bw, h));
+        }
+        return YES;
+    }];
+    img.template = YES;
+    return img;
+}
+
+- (void)updateStatusItem {
+    if (!_statusItem || !_snapshot) return;
+    NSDictionary *app = PZDict(_snapshot, @"app");
+    NSDictionary *cpu = PZDict(_snapshot, @"cpu");
+    NSDictionary *mem = PZDict(_snapshot, @"memory");
+    NSDictionary *batt = PZDict(_snapshot, @"battery");
+    NSDictionary *net = PZDict(_snapshot, @"network");
+    double usage = PZNum(cpu, @"usage"), memPct = PZNum(mem, @"percent");
+    NSStatusBarButton *button = _statusItem.button;
+    NSInteger mode = [[NSUserDefaults standardUserDefaults] integerForKey:@"PZMenuBarMode"];
+    NSArray *sparkHistory = PZArr(cpu, @"history");
+    NSString *newTitle = @"";
+    if (mode == 1) {
+        newTitle = [NSString stringWithFormat:@" CPU %.0f%%", usage];
+    } else if (mode == 2) {
+        sparkHistory = PZArr(mem, @"history");
+        newTitle = [NSString stringWithFormat:@" RAM %.0f%%", memPct];
+    } else if (mode == 3) {
+        newTitle = [NSString stringWithFormat:@" %.0f%% · %.0f%% · ↓%@", usage, memPct, PZFormatBytes(PZNum(PZDict(_snapshot, @"network"), @"rx_bps"), YES)];
+    } else {
+        newTitle = [NSString stringWithFormat:@" %.0f%%  RAM %.0f%%", usage, memPct];
+    }
+    // The template sparkline changes every second but re-rendering the status
+    // item replica on macOS is comparatively costly; refresh it every 4th tick.
+    _statusTick += 1;
+    if (button.image == nil || (_statusTick % 4) == 0) {
+        button.image = [self sparkImage:sparkHistory];
+    }
+    if (![newTitle isEqualToString:_lastStatusTitle] || _statusPausedShown != _paused) {
+        _lastStatusTitle = [newTitle copy];
+        _statusPausedShown = _paused;
+        button.title = newTitle;
+        NSMutableString *tip = [NSMutableString stringWithFormat:@"Prism — %@\nCPU %.1f%% · RAM %.1f%% (%@ / %@)",
+                                PZStr(app, @"hostname"), usage, memPct,
+                                PZFormatBytes(PZNum(mem, @"used"), NO), PZFormatBytes(PZNum(mem, @"total"), NO)];
+        if (PZBool(batt, @"present")) [tip appendFormat:@"\nBattery %.0f%%", PZNum(batt, @"percent")];
+        [tip appendFormat:@"\nNetwork ↓ %@  ↑ %@", PZFormatBytes(PZNum(net, @"rx_bps"), YES), PZFormatBytes(PZNum(net, @"tx_bps"), YES)];
+        if (_paused) [tip appendString:@"\nPaused"];
+        button.toolTip = tip;
+    }
+}
+
+- (void)applyHeader:(NSDictionary *)snap {
+    NSDictionary *app = PZDict(snap, @"app");
+    NSString *host = PZStr(app, @"hostname");
+    NSString *os = PZStr(app, @"os");
+    NSString *uptime = PZFormatUptime(PZU64(app, @"uptime"));
+    NSString *sub = [NSString stringWithFormat:@"%@ · %@", os, PZLocFormat(@"uptime", uptime)];
+    if (_paused) sub = [sub stringByAppendingFormat:@" · %@", PZLoc(@"paused")];
+    if (![sub isEqualToString:_lastSubtitle]) {
+        _lastSubtitle = [sub copy];
+        _subtitleLabel.stringValue = sub;
+        _subtitleLabel.toolTip = [NSString stringWithFormat:@"%@ — %@", host, sub];
+    }
+    if (_lastPauseShown != _paused || _pauseButton.image == nil) {
+        _lastPauseShown = _paused;
+        _pauseButton.image = PZSymbol(_paused ? @"play.fill" : @"pause.fill", 12.5, NSFontWeightMedium);
+        NSString *pauseTip = _paused ? PZLoc(@"resume") : PZLoc(@"pause");
+        _pauseButton.toolTip = pauseTip;
+        _pauseButton.accessibilityLabel = pauseTip;
+    }
+}
+
+- (void)applyVisiblePage {
+    if (_snapshot && _tabIndex >= 0 && _tabIndex < (NSInteger)_appliers.count) {
+        _appliers[(NSUInteger)_tabIndex](_snapshot);
+    }
+}
+
+- (void)applySnapshot:(NSDictionary *)snap {
+    if (![snap isKindOfClass:NSDictionary.class]) return;
+    _snapshot = snap;
+    _hasSnapshot = YES;
+    NSDictionary *app = PZDict(snap, @"app");
+    _paused = PZBool(app, @"paused");
+    [self deliverAlertsFromSnapshot:snap];
+    [self updateStatusItem];
+    if (_popoverShown || _renderDir.length > 0) {
+        [self applyHeader:snap];
+        if (_renderDir.length == 0) [self applyVisiblePage];
+    }
+}
+
+#pragma mark Rendering test
+
+- (void)renderTestImages {
+    if (!_snapshot || _renderDir.length == 0) return;
+    [NSFileManager.defaultManager createDirectoryAtPath:_renderDir withIntermediateDirectories:YES attributes:nil error:nil];
+    NSArray<NSString *> *names = @[@"overview", @"cpu", @"memory", @"disk", @"network", @"gpu", @"battery", @"sensors", @"power", @"weather", @"clock", @"rules"];
+    NSArray<NSString *> *appearances = @[NSAppearanceNameDarkAqua, NSAppearanceNameAqua];
+    NSInteger previousTab = _tabIndex;
+    for (NSString *appName in appearances) {
+        _renderWindow.appearance = [NSAppearance appearanceNamed:appName];
+        _backdrop.dark = [appName isEqualToString:NSAppearanceNameDarkAqua];
+        _backdrop.needsDisplay = YES;
+        _lastSubtitle = nil;
+        _lastPauseShown = !_paused;
+        [self applyHeader:_snapshot];
+        for (NSUInteger i = 0; i < names.count; i++) {
+            [self showPage:(NSInteger)i];
+            [_rootView setNeedsDisplay:YES];
+            [_rootView layoutSubtreeIfNeeded];
+            [_rootView displayIfNeeded];
+            CGFloat scale = 1.0;
+            const char *scaleEnv = getenv("PRISM_RENDER_SCALE");
+            if (scaleEnv != NULL) scale = MAX(1.0, MIN(4.0, atof(scaleEnv)));
+            NSBitmapImageRep *rep = nil;
+            if (scale > 1.0) {
+                rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+                                                               pixelsWide:(NSInteger)lround(NSWidth(_rootView.bounds) * scale)
+                                                               pixelsHigh:(NSInteger)lround(NSHeight(_rootView.bounds) * scale)
+                                                                bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO
+                                                             colorSpaceName:NSCalibratedRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+                rep.size = _rootView.bounds.size;
+            } else {
+                rep = [_rootView bitmapImageRepForCachingDisplayInRect:_rootView.bounds];
+            }
+            [_rootView cacheDisplayInRect:_rootView.bounds toBitmapImageRep:rep];
+            NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+            NSString *file = [_renderDir stringByAppendingPathComponent:[NSString stringWithFormat:@"%@-%@.png", names[i], _backdrop.dark ? @"dark" : @"light"]];
+            [png writeToFile:file atomically:YES];
+        }
+    }
+    [self showPage:previousTab];
+}
+
+#pragma mark Self test
+
+- (void)runSelfTest {
+    __block int pass = 0, fail = 0;
+    void (^check)(NSString *, BOOL) = ^(NSString *name, BOOL ok) {
+        if (ok) { pass++; printf("SELFTEST PASS %s\n", name.UTF8String); }
+        else { fail++; printf("SELFTEST FAIL %s\n", name.UTF8String); }
+    };
+    printf("SELFTEST START pages=%ld\n", (long)_pages.count);
+    check(@"twelve pages and appliers", _pages.count == 12 && _appliers.count == 12);
+
+    BOOL wasShown = _popoverShown;
+    [self statusItemClicked:nil];
+    BOOL openedFlag = _popoverShown;
+    BOOL openedShown = _panel.isVisible;
+    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.15]];
+    BOOL openedShownLater = _panel.isVisible;
+    NSRect rf = _rootView.frame;
+    printf("SELFTEST INFO buttonWindow=%d panelLevel=%ld rootFrame=%.0fx%.0f rootWindow=%d super=%s\n", _statusItem.button.window != nil, (long)_panel.level, rf.size.width, rf.size.height, _rootView.window != nil, _rootView.superview ? [NSStringFromClass([_rootView.superview class]) UTF8String] : "nil");
+    check(@"panel content keeps 400x600 layout and is in a window", fabs(rf.size.width - 400.0) < 0.5 && fabs(rf.size.height - 600.0) < 0.5 && _rootView.window != nil);
+    [self statusItemClicked:nil];
+    BOOL closedFlag = !_popoverShown;
+    BOOL closedShown = !_panel.isVisible;
+    printf("SELFTEST INFO popover wasShown=%d openedFlag=%d openedIsShown=%d later=%d closedFlag=%d closedIsShown=%d\n",
+           wasShown, openedFlag, openedShown, openedShownLater, closedFlag, closedShown);
+    check(@"panel toggles open then closed", !wasShown && openedFlag && openedShown && closedFlag && closedShown);
+
+    NSMenu *statusMenu = [self buildStatusMenu];
+    check(@"status menu builds", statusMenu.numberOfItems >= 7);
+    NSMenu *settings = [self buildSettingsMenu];
+    check(@"settings menu has appearance, temperature, weather, rules, menu bar, login, alerts", settings.numberOfItems == 8 && settings.itemArray[0].submenu != nil && settings.itemArray[1].submenu != nil && settings.itemArray[2].submenu != nil && settings.itemArray[3].submenu != nil && settings.itemArray[4].submenu != nil && [settings.itemArray[7].title isEqualToString:PZLoc(@"alerts.enable")]);
+
+    [self refreshNow:nil];
+    check(@"refresh action code", _pendingAction == (int)((1u << 8) | 7u));
+    _pendingAction = 0;
+    [self pauseToggle:nil];
+    check(@"pause action code", _pendingAction == (int)((1u << 8) | 8u));
+    _pendingAction = 0;
+    [self quitClicked:nil];
+    check(@"quit action code", _pendingAction == (int)((1u << 8) | 2u));
+    _pendingAction = 0;
+
+    NSInteger savedAppearance = [[NSUserDefaults standardUserDefaults] integerForKey:@"PZAppearance"];
+    NSMenuItem *item = [[NSMenuItem alloc] init];
+    item.tag = 2;
+    [self appearanceMenu:item];
+    check(@"dark appearance applies", [NSApp.appearance.name isEqualToString:NSAppearanceNameDarkAqua]);
+    item.tag = 0;
+    [self appearanceMenu:item];
+    check(@"system appearance restores", NSApp.appearance == nil);
+    [[NSUserDefaults standardUserDefaults] setInteger:savedAppearance forKey:@"PZAppearance"];
+    [self applyStoredAppearance];
+
+    NSInteger savedTemp = [[NSUserDefaults standardUserDefaults] integerForKey:@"PZTemperatureUnit"];
+    item.tag = 1;
+    [self temperatureMenu:item];
+    check(@"fahrenheit toggle", PZFahrenheit());
+    item.tag = 0;
+    [self temperatureMenu:item];
+    check(@"celsius toggle", !PZFahrenheit());
+    [[NSUserDefaults standardUserDefaults] setInteger:savedTemp forKey:@"PZTemperatureUnit"];
+
+    NSSegmentedControl *seg = [NSSegmentedControl segmentedControlWithLabels:@[@"A", @"B", @"C", @"D"] trackingMode:NSSegmentSwitchTrackingSelectOne target:nil action:nil];
+    seg.tag = 1;
+    seg.selectedSegment = 2;
+    [self fanPresetClicked:seg];
+    check(@"fan preset action encoding (fan 1, balanced)", _pendingAction == (int)(((1u + 1u) << 8u) | 5u));
+    _pendingAction = 0;
+
+    NSInteger savedSite = [[NSUserDefaults standardUserDefaults] integerForKey:@"PZWeatherLocation"];
+    NSMenuItem *mi = [[NSMenuItem alloc] init];
+    mi.tag = 2;
+    [self weatherLocationMenu:mi];
+    check(@"weather location updates preference and requests refresh", [[NSUserDefaults standardUserDefaults] integerForKey:@"PZWeatherLocation"] == 2 && _pendingAction == (int)((1u << 8) | 9u));
+    _pendingAction = 0;
+    [[NSUserDefaults standardUserDefaults] setInteger:savedSite forKey:@"PZWeatherLocation"];
+
+    NSInteger savedMode = [[NSUserDefaults standardUserDefaults] integerForKey:@"PZMenuBarMode"];
+    mi.tag = 2;
+    [self menuBarModeMenu:mi];
+    check(@"menu bar memory-only mode updates preference and title", [[NSUserDefaults standardUserDefaults] integerForKey:@"PZMenuBarMode"] == 2 && [_lastStatusTitle containsString:@"RAM"]);
+    mi.tag = 1;
+    [self menuBarModeMenu:mi];
+    check(@"menu bar CPU-only title", [_lastStatusTitle containsString:@"CPU"] && ![_lastStatusTitle containsString:@"RAM"]);
+    mi.tag = 0;
+    [self menuBarModeMenu:mi];
+    check(@"menu bar combined title", [_lastStatusTitle containsString:@"RAM"]);
+    [[NSUserDefaults standardUserDefaults] setInteger:savedMode forKey:@"PZMenuBarMode"];
+    [self updateStatusItem];
+
+    NSInteger savedCpuRule = [[NSUserDefaults standardUserDefaults] objectForKey:@"PZRuleCpu"] ? [[NSUserDefaults standardUserDefaults] integerForKey:@"PZRuleCpu"] : 90;
+    mi.tag = 95;
+    [self ruleCpuMenu:mi];
+    check(@"rule threshold preference updates", [[NSUserDefaults standardUserDefaults] integerForKey:@"PZRuleCpu"] == 95);
+    [[NSUserDefaults standardUserDefaults] setInteger:savedCpuRule forKey:@"PZRuleCpu"];
+
+    BOOL pageFailure = NO;
+    for (NSInteger i = 0; i < (NSInteger)_appliers.count; i++) {
+        @try {
+            [self showPage:i];
+        } @catch (NSException *exception) {
+            pageFailure = YES;
+            printf("SELFTEST INFO page %ld exception: %s\n", (long)i, exception.reason.UTF8String);
+        }
+    }
+    check(@"all twelve pages render from snapshot", !pageFailure);
+    [self showPage:0];
+
+    printf("SELFTEST RESULT pass=%d fail=%d\n", pass, fail);
+    fflush(stdout);
+    _exit(fail == 0 ? 0 : 1);
+}
+
+#pragma mark Pump and shutdown
+
+- (int)pumpWithTimeout:(NSTimeInterval)timeout {
+    if (!_selfTested && _hasSnapshot && _renderDir.length == 0 && getenv("PRISM_SELFTEST") != NULL) {
+        _selfTested = YES;
+        [self runSelfTest];
+    }
+    if (!_autoOpened && _hasSnapshot && _renderDir.length == 0 && getenv("PRISM_AUTO_OPEN") != NULL) {
+        _autoOpened = YES;
+        NSString *tab = [NSString stringWithUTF8String:getenv("PRISM_AUTO_TAB") ?: "0"];
+        [self showPage:tab.integerValue];
+        [self showPopover];
+    }
+    if (_renderDir.length > 0 && !_renderedOnce && _hasSnapshot &&
+        [NSDate timeIntervalSinceReferenceDate] >= _openTime + _renderDelay) {
+        _renderedOnce = YES;
+        [self renderTestImages];
+        _exit(0);
+    }
+    NSTimeInterval deadline = [NSDate timeIntervalSinceReferenceDate] + timeout;
+    while (!_stopped && _pendingAction == 0) {
+        if (pz_terminate_requested) {
+            pz_terminate_requested = 0;
+            return (int)((1u << 8) | 2u);
+        }
+        NSTimeInterval remaining = deadline - [NSDate timeIntervalSinceReferenceDate];
+        if (remaining <= 0) break;
+        NSDate *until = [NSDate dateWithTimeIntervalSinceNow:remaining];
+        NSEvent *event = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:until inMode:NSDefaultRunLoopMode dequeue:YES];
+        if (event == nil) break;
+        [NSApp sendEvent:event];
+    }
+    if (pz_terminate_requested) {
+        pz_terminate_requested = 0;
+        return (int)((1u << 8) | 2u);
+    }
+    int action = _pendingAction;
+    _pendingAction = 0;
+    return action;
+}
+
+- (void)shutdown {
+    if (_stopped) return;
+    _stopped = YES;
+    if (_localMonitor) { [NSEvent removeMonitor:_localMonitor]; _localMonitor = nil; }
+    if (_globalMonitor) { [NSEvent removeMonitor:_globalMonitor]; _globalMonitor = nil; }
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
+    [self closePopover];
+    if (_statusItem) {
+        [NSStatusBar.systemStatusBar removeStatusItem:_statusItem];
+        _statusItem = nil;
+    }
+}
+
+@end
+
+#pragma mark - C entry points
+
+static void PZInstallSignalHandlers(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        signal(SIGTERM, PZSignalHandler);
+        signal(SIGINT, PZSignalHandler);
+        signal(SIGHUP, PZSignalHandler);
+        signal(SIGQUIT, PZSignalHandler);
+    });
+}
+
+uint64_t istat_ui_open(const char *title, size_t title_length) {
+    (void)title; (void)title_length;
+    PZInstallSignalHandlers();
+    @autoreleasepool {
+        IstUiController *controller = [[IstUiController alloc] init];
+        return (uint64_t)(__bridge_retained void *)controller;
+    }
+}
+
+int istat_ui_set_snapshot(uint64_t handle, const char *json, size_t length) {
+    if (handle == 0 || json == NULL || length == 0) return -1;
+    @autoreleasepool {
+        IstUiController *controller = (__bridge IstUiController *)(void *)(uintptr_t)handle;
+        NSData *data = [NSData dataWithBytes:json length:length];
+        NSError *error = nil;
+        id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:&error];
+        if (![parsed isKindOfClass:NSDictionary.class]) return -1;
+        [controller applySnapshot:(NSDictionary *)parsed];
+        return 0;
+    }
+}
+
+int istat_ui_pump(uint64_t handle, int timeout_ms) {
+    if (handle == 0) return -1;
+    @autoreleasepool {
+        IstUiController *controller = (__bridge IstUiController *)(void *)(uintptr_t)handle;
+        return [controller pumpWithTimeout:(NSTimeInterval)timeout_ms / 1000.0];
+    }
+}
+
+int istat_ui_stop(uint64_t handle) {
+    if (handle == 0) return -1;
+    @autoreleasepool {
+        IstUiController *controller = (__bridge IstUiController *)(void *)(uintptr_t)handle;
+        [controller shutdown];
+    }
+    return 0;
+}
+
+int istat_ui_close(uint64_t handle) {
+    if (handle == 0) return -1;
+    @autoreleasepool {
+        IstUiController *controller = (__bridge_transfer IstUiController *)(void *)(uintptr_t)handle;
+        [controller shutdown];
+    }
+    return 0;
+}
+
+
+#pragma mark - Preference lookups for Blood
+
+static const char *PZSites[6][3] = {
+    { "Budapest", "47.4979", "19.0402" },
+    { "London", "51.5074", "-0.1278" },
+    { "New York", "40.7128", "-74.0060" },
+    { "Los Angeles", "34.0522", "-118.2437" },
+    { "Tokyo", "35.6762", "139.6503" },
+    { "Sydney", "-33.8688", "151.2093" },
+};
+
+int istat_weather_site(char *out, size_t cap) {
+    if (out == NULL || cap == 0) return -1;
+    NSInteger idx = [[NSUserDefaults standardUserDefaults] integerForKey:@"PZWeatherLocation"];
+    if (idx < 0 || idx > 5) idx = 0;
+    snprintf(out, cap, "%s|%s|%s", PZSites[idx][0], PZSites[idx][1], PZSites[idx][2]);
+    return 0;
+}
+
+int istat_rule_settings(char *out, size_t cap) {
+    if (out == NULL || cap == 0) return -1;
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    NSInteger cpu = [d objectForKey:@"PZRuleCpu"] ? [d integerForKey:@"PZRuleCpu"] : 90;
+    NSInteger disk = [d objectForKey:@"PZRuleDisk"] ? [d integerForKey:@"PZRuleDisk"] : 8;
+    NSInteger bat = [d objectForKey:@"PZRuleBattery"] ? [d integerForKey:@"PZRuleBattery"] : 20;
+    NSInteger temp = [d objectForKey:@"PZRuleTemp"] ? [d integerForKey:@"PZRuleTemp"] : 95;
+    NSInteger cool = [d objectForKey:@"PZRuleCooldown"] ? [d integerForKey:@"PZRuleCooldown"] : 300;
+    snprintf(out, cap, "%ld,10,%ld,30,%ld,30,%ld,10,%ld", (long)cpu, (long)disk, (long)bat, (long)temp, (long)cool);
+    return 0;
+}

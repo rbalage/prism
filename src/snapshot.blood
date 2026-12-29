@@ -1,0 +1,406 @@
+/// Builds the single JSON document the native UI renders. Blood owns every
+/// number and every status key; the AppKit side only lays out and localizes.
+namespace istat
+
+@derive(std.Json)
+pub struct ProcSnapshot {
+    pub name: str = "",
+    pub pid: u32 = 0u32,
+    pub cpu: f64 = 0.0,
+    pub mem: f64 = 0.0,
+}
+
+@derive(std.Json)
+pub struct AppInfo {
+    pub hostname: str = "",
+    pub os: str = "",
+    pub arch: str = "",
+    pub uptime: u64 = 0u64,
+    pub cores: u64 = 0u64,
+    pub p_cores: u64 = 0u64,
+    pub e_cores: u64 = 0u64,
+    pub cpu_brand: str = "",
+    pub paused: bool = false,
+}
+
+@derive(std.Json)
+pub struct CpuSnapshot {
+    pub usage: f64 = 0.0,
+    pub history: Vec<f64> = [],
+    pub cores: Vec<f64> = [],
+    pub load1: f64 = 0.0,
+    pub load5: f64 = 0.0,
+    pub load15: f64 = 0.0,
+    pub p_cores: u64 = 0u64,
+    pub e_cores: u64 = 0u64,
+    pub top: Vec<ProcSnapshot> = [],
+}
+
+@derive(std.Json)
+pub struct MemSnapshot {
+    pub used: u64 = 0u64,
+    pub total: u64 = 0u64,
+    pub percent: f64 = 0.0,
+    pub pressure: u8 = 1u8,
+    pub history: Vec<f64> = [],
+    pub app: u64 = 0u64,
+    pub wired: u64 = 0u64,
+    pub compressed: u64 = 0u64,
+    pub cached: u64 = 0u64,
+    pub free: u64 = 0u64,
+    pub swap_used: u64 = 0u64,
+    pub swap_total: u64 = 0u64,
+    pub top: Vec<ProcSnapshot> = [],
+}
+
+@derive(std.Json)
+pub struct NetSnapshot {
+    pub rx_bps: f64 = 0.0,
+    pub tx_bps: f64 = 0.0,
+    pub rx_history: Vec<f64> = [],
+    pub tx_history: Vec<f64> = [],
+    pub rx_total: u64 = 0u64,
+    pub tx_total: u64 = 0u64,
+    pub interfaces: i32 = 0i32,
+    pub ip: str = "",
+    pub public_ip: str = "",
+    pub ping_ms: f64 = 0.0,
+    pub status_key: str = "net.checking",
+}
+
+@derive(std.Json)
+pub struct DiskSnapshot {
+    pub smart_key: str = "smart.checking",
+    pub read_bps: f64 = 0.0,
+    pub write_bps: f64 = 0.0,
+    pub read_history: Vec<f64> = [],
+    pub write_history: Vec<f64> = [],
+    pub read_total: u64 = 0u64,
+    pub write_total: u64 = 0u64,
+    pub total: u64 = 0u64,
+    pub available: u64 = 0u64,
+}
+
+@derive(std.Json)
+pub struct GpuSnapshot {
+    pub available: bool = false,
+    pub name: str = "",
+    pub metal: str = "",
+    pub cores: u32 = 0u32,
+    pub device_util: f64 = 0.0,
+    pub renderer_util: f64 = 0.0,
+    pub tiler_util: f64 = 0.0,
+    pub mem_in_use: u64 = 0u64,
+    pub mem_allocated: u64 = 0u64,
+    pub history: Vec<f64> = [],
+    pub temp_c: f64 = -1.0,
+    pub freq_mhz: f64 = 0.0,
+}
+
+@derive(std.Json)
+pub struct BtSnapshot {
+    pub name: str = "",
+    pub battery: u8 = 0u8,
+    pub kind: u8 = 0u8,
+}
+
+@derive(std.Json)
+pub struct BatterySnapshot {
+    pub present: bool = false,
+    pub percent: u8 = 0u8,
+    pub charging: bool = false,
+    pub on_ac: bool = false,
+    pub state: str = "",
+    pub minutes: i64 = -1i64,
+    pub health: u8 = 0u8,
+    pub cycles: u32 = 0u32,
+    pub history: Vec<f64> = [],
+    pub bt: Vec<BtSnapshot> = [],
+}
+
+@derive(std.Json)
+pub struct FanSnapshot {
+    pub index: u32 = 0u32,
+    pub actual: f32 = 0.0,
+    pub target: f32 = 0.0,
+    pub min: f32 = 0.0,
+    pub max: f32 = 0.0,
+    pub manual: bool = false,
+}
+
+@derive(std.Json)
+pub struct TempSnapshot {
+    pub label: str = "",
+    pub celsius: f64 = 0.0,
+}
+
+@derive(std.Json)
+pub struct SensorsSnapshot {
+    pub smc_open: bool = false,
+    pub fans: Vec<FanSnapshot> = [],
+    pub temps: Vec<TempSnapshot> = [],
+    pub status_key: str = "",
+    pub can_control: bool = false,
+}
+
+@derive(std.Json)
+pub struct PowerSnapshot {
+    pub available: bool = false,
+    pub status_key: str = "",
+    pub all_mw: f64 = 0.0,
+    pub ram_mw: f64 = 0.0,
+    pub display_mw: f64 = 0.0,
+    pub chip_mw: f64 = 0.0,
+    pub cpu_mw: f64 = 0.0,
+    pub gpu_mw: f64 = 0.0,
+    pub ane_mw: f64 = 0.0,
+    pub sys_mw: f64 = 0.0,
+    pub p_mhz: f64 = 0.0,
+    pub e_mhz: f64 = 0.0,
+    pub gpu_mhz: f64 = 0.0,
+    pub cpu_active: f64 = 0.0,
+    pub gpu_active: f64 = 0.0,
+    pub history: Vec<f64> = [],
+}
+
+@derive(std.Json)
+pub struct FiredAlert {
+    pub kind: u8 = 0u8,
+    pub value: f64 = 0.0,
+}
+
+@derive(std.Json)
+pub struct UiSnapshot {
+    pub app: AppInfo,
+    pub cpu: CpuSnapshot,
+    pub memory: MemSnapshot,
+    pub network: NetSnapshot,
+    pub disk: DiskSnapshot,
+    pub gpu: GpuSnapshot,
+    pub battery: BatterySnapshot,
+    pub sensors: SensorsSnapshot,
+    pub power: PowerSnapshot,
+    pub weather: WeatherData,
+    pub rules: Vec<RuleStatus>,
+    pub fired: Vec<FiredAlert>,
+}
+
+/// Ring buffers for the live graphs. One sample per collection tick (1 s).
+pub struct Histories {
+    pub cpu: History,
+    pub mem: History,
+    pub net_rx: History,
+    pub net_tx: History,
+    pub disk_read: History,
+    pub disk_write: History,
+    pub gpu: History,
+    pub power: History,
+    pub battery: History,
+}
+
+pub fn Histories.new() -> Histories {
+    Histories {
+        cpu: History.new(60u64), mem: History.new(60u64),
+        net_rx: History.new(60u64), net_tx: History.new(60u64),
+        disk_read: History.new(60u64), disk_write: History.new(60u64),
+        gpu: History.new(60u64), power: History.new(60u64), battery: History.new(60u64),
+    }
+}
+
+pub fn Histories.push_system(mut h: Histories, sys: SystemData) {
+    h.cpu.push(sys.cpu.global)
+    h.mem.push(sys.mem_used_percent())
+    h.net_rx.push(sys.net_rx_bps.to_f32())
+    h.net_tx.push(sys.net_tx_bps.to_f32())
+    h.disk_read.push(sys.disk_read_bps.to_f32())
+    h.disk_write.push(sys.disk_write_bps.to_f32())
+}
+
+pub fn Histories.push_gpu(mut h: Histories, gpu: GpuData) {
+    h.gpu.push(gpu.device_util)
+}
+
+pub fn Histories.push_power(mut h: Histories, sample: Option<PowerSample>) {
+    match sample {
+        .Some(p) => h.power.push(((p.combined_power_mw ?? 0.0) / 1000.0).to_f32()),
+        .None => (),
+    }
+}
+
+pub fn Histories.push_battery(mut h: Histories, b: BatteryData) {
+    if b.present { h.battery.push(b.percent.to_f32()) }
+}
+
+fn proc_list(rows: Vec<ProcRow>, n: u64) -> Vec<ProcSnapshot> {
+    let out: Vec<ProcSnapshot> = []
+    let take: u64 = if rows.len() < n { rows.len() } else { n }
+    for i in 0..take {
+        let r: ProcRow = rows[i].clone()
+        out.push(ProcSnapshot { name: r.name, pid: r.pid, cpu: r.cpu.to_f64(), mem: r.mem_pct.to_f64() })
+    }
+    out
+}
+
+fn f64_list(v: Vec<f32>) -> Vec<f64> {
+    let out: Vec<f64> = Vec.with_capacity(v.len())
+    for x in v { out.push(x.to_f64()) }
+    out
+}
+
+/// Assembles the complete snapshot document.
+pub fn build_snapshot(
+    sys: SystemData, gpu: GpuData, power: Option<PowerSample>, battery: BatteryData,
+    fans: Vec<FanReading>, smc_open: bool, fan_status_key: str, fan_can_control: bool,
+    power_status_key: str, weather: WeatherData, smart_key: str, bt: Vec<BtDevice>,
+    rules: Vec<RuleStatus>, fired: Vec<RuleEvent>,
+    net_public_ip: str, net_ping_ms: f64, net_status_key: str,
+    h: Histories, paused: bool,
+) -> UiSnapshot {
+    let temps: Vec<TempSnapshot> = []
+    let gpu_temp: f64 = -1.0
+    let gpu_freq: f64 = 0.0
+    let chip_mw: f64 = 0.0
+    let cpu_mw: f64 = 0.0
+    let gpu_mw: f64 = 0.0
+    let ane_mw: f64 = 0.0
+    let sys_mw: f64 = 0.0
+    let all_mw: f64 = 0.0
+    let ram_mw: f64 = 0.0
+    let display_mw: f64 = 0.0
+    let p_mhz: f64 = 0.0
+    let e_mhz: f64 = 0.0
+    let cpu_active: f64 = 0.0
+    let gpu_active: f64 = 0.0
+    match power.clone() {
+        .Some(p) => {
+            chip_mw = p.combined_power_mw ?? 0.0
+            cpu_mw = p.cpu_power_mw ?? 0.0
+            gpu_mw = p.gpu_power_mw ?? 0.0
+            ane_mw = p.ane_power_mw ?? 0.0
+            sys_mw = p.package_power_mw ?? 0.0
+            all_mw = p.all_power_mw ?? 0.0
+            ram_mw = p.ram_power_mw ?? 0.0
+            display_mw = p.display_power_mw ?? 0.0
+            p_mhz = p.p_freq_mhz ?? 0.0
+            e_mhz = p.e_freq_mhz ?? 0.0
+            gpu_freq = p.gpu_freq_mhz ?? 0.0
+            cpu_active = p.cpu_active_pct ?? 0.0
+            gpu_active = p.gpu_active_pct ?? 0.0
+            for t in p.temperatures.clone() {
+                temps.push(TempSnapshot { label: t.label.clone(), celsius: t.value })
+                if t.label == "gpu" { gpu_temp = t.value }
+            }
+        }
+        .None => (),
+    }
+    let fan_rows: Vec<FanSnapshot> = []
+    for f in fans.clone() {
+        fan_rows.push(FanSnapshot { index: f.index, actual: f.actual, target: f.target, min: f.min, max: f.max, manual: f.manual })
+    }
+    let bt_rows: Vec<BtSnapshot> = []
+    for d in bt.clone() {
+        bt_rows.push(BtSnapshot { name: d.name.clone(), battery: d.battery, kind: d.kind })
+    }
+    let fired_rows: Vec<FiredAlert> = []
+    for f in fired.clone() {
+        fired_rows.push(FiredAlert { kind: f.kind, value: f.value })
+    }
+    let mem_pct: f64 = (sys.mem_used_percent().to_f64() * 10.0 + 0.5).to_u64().to_f64() / 10.0
+    let cpu_top: Vec<ProcSnapshot> = proc_list(sys.top_by_cpu(5u64), 5u64)
+    let mem_top: Vec<ProcSnapshot> = proc_list(sys.top_by_memory(5u64), 5u64)
+    UiSnapshot {
+        app: AppInfo {
+            hostname: sys.host.hostname.clone(), os: sys.host.os.clone(), arch: sys.host.arch.clone(),
+            uptime: sys.host.uptime, cores: sys.host.logical_cores, p_cores: sys.host.p_cores,
+            e_cores: sys.host.e_cores, cpu_brand: sys.host.cpu_brand.clone(), paused,
+        },
+        cpu: CpuSnapshot {
+            usage: (sys.cpu.global.to_f64() * 10.0 + 0.5).to_u64().to_f64() / 10.0,
+            history: h.cpu.to_f64(), cores: f64_list(sys.cores.clone()),
+            load1: sys.host.load1, load5: sys.host.load5, load15: sys.host.load15,
+            p_cores: sys.host.p_cores, e_cores: sys.host.e_cores, top: cpu_top,
+        },
+        memory: MemSnapshot {
+            used: sys.mem.used, total: sys.mem.total, percent: mem_pct, pressure: sys.mem.pressure,
+            history: h.mem.to_f64(), app: sys.mem_app(), wired: sys.mem.wired,
+            compressed: sys.mem.compressed, cached: sys.mem_cached(), free: sys.mem.free,
+            swap_used: sys.mem.swap_used, swap_total: sys.mem.swap_total, top: mem_top,
+        },
+        network: NetSnapshot {
+            rx_bps: sys.net_rx_bps, tx_bps: sys.net_tx_bps,
+            rx_history: h.net_rx.to_f64(), tx_history: h.net_tx.to_f64(),
+            rx_total: sys.net_rx_total, tx_total: sys.net_tx_total,
+            interfaces: sys.net_if_count, ip: sys.net_ip.clone(),
+            public_ip: net_public_ip.clone(), ping_ms: net_ping_ms, status_key: net_status_key.clone(),
+        },
+        disk: DiskSnapshot {
+            smart_key: smart_key.clone(),
+            read_bps: sys.disk_read_bps, write_bps: sys.disk_write_bps,
+            read_history: h.disk_read.to_f64(), write_history: h.disk_write.to_f64(),
+            read_total: sys.disk_read_total, write_total: sys.disk_write_total,
+            total: sys.disk_total, available: sys.disk_available,
+        },
+        gpu: GpuSnapshot {
+            available: gpu.available, name: gpu.name.clone(), metal: gpu.metal.clone(), cores: gpu.cores,
+            device_util: gpu.device_util.to_f64(), renderer_util: gpu.renderer_util.to_f64(),
+            tiler_util: gpu.tiler_util.to_f64(), mem_in_use: gpu.mem_in_use, mem_allocated: gpu.mem_allocated,
+            history: h.gpu.to_f64(), temp_c: gpu_temp, freq_mhz: gpu_freq,
+        },
+        battery: BatterySnapshot {
+            present: battery.present, percent: battery.percent, charging: battery.charging,
+            on_ac: battery.on_ac, state: battery.state.clone(), minutes: battery.minutes_remaining,
+            health: battery.health_percent, cycles: battery.cycle_count, history: h.battery.to_f64(),
+            bt: bt_rows,
+        },
+        sensors: SensorsSnapshot {
+            smc_open, fans: fan_rows, temps, status_key: fan_status_key.clone(),
+            can_control: fan_can_control && fans.len() > 0u64,
+        },
+        power: PowerSnapshot {
+            available: power is .Some(_) && chip_mw > 0.0, status_key: power_status_key.clone(),
+            all_mw, ram_mw, display_mw,
+            chip_mw, cpu_mw, gpu_mw, ane_mw, sys_mw, p_mhz, e_mhz, gpu_mhz: gpu_freq,
+            cpu_active, gpu_active, history: h.power.to_f64(),
+        },
+        weather: weather.clone(),
+        rules: rules.clone(),
+        fired: fired_rows,
+    }
+}
+
+test "snapshot encodes to json with every section" {
+    let sys: SystemData = SystemData {
+        host: HostInfo { hostname: "mac".clone(), os: "macOS 27.4".clone(), logical_cores: 16u64, p_cores: 12u64, e_cores: 4u64 },
+        cpu: CpuInfo { global: 15.0, frequency_mhz: 0u64 },
+        cores: [10.0f32, 20.0f32],
+        mem: MemInfo { total: 1000u64, used: 600u64, available: 400u64, free: 100u64, file_backed: 250u64, anonymous: 500u64 },
+        net_rx_bps: 2048.0, net_tx_bps: 1024.0,
+    }
+    let h: Histories = Histories.new()
+    h.push_system(sys.clone())
+    let snap: UiSnapshot = build_snapshot(
+        sys, GpuData {}, .None, BatteryData { present: false, on_ac: true }, [], false,
+        "fan.unsupported".clone(), false, "macmon.missing".clone(),
+        WeatherData {}, "smart.verified".clone(), [], [], [], "203.0.113.5".clone(), 12.5, "net.online".clone(), h, false,
+    )
+    let text: str = std.json.encode(snap)
+    assert text.contains("\"hostname\":\"mac\"")
+    assert text.contains("\"cpu\":")
+    assert text.contains("\"memory\":")
+    assert text.contains("\"network\":")
+    assert text.contains("\"disk\":")
+    assert text.contains("\"gpu\":")
+    assert text.contains("\"battery\":")
+    assert text.contains("\"sensors\":")
+    assert text.contains("\"power\":")
+    assert text.contains("\"weather\":")
+    assert text.contains("\"smart_key\":\"smart.verified\"")
+    assert text.contains("\"public_ip\":\"203.0.113.5\"")
+    assert text.contains("\"ping_ms\":12.5")
+    assert text.contains("\"rules\":")
+    assert text.contains("\"history\":[15.0]")
+    assert snap.cpu.cores.len() == 2u64
+    assert snap.memory.percent == 60.0
+    assert snap.sensors.can_control == false
+    assert snap.power.available == false
+}

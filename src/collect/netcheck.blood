@@ -1,0 +1,112 @@
+/// Connectivity, public IP and latency probe: a short-lived non-blocking `curl`
+/// to api.ipify.org (5-minute interval). Failure marks the connection offline.
+namespace istat
+
+/// Parses `curl -w "\nHTTP:%{http_code} TIME:%{time_total}"` output.
+pub fn netcheck_parse(text: str) -> Option<(str, f64)> {
+    let ip: str = ""
+    let ok: bool = false
+    let time_s: f64 = -1.0
+    for line in text.lines() {
+        let t: str = line.trim()
+        if t.starts_with("HTTP:") {
+            if t.contains("HTTP:200") { ok = true }
+            let at: u64 = try { t.find("TIME:")? } catch { std.NotFound { .. } => t.len() }
+            if at < t.len() {
+                let num: str = t[at + 5u64..].trim().clone()
+                let parsed: f64 = try { std.num.parse_f64(num)? } catch { _ => -1.0 }
+                time_s = parsed
+            }
+        } else if t.len() > 0u64 && ip.is_empty() {
+            ip = t.clone()
+        }
+    }
+    if !ok || ip.is_empty() { return .None }
+    let ms: f64 = if time_s >= 0.0 { time_s * 1000.0 } else { 0.0 }
+    .Some((ip, ms))
+}
+
+pub struct NetProbe {
+    pub child: Option<std.sys.IoChild> = .None,
+    pub buf: std.bytes.Bytes = std.bytes.Bytes.new(),
+    pub pending: bool = false,
+    pub started_ns: u64 = 0u64,
+    pub public_ip: str = "",
+    pub ping_ms: f64 = 0.0,
+    pub status_key: str = "net.checking",
+    pub last_ok_ns: u64 = 0u64,
+}
+
+pub fn NetProbe.new() -> NetProbe {
+    NetProbe { child: .None, buf: std.bytes.Bytes.new(), pending: false, started_ns: 0u64, public_ip: "", ping_ms: 0.0, status_key: "net.checking".clone(), last_ok_ns: 0u64 }
+}
+
+pub fn NetProbe.start_job(mut p: NetProbe, now_ns: u64) needs { std.sys.Process } {
+    if p.pending { return }
+    let cmd: std.sys.Command = std.sys.Command {
+        program: "/usr/bin/curl", args: ["-sS", "--max-time", "6", "-w", "\\nHTTP:%{http_code} TIME:%{time_total}", "https://api.ipify.org"], cwd: "/", stdout: .Capture, stderr: .Null, timeout_ns: 0u64,
+    }
+    let child: std.sys.IoChild = try {
+        std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+    } catch {
+        std.sys.IoError { .. } => {
+            p.status_key = "net.offline".clone()
+            return
+        }
+    }
+    let old: Option<std.sys.IoChild> = std.mem.replace(mut p.child, .Some(child))
+    match move old { .Some(o) => o.abort(), .None => () }
+    p.buf = std.bytes.Bytes.new()
+    p.pending = true
+    p.started_ns = now_ns
+    p.status_key = "net.checking".clone()
+}
+
+pub fn NetProbe.poll(mut p: NetProbe, now_ns: u64) needs { std.sys.Process } {
+    if !p.pending { return }
+    let held: Option<std.sys.IoChild> = std.mem.take(mut p.child)
+    let .Some(c) = held else { p.pending = false; return }
+    let chunk: std.bytes.Bytes = std.bytes.Bytes.with_capacity(4096)
+    let n: u64 = try { c.read_stdout_within(mut chunk, 0u64)? } catch { std.sys.IoError { .. } => 0u64 }
+    if n > 0u64 { p.buf.push_bytes(chunk.view_of()) }
+    let text: str = std.text.from_utf8_lossy(p.buf.view_of())
+    let parsed: Option<(str, f64)> = if text.contains("HTTP:") { netcheck_parse(text) } else { .None }
+    let timed_out: bool = now_ns > p.started_ns.saturating_add(8_000_000_000u64)
+    match parsed {
+        .Some(res) => {
+            p.public_ip = res.0
+            p.ping_ms = res.1
+            p.status_key = "net.online".clone()
+            p.last_ok_ns = now_ns
+            p.pending = false
+            p.buf = std.bytes.Bytes.new()
+            c.abort()
+        }
+        .None => {
+            if timed_out || (p.buf.len() > 0u64 && text.contains("HTTP:0")) {
+                p.status_key = "net.offline".clone()
+                p.pending = false
+                p.buf = std.bytes.Bytes.new()
+                c.abort()
+            } else {
+                let old: Option<std.sys.IoChild> = std.mem.replace(mut p.child, .Some(c))
+                match move old { .Some(o) => o.abort(), .None => () }
+            }
+        }
+    }
+}
+
+pub fn NetProbe.stop(move p: NetProbe) needs { std.sys.Process } {
+    match move p.child {
+        .Some(c) => c.abort(),
+        .None => (),
+    }
+}
+
+test "netcheck parses ip and latency" {
+    let (ip, ms) = netcheck_parse("203.0.113.5\nHTTP:200 TIME:0.045\n") ?? ("".clone(), 0.0)
+    assert ip == "203.0.113.5"
+    assert (ms - 45.0).abs() < 0.5
+    assert netcheck_parse("HTTP:000 TIME:0.000") is .None
+    assert netcheck_parse("garbage") is .None
+}

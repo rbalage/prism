@@ -1,0 +1,490 @@
+// In-process host statistics for the Prism menu-bar monitor.
+// Network bytes come from the routing sysctl (64-bit if_data64 counters),
+// disk I/O and GPU data from IOKit, battery state from IOPowerSources.
+// Everything here avoids spawning helper processes on the hot path.
+#include <CoreFoundation/CoreFoundation.h>
+#include <IOKit/IOKitLib.h>
+#include <IOKit/ps/IOPowerSources.h>
+#include <IOKit/ps/IOPSKeys.h>
+#include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <net/if_dl.h>
+#include <net/route.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mount.h>
+#include <sys/sysctl.h>
+#include <unistd.h>
+
+#define ISTAT_NET_MAX_IF 64
+
+typedef struct {
+    uint64_t rx_bytes;
+    uint64_t tx_bytes;
+    int32_t interface_count;
+    int32_t reserved;
+} IstNetTotals;
+
+typedef struct {
+    uint64_t read_bytes;
+    uint64_t write_bytes;
+    uint64_t capacity_total;
+    uint64_t capacity_available;
+} IstDiskInfo;
+
+typedef struct {
+    int32_t available;
+    int32_t cores;
+    int32_t device_util;
+    int32_t renderer_util;
+    int32_t tiler_util;
+    int32_t reserved;
+    uint64_t mem_in_use;
+    uint64_t mem_allocated;
+    char name[128];
+    char metal[64];
+} IstGpuInfo;
+
+typedef struct {
+    int32_t present;
+    int32_t percent;
+    int32_t charging;
+    int32_t on_ac;
+    int32_t minutes_remaining;
+    int32_t cycle_count;
+    int32_t health_percent;
+    int32_t reserved;
+    char state[48];
+    char source[32];
+} IstBatteryInfo;
+
+static void istat_copy_cfstring(CFStringRef s, char *out, size_t cap) {
+    if (out == NULL || cap == 0) return;
+    out[0] = '\0';
+    if (s == NULL || CFGetTypeID(s) != CFStringGetTypeID()) return;
+    CFStringGetCString(s, out, (CFIndex)cap, kCFStringEncodingUTF8);
+}
+
+static int istat_cf_int(CFDictionaryRef d, CFStringRef key, int *out) {
+    CFTypeRef v = CFDictionaryGetValue(d, key);
+    if (v == NULL || CFGetTypeID(v) != CFNumberGetTypeID()) return 0;
+    int64_t n = 0;
+    if (!CFNumberGetValue((CFNumberRef)v, kCFNumberSInt64Type, &n)) return 0;
+    *out = (int)n;
+    return 1;
+}
+
+static int istat_cf_bool(CFDictionaryRef d, CFStringRef key, int *out) {
+    CFTypeRef v = CFDictionaryGetValue(d, key);
+    if (v == NULL || CFGetTypeID(v) != CFBooleanGetTypeID()) return 0;
+    *out = CFBooleanGetValue((CFBooleanRef)v) ? 1 : 0;
+    return 1;
+}
+
+// Tunnel-like and virtual interfaces replicate traffic that is already counted
+// on the physical interface beneath them. Counting them would double the rate.
+static int istat_net_ignored(const char *name) {
+    static const char *prefixes[] = {
+        "lo", "utun", "ipsec", "ppp", "awdl", "llw", "anpi", "bridge",
+        "gif", "stf", "feth", "vmnet", "vmenet", "iptap", "tap", "tun",
+        "XHC", "en5",
+    };
+    for (size_t i = 0; i < sizeof(prefixes) / sizeof(prefixes[0]); ++i) {
+        if (strncmp(name, prefixes[i], strlen(prefixes[i])) == 0) return 1;
+    }
+    // ap1/ap2 are soft-AP interfaces; keep real "ap" named hardware if any.
+    if (strncmp(name, "ap", 2) == 0 && name[2] >= '0' && name[2] <= '9') return 1;
+    return 0;
+}
+
+static char *istat_net_buf = NULL;
+static size_t istat_net_cap = 0;
+
+int istat_net_totals(IstNetTotals *out) {
+    if (out == NULL) return -1;
+    memset(out, 0, sizeof(*out));
+    int mib[6] = { CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST2, 0 };
+    if (istat_net_buf == NULL) {
+        size_t need = 0;
+        if (sysctl(mib, 6, NULL, &need, NULL, 0) != 0 || need == 0) return -1;
+        istat_net_buf = (char *)malloc(need);
+        if (istat_net_buf == NULL) return -1;
+        istat_net_cap = need;
+    }
+    size_t len = istat_net_cap;
+    if (sysctl(mib, 6, istat_net_buf, &len, NULL, 0) != 0) {
+        size_t need = 0;
+        if (sysctl(mib, 6, NULL, &need, NULL, 0) != 0 || need == 0) return -1;
+        char *grown = (char *)realloc(istat_net_buf, need);
+        if (grown == NULL) return -1;
+        istat_net_buf = grown;
+        istat_net_cap = need;
+        len = need;
+        if (sysctl(mib, 6, istat_net_buf, &len, NULL, 0) != 0) return -1;
+    }
+    char *p = istat_net_buf;
+    char *end = istat_net_buf + len;
+    while (p + sizeof(struct if_msghdr) <= end) {
+        struct if_msghdr *ifm = (struct if_msghdr *)p;
+        if (ifm->ifm_msglen == 0) break;
+        if (ifm->ifm_type == RTM_IFINFO2 && p + sizeof(struct if_msghdr2) <= end) {
+            struct if_msghdr2 *ifm2 = (struct if_msghdr2 *)p;
+            if ((ifm2->ifm_flags & IFF_UP) && !(ifm2->ifm_flags & IFF_LOOPBACK)) {
+                char name[IFNAMSIZ];
+                name[0] = '\0';
+                if (if_indextoname(ifm2->ifm_index, name) != NULL && !istat_net_ignored(name)) {
+                    out->rx_bytes += ifm2->ifm_data.ifi_ibytes;
+                    out->tx_bytes += ifm2->ifm_data.ifi_obytes;
+                    out->interface_count += 1;
+                }
+            }
+        }
+        p += ifm->ifm_msglen;
+    }
+    return 0;
+}
+
+// Primary IPv4 address of the first active, non-loopback, non-tunnel interface.
+int istat_primary_ipv4(char *out, size_t cap) {
+    if (out == NULL || cap == 0) return -1;
+    out[0] = '\0';
+    struct ifaddrs *list = NULL;
+    if (getifaddrs(&list) != 0) return -1;
+    for (struct ifaddrs *a = list; a != NULL; a = a->ifa_next) {
+        if (a->ifa_addr == NULL || a->ifa_addr->sa_family != AF_INET) continue;
+        if ((a->ifa_flags & IFF_UP) == 0 || (a->ifa_flags & IFF_LOOPBACK) != 0) continue;
+        if (a->ifa_name == NULL || istat_net_ignored(a->ifa_name)) continue;
+        struct sockaddr_in *sin = (struct sockaddr_in *)a->ifa_addr;
+        if (inet_ntop(AF_INET, &sin->sin_addr, out, (socklen_t)cap) != NULL) {
+            freeifaddrs(list);
+            return 0;
+        }
+    }
+    freeifaddrs(list);
+    return -1;
+}
+
+static io_object_t istat_disk_services[8];
+static int istat_disk_service_count = 0;
+static int istat_disk_ticks = 0;
+
+static void istat_disk_scan(void) {
+    for (int i = 0; i < istat_disk_service_count; i++) {
+        if (istat_disk_services[i] != 0) IOObjectRelease(istat_disk_services[i]);
+        istat_disk_services[i] = 0;
+    }
+    istat_disk_service_count = 0;
+    io_iterator_t it = 0;
+    if (IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOBlockStorageDriver"), &it) != KERN_SUCCESS) return;
+    io_object_t svc;
+    while ((svc = IOIteratorNext(it)) != 0) {
+        if (istat_disk_service_count < 8) {
+            istat_disk_services[istat_disk_service_count++] = svc;
+        } else {
+            IOObjectRelease(svc);
+        }
+    }
+    IOObjectRelease(it);
+}
+
+int istat_disk_info(IstDiskInfo *out) {
+    if (out == NULL) return -1;
+    memset(out, 0, sizeof(*out));
+    if (istat_disk_service_count == 0 || istat_disk_ticks >= 120) {
+        istat_disk_scan();
+        istat_disk_ticks = 0;
+    }
+    istat_disk_ticks += 1;
+    for (int i = 0; i < istat_disk_service_count; i++) {
+        CFTypeRef stats = IORegistryEntryCreateCFProperty(istat_disk_services[i], CFSTR("Statistics"), kCFAllocatorDefault, 0);
+        if (stats == NULL) { istat_disk_ticks = 1000; continue; }
+        if (CFGetTypeID(stats) == CFDictionaryGetTypeID()) {
+            CFDictionaryRef d = (CFDictionaryRef)stats;
+            CFTypeRef r = CFDictionaryGetValue(d, CFSTR("Bytes (Read)"));
+            CFTypeRef w = CFDictionaryGetValue(d, CFSTR("Bytes (Write)"));
+            int64_t rv = 0, wv = 0;
+            if (r != NULL && CFGetTypeID(r) == CFNumberGetTypeID()) CFNumberGetValue((CFNumberRef)r, kCFNumberSInt64Type, &rv);
+            if (w != NULL && CFGetTypeID(w) == CFNumberGetTypeID()) CFNumberGetValue((CFNumberRef)w, kCFNumberSInt64Type, &wv);
+            if (rv > 0) out->read_bytes += (uint64_t)rv;
+            if (wv > 0) out->write_bytes += (uint64_t)wv;
+        }
+        CFRelease(stats);
+    }
+    struct statfs sfs;
+    if (statfs("/", &sfs) == 0) {
+        uint64_t bsize = (uint64_t)sfs.f_bsize;
+        out->capacity_total = (uint64_t)sfs.f_blocks * bsize;
+        out->capacity_available = (uint64_t)sfs.f_bavail * bsize;
+    }
+    return 0;
+}
+
+static io_object_t istat_gpu_service = 0;
+static char istat_gpu_name[128];
+static char istat_gpu_metal[64];
+static int32_t istat_gpu_cores = 0;
+
+static void istat_gpu_forget(void) {
+    if (istat_gpu_service != 0) {
+        IOObjectRelease(istat_gpu_service);
+        istat_gpu_service = 0;
+    }
+    istat_gpu_name[0] = '\0';
+    istat_gpu_metal[0] = '\0';
+    istat_gpu_cores = 0;
+}
+
+static int istat_gpu_scan(void) {
+    io_iterator_t it = 0;
+    if (IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOAccelerator"), &it) != KERN_SUCCESS) return -1;
+    io_object_t svc;
+    int found = 0;
+    while ((svc = IOIteratorNext(it)) != 0) {
+        if (!found) {
+            CFTypeRef stats = IORegistryEntryCreateCFProperty(svc, CFSTR("PerformanceStatistics"), kCFAllocatorDefault, 0);
+            if (stats != NULL && CFGetTypeID(stats) == CFDictionaryGetTypeID()) {
+                istat_gpu_service = svc; // keep the retained handle for later samples
+                found = 1;
+                CFTypeRef model = IORegistryEntryCreateCFProperty(svc, CFSTR("model"), kCFAllocatorDefault, 0);
+                if (model != NULL) {
+                    istat_copy_cfstring((CFStringRef)model, istat_gpu_name, sizeof(istat_gpu_name));
+                    CFRelease(model);
+                }
+                CFTypeRef metal = IORegistryEntryCreateCFProperty(svc, CFSTR("MetalPluginName"), kCFAllocatorDefault, 0);
+                if (metal != NULL) {
+                    istat_copy_cfstring((CFStringRef)metal, istat_gpu_metal, sizeof(istat_gpu_metal));
+                    CFRelease(metal);
+                }
+                CFTypeRef gc = IORegistryEntryCreateCFProperty(svc, CFSTR("gpu-core-count"), kCFAllocatorDefault, 0);
+                if (gc != NULL) {
+                    int64_t cv = 0;
+                    if (CFGetTypeID(gc) == CFNumberGetTypeID() && CFNumberGetValue((CFNumberRef)gc, kCFNumberSInt64Type, &cv)) istat_gpu_cores = (int32_t)cv;
+                    CFRelease(gc);
+                }
+                if (istat_gpu_cores == 0) {
+                    CFTypeRef gc2 = CFDictionaryGetValue((CFDictionaryRef)stats, CFSTR("gpu-core-count"));
+                    if (gc2 != NULL && CFGetTypeID(gc2) == CFNumberGetTypeID()) {
+                        int64_t cv = 0;
+                        if (CFNumberGetValue((CFNumberRef)gc2, kCFNumberSInt64Type, &cv)) istat_gpu_cores = (int32_t)cv;
+                    }
+                }
+            }
+            if (stats != NULL) CFRelease(stats);
+            if (!found) IOObjectRelease(svc);
+        } else {
+            IOObjectRelease(svc);
+        }
+    }
+    IOObjectRelease(it);
+    if (found && istat_gpu_name[0] == '\0') {
+        size_t len = sizeof(istat_gpu_name);
+        if (sysctlbyname("machdep.cpu.brand_string", istat_gpu_name, &len, NULL, 0) != 0) istat_gpu_name[0] = '\0';
+    }
+    return found ? 0 : -1;
+}
+
+int istat_gpu_info(IstGpuInfo *out) {
+    if (out == NULL) return -1;
+    memset(out, 0, sizeof(*out));
+    if (istat_gpu_service == 0 && istat_gpu_scan() != 0) return -1;
+    CFTypeRef stats = IORegistryEntryCreateCFProperty(istat_gpu_service, CFSTR("PerformanceStatistics"), kCFAllocatorDefault, 0);
+    if (stats == NULL || CFGetTypeID(stats) != CFDictionaryGetTypeID()) {
+        if (stats != NULL) CFRelease(stats);
+        istat_gpu_forget();
+        return -1;
+    }
+    CFDictionaryRef d = (CFDictionaryRef)stats;
+    int v = 0;
+    if (istat_cf_int(d, CFSTR("Device Utilization %"), &v)) out->device_util = v;
+    if (istat_cf_int(d, CFSTR("Renderer Utilization %"), &v)) out->renderer_util = v;
+    if (istat_cf_int(d, CFSTR("Tiler Utilization %"), &v)) out->tiler_util = v;
+    int64_t big = 0;
+    CFTypeRef mi = CFDictionaryGetValue(d, CFSTR("In use system memory"));
+    if (mi != NULL && CFGetTypeID(mi) == CFNumberGetTypeID() && CFNumberGetValue((CFNumberRef)mi, kCFNumberSInt64Type, &big) && big > 0) out->mem_in_use = (uint64_t)big;
+    CFTypeRef ma = CFDictionaryGetValue(d, CFSTR("Alloc system memory"));
+    if (ma != NULL && CFGetTypeID(ma) == CFNumberGetTypeID() && CFNumberGetValue((CFNumberRef)ma, kCFNumberSInt64Type, &big) && big > 0) out->mem_allocated = (uint64_t)big;
+    CFRelease(stats);
+    out->available = 1;
+    out->cores = istat_gpu_cores;
+    snprintf(out->name, sizeof(out->name), "%s", istat_gpu_name);
+    snprintf(out->metal, sizeof(out->metal), "%s", istat_gpu_metal);
+    return 0;
+}
+
+// Cycles and health from AppleSmartBattery, when the platform exposes it.
+static void istat_battery_health(int *cycles, int *health_percent) {
+    *cycles = -1;
+    *health_percent = -1;
+    io_service_t svc = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"));
+    if (svc == 0) return;
+    CFMutableDictionaryRef props = NULL;
+    if (IORegistryEntryCreateCFProperties(svc, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS && props != NULL) {
+        int cyc = -1;
+        if (istat_cf_int(props, CFSTR("CycleCount"), &cyc)) *cycles = cyc;
+        int max_cap = 0, design_cap = 0;
+        if (!istat_cf_int(props, CFSTR("AppleRawMaxCapacity"), &max_cap)) istat_cf_int(props, CFSTR("MaxCapacity"), &max_cap);
+        if (istat_cf_int(props, CFSTR("DesignCapacity"), &design_cap) && design_cap > 0 && max_cap > 0) {
+            int pct = (int)(((int64_t)max_cap * 100 + design_cap / 2) / design_cap);
+            if (pct > 200) pct = 200;
+            *health_percent = pct;
+        }
+        CFRelease(props);
+    }
+    IOObjectRelease(svc);
+}
+
+int istat_battery_info(IstBatteryInfo *out) {
+    if (out == NULL) return -1;
+    memset(out, 0, sizeof(*out));
+    out->minutes_remaining = -1;
+    out->cycle_count = -1;
+    out->health_percent = -1;
+    snprintf(out->source, sizeof(out->source), "AC Power");
+    CFTypeRef blob = IOPSCopyPowerSourcesInfo();
+    if (blob == NULL) return -1;
+    CFArrayRef list = IOPSCopyPowerSourcesList(blob);
+    int found = 0;
+    if (list != NULL) {
+        CFIndex count = CFArrayGetCount(list);
+        for (CFIndex i = 0; i < count && !found; ++i) {
+            CFTypeRef ps = CFArrayGetValueAtIndex(list, i);
+            CFDictionaryRef d = IOPSGetPowerSourceDescription(blob, ps);
+            if (d == NULL) continue;
+            CFTypeRef type = CFDictionaryGetValue(d, CFSTR(kIOPSTypeKey));
+            if (type == NULL || CFGetTypeID(type) != CFStringGetTypeID()) continue;
+            if (!CFEqual(type, CFSTR(kIOPSInternalBatteryType))) continue;
+            int cur = 0, max = 0, chg = 0, present = 1, tte = -1, ttf = -1;
+            istat_cf_int(d, CFSTR(kIOPSCurrentCapacityKey), &cur);
+            istat_cf_int(d, CFSTR(kIOPSMaxCapacityKey), &max);
+            istat_cf_bool(d, CFSTR(kIOPSIsChargingKey), &chg);
+            istat_cf_bool(d, CFSTR(kIOPSIsPresentKey), &present);
+            if (!present) continue;
+            out->present = 1;
+            out->percent = max > 0 ? (int)(((int64_t)cur * 100 + max / 2) / max) : cur;
+            out->charging = chg;
+            CFTypeRef st = CFDictionaryGetValue(d, CFSTR(kIOPSPowerSourceStateKey));
+            if (st != NULL && CFGetTypeID(st) == CFStringGetTypeID() && CFEqual(st, CFSTR(kIOPSACPowerValue))) {
+                out->on_ac = 1;
+                snprintf(out->source, sizeof(out->source), "AC Power");
+            } else {
+                out->on_ac = 0;
+                snprintf(out->source, sizeof(out->source), "Battery Power");
+            }
+            istat_cf_int(d, CFSTR(kIOPSTimeToEmptyKey), &tte);
+            istat_cf_int(d, CFSTR(kIOPSTimeToFullChargeKey), &ttf);
+            if (chg && ttf > 0) out->minutes_remaining = ttf;
+            else if (!chg && !out->on_ac && tte > 0) out->minutes_remaining = tte;
+            if (chg) snprintf(out->state, sizeof(out->state), "Charging");
+            else if (out->on_ac && out->percent >= 100) snprintf(out->state, sizeof(out->state), "Charged");
+            else if (out->on_ac) snprintf(out->state, sizeof(out->state), "AC attached");
+            else snprintf(out->state, sizeof(out->state), "Discharging");
+            int cycles = -1, health = -1;
+            istat_battery_health(&cycles, &health);
+            out->cycle_count = cycles;
+            out->health_percent = health;
+            found = 1;
+        }
+        CFRelease(list);
+    }
+    CFRelease(blob);
+    return found ? 0 : -1;
+}
+
+
+// Bluetooth accessory batteries. Reads IOKit properties exposed by connected
+// HID devices (Magic Keyboard/Mouse/Trackpad, headsets) and IOBluetoothDevice.
+// Names are written with a fixed 96-byte stride; returns the device count.
+int32_t istat_bluetooth_batteries(char *names, int32_t *battery, int32_t *kind, int32_t max) {
+    if (names == NULL || battery == NULL || kind == NULL || max <= 0) return 0;
+    if (max > 8) max = 8;
+    int count = 0;
+    const char *classes[2] = { "AppleDeviceManagementHIDEventService", "IOBluetoothDevice" };
+    const char *batt_keys[6] = {
+        "BatteryPercent", "BatteryPercentCombined", "BatteryPercentSingle",
+        "BatteryPercentLeft", "BatteryPercentRight", "BatteryPercentCase"
+    };
+    for (int ci = 0; ci < 2 && count < max; ci++) {
+        io_iterator_t it = 0;
+        if (IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching(classes[ci]), &it) != KERN_SUCCESS) continue;
+        io_object_t svc;
+        while ((svc = IOIteratorNext(it)) != 0) {
+            if (count >= max) { IOObjectRelease(svc); continue; }
+            CFMutableDictionaryRef props = NULL;
+            if (IORegistryEntryCreateCFProperties(svc, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS && props != NULL) {
+                CFTypeRef name_ref = CFDictionaryGetValue(props, CFSTR("Product"));
+                if (name_ref == NULL) name_ref = CFDictionaryGetValue(props, CFSTR("Name"));
+                if (name_ref != NULL && CFGetTypeID(name_ref) == CFStringGetTypeID()) {
+                    char name[96];
+                    name[0] = '\0';
+                    istat_copy_cfstring((CFStringRef)name_ref, name, sizeof(name));
+                    int batt = -1;
+                    for (int k = 0; k < 6 && batt < 0; k++) {
+                        // CFSTR needs a literal; look up with a static CFString.
+                        CFStringRef key = CFStringCreateWithCString(kCFAllocatorDefault, batt_keys[k], kCFStringEncodingUTF8);
+                        if (key != NULL) {
+                            CFTypeRef bv = CFDictionaryGetValue(props, key);
+                            CFRelease(key);
+                            if (bv != NULL && CFGetTypeID(bv) == CFNumberGetTypeID()) {
+                                int64_t n = 0;
+                                if (CFNumberGetValue((CFNumberRef)bv, kCFNumberSInt64Type, &n) && n >= 0 && n <= 100) batt = (int)n;
+                            }
+                        }
+                    }
+                    if (name[0] != '\0' && batt >= 0) {
+                        int dup = 0;
+                        for (int j = 0; j < count; j++) {
+                            if (strncmp(names + j * 96, name, 96) == 0) { dup = 1; break; }
+                        }
+                        if (!dup) {
+                            memset(names + count * 96, 0, 96);
+                            strncpy(names + count * 96, name, 95);
+                            battery[count] = batt;
+                            kind[count] = 0;
+                            count += 1;
+                        }
+                    }
+                }
+                CFRelease(props);
+            }
+            IOObjectRelease(svc);
+        }
+        IOObjectRelease(it);
+    }
+    return count;
+}
+
+// Locate macmon without hardcoding one Homebrew prefix.
+int istat_macmon_path(char *out, size_t cap) {
+    if (out == NULL || cap == 0) return -1;
+    out[0] = '\0';
+    if (getenv("PRISM_NO_MACMON") != NULL) return -1;
+    static const char *candidates[] = {
+        "/opt/homebrew/bin/macmon",
+        "/usr/local/bin/macmon",
+        "/opt/local/bin/macmon",
+    };
+    for (size_t i = 0; i < sizeof(candidates) / sizeof(candidates[0]); ++i) {
+        if (access(candidates[i], X_OK) == 0) {
+            snprintf(out, cap, "%s", candidates[i]);
+            return 0;
+        }
+    }
+    const char *path = getenv("PATH");
+    if (path != NULL) {
+        char copy[4096];
+        snprintf(copy, sizeof(copy), "%s", path);
+        char *save = NULL;
+        for (char *tok = strtok_r(copy, ":", &save); tok != NULL; tok = strtok_r(NULL, ":", &save)) {
+            char full[2048];
+            snprintf(full, sizeof(full), "%s/macmon", tok);
+            if (access(full, X_OK) == 0) {
+                snprintf(out, cap, "%s", full);
+                return 0;
+            }
+        }
+    }
+    return -1;
+}
