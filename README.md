@@ -4,7 +4,7 @@
 
 **Product page:** [rbalage.github.io/prism](https://rbalage.github.io/prism/) · **Download:** [Releases](https://github.com/rbalage/prism/releases/latest) · **License:** MIT
 
-**Prism 1.4.0** is a lightweight, native macOS menu-bar system monitor. All collection, history, scheduling, fan-control decisions, the rule engine and the snapshot encoding are written in **Blood**; the native AppKit layer only draws and reports events back. The panel language follows the classic macOS system-monitor tradition — dense instrument panels, ring gauges and real history graphs — with real Liquid Glass on macOS 26/27 and a clean fallback on older systems.
+**Prism 1.4.1** is a lightweight, native macOS menu-bar system monitor. All collection, history, scheduling, fan-control decisions, the rule engine and the snapshot encoding are written in **Blood**; the native AppKit layer only draws and reports events back. The panel language follows the classic macOS system-monitor tradition — dense instrument panels, ring gauges and real history graphs — with real Liquid Glass on macOS 26/27 and a clean fallback on older systems.
 
 Universal binary: **arm64 + x86_64**, minimum **macOS 15.0**. The interface is available in English and Hungarian.
 

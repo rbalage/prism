@@ -5017,7 +5017,9 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 
 static NSString *PZEmbeddedChangelog(void) {
     if (PZIsHungarian()) {
-        return @"## Prism 1.4.0\n"
+        return @"## Prism 1.4.1\n"
+               "- Panel-pozíció javítva: a fő panel és a hover kártya mostantól a kattintás helyéhez és a mutatót tartalmazó képernyő menüsávjához igazodik, így széles kapszula vagy több kijelző esetén sem csúszik a képernyő szélére.\n\n"
+               "## Prism 1.4.0\n"
                "- Tároló: a Lemez oldal minden felcsatolt kötetet felsorol (rendszer, külső SSD/HDD/NVMe, hálózati/NAS) használati sávval, szabad hellyel és típussal; alatta az olvasási/írási aktivitás és a S.M.A.R.T. részletek.\n\n"
                "## Prism 1.3.0\n"
                "- Érzékelők: a Részletes Érzékelők oldal névvel ellátott hőmérséklet-sorokat mutat mini ring-mérőkkel — CPU E/P-magok, Grafika, Apple SSD, Légáram, Memória, Wi-Fi és Akkumulátor, ha a hardver kínálja —, valamint kompakt ventilátorvezérlést.\n\n"
@@ -5044,7 +5046,9 @@ static NSString *PZEmbeddedChangelog(void) {
                "## Prism 1.0.0\n"
                "- Első nyilvános kiadás: 13 oldal, valós előzménygrafikonok, iStat-stílusú hover kártya, Liquid Glass panel és univerzális arm64 + x86_64 build.\n";
     }
-    return @"## Prism 1.4.0\n"
+    return @"## Prism 1.4.1\n"
+           "- Fixed panel placement: the main panel and the hover card now anchor to the menu bar click/hover position and the screen containing the pointer, so a wide status item or a secondary display can no longer push the panel to the screen edge.\n\n"
+           "## Prism 1.4.0\n"
            "- Storage: the Disk page lists every mounted volume (boot, external SSD/HDD/NVMe, network/NAS) with usage bar, free space and type, above the read/write activity and SMART details.\n\n"
            "## Prism 1.3.0\n"
            "- Sensors: the Detailed Sensors page now shows named temperature rows with mini ring gauges — per-core CPU Efficiency/Performance sensors, Graphics, Apple SSD, Airflow, Memory, Wi-Fi and Battery when the hardware exposes them — plus compact fan controls.\n\n"
@@ -5411,6 +5415,7 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
 - (void)hoverTimerFired:(NSTimer *)timer;
 - (void)hoverEvaluateMouse:(NSPoint)mouse atTime:(NSTimeInterval)now buttonRect:(NSRect)buttonRect cardRect:(NSRect)cardRect;
 - (NSRect)statusButtonScreenRect;
+- (NSScreen *)menuBarScreenForPoint:(NSPoint)point;
 - (NSMenu *)buildStatusMenu;
 - (NSMenu *)buildSettingsMenu;
 - (void)applyStoredAppearance;
@@ -6113,8 +6118,7 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
             NSRect f = _panel.frame;
             NSScreen *screen = _panel.screen ?: NSScreen.mainScreen;
             NSRect vf = screen ? screen.visibleFrame : NSMakeRect(0, 0, 1440, 900);
-            NSRect sr = [self statusButtonScreenRect];
-            CGFloat maxH = NSMinY(sr) - 6.0 - (NSMinY(vf) + 8.0);
+            CGFloat maxH = (NSMaxY(vf) - 4.0) - (NSMinY(vf) + 8.0);
             CGFloat newH = MIN([self desiredPanelHeight], MAX(420.0, maxH));
             CGFloat top = NSMaxY(f);
             f.size.height = newH;
@@ -6546,6 +6550,17 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
     return [buttonWindow convertRectToScreen:winRect];
 }
 
+// Returns the screen whose menu bar strip contains `point`, if any. A click or
+// hover on a status item always happens in that strip, which makes the pointer
+// a reliable anchor even when a wide status item's window frame is stale or on
+// a different display (macOS 27).
+- (NSScreen *)menuBarScreenForPoint:(NSPoint)point {
+    for (NSScreen *screen in NSScreen.screens) {
+        if (NSPointInRect(point, screen.frame) && point.y >= NSMaxY(screen.frame) - 80.0) return screen;
+    }
+    return nil;
+}
+
 - (void)installHoverTimer {
     if (_hoverTimer) return;
     _hoverTimer = [NSTimer timerWithTimeInterval:0.06 target:self selector:@selector(hoverTimerFired:) userInfo:nil repeats:YES];
@@ -6619,13 +6634,23 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
 - (void)showHoverCard {
     if (_hoverCardShown || _popoverShown || !_hoverPanel || !_statusItem.button || !_statusItem.button.window) return;
     if (_snapshot && _hoverApplier) _hoverApplier(_snapshot);
-    NSRect screenRect = [self statusButtonScreenRect];
-    NSScreen *screen = _statusItem.button.window.screen ?: NSScreen.mainScreen;
+    NSRect buttonRect = [self statusButtonScreenRect];
+    NSPoint mouse = [NSEvent mouseLocation];
+    NSScreen *pointerScreen = [self menuBarScreenForPoint:mouse];
+    NSScreen *screen = pointerScreen ?: (_statusItem.button.window.screen ?: NSScreen.mainScreen);
     NSRect vf = screen ? screen.visibleFrame : NSMakeRect(0, 0, 1440, 900);
+    CGFloat anchorX = NSMidX(vf);
+    if (pointerScreen != nil) {
+        anchorX = mouse.x;
+    } else if (!NSIsEmptyRect(buttonRect)) {
+        NSPoint c = NSMakePoint(NSMidX(buttonRect), NSMidY(buttonRect));
+        if (screen && NSPointInRect(c, screen.frame)) anchorX = c.x;
+    }
     CGFloat w = 400.0, h = 660.0;
-    CGFloat x = round(NSMidX(screenRect) - w / 2.0);
+    CGFloat x = round(anchorX - w / 2.0);
     x = MAX(NSMinX(vf) + 8.0, MIN(x, NSMaxX(vf) - w - 8.0));
-    CGFloat y = NSMinY(screenRect) - h - 6.0;
+    CGFloat topLimit = NSMaxY(vf) - 4.0;
+    CGFloat y = topLimit - h;
     if (y < NSMinY(vf) + 8.0) y = NSMinY(vf) + 8.0;
     [_hoverPanel setFrame:NSMakeRect(x, y, w, h) display:YES];
     [_hoverPanel orderFrontRegardless];
@@ -6644,17 +6669,30 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
 - (void)showPopover {
     if (!_panel || !_statusItem.button || !_statusItem.button.window) return;
     [self hideHoverCard];
-    NSRect screenRect = [self statusButtonScreenRect];
-    NSScreen *screen = _statusItem.button.window.screen ?: NSScreen.mainScreen;
+    NSRect buttonRect = [self statusButtonScreenRect];
+    NSPoint mouse = [NSEvent mouseLocation];
+    NSScreen *pointerScreen = [self menuBarScreenForPoint:mouse];
+    NSScreen *screen = pointerScreen ?: (_statusItem.button.window.screen ?: NSScreen.mainScreen);
     NSRect vf = screen ? screen.visibleFrame : NSMakeRect(0, 0, 1440, 900);
     CGFloat w = 400.0;
-    CGFloat maxH = NSMinY(screenRect) - 6.0 - (NSMinY(vf) + 8.0);
-    CGFloat h = MIN([self desiredPanelHeight], MAX(420.0, maxH));
-    CGFloat x = round(NSMidX(screenRect) - w / 2.0);
+    CGFloat anchorX = NSMidX(vf);
+    if (pointerScreen != nil) {
+        // Clicked in a menu bar strip: anchor to the click so an oversized or
+        // stale NSStatusItem window frame cannot push the panel to a screen edge.
+        anchorX = mouse.x;
+    } else if (!NSIsEmptyRect(buttonRect)) {
+        NSPoint c = NSMakePoint(NSMidX(buttonRect), NSMidY(buttonRect));
+        if (screen && NSPointInRect(c, screen.frame)) anchorX = c.x;
+    }
+    CGFloat x = round(anchorX - w / 2.0);
     x = MAX(NSMinX(vf) + 8.0, MIN(x, NSMaxX(vf) - w - 8.0));
-    CGFloat y = NSMinY(screenRect) - h - 6.0;
-    if (y < NSMinY(vf) + 8.0) y = NSMinY(vf) + 8.0;
-    if (y + h > NSMaxY(vf) - 4.0) y = NSMaxY(vf) - h - 4.0;
+    CGFloat topLimit = NSMaxY(vf) - 4.0;
+    CGFloat bottomLimit = NSMinY(vf) + 8.0;
+    CGFloat maxH = topLimit - bottomLimit;
+    CGFloat h = MIN([self desiredPanelHeight], MAX(420.0, maxH));
+    CGFloat y = topLimit - h;
+    if (y < bottomLimit) y = bottomLimit;
+    if (y + h > topLimit) y = topLimit - h;
     [_panel setFrame:NSMakeRect(x, y, w, h) display:YES];
     [self layoutContentForPanelHeight:h];
     [NSApp activateIgnoringOtherApps:YES];
@@ -7449,7 +7487,16 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     BOOL closedShown = !_panel.isVisible;
     printf("SELFTEST INFO popover wasShown=%d openedFlag=%d openedIsShown=%d later=%d closedFlag=%d closedIsShown=%d\n",
            wasShown, openedFlag, openedShown, openedShownLater, closedFlag, closedShown);
-    check(@"panel toggles open then closed", !wasShown && openedFlag && openedShown && closedFlag && closedShown);
+    NSRect pf = _panel.frame;
+    NSScreen *ps = _panel.screen ?: NSScreen.mainScreen;
+    NSRect pvf = ps ? ps.visibleFrame : NSMakeRect(0, 0, 1440, 900);
+    BOOL panelInside = NSMinX(pf) >= NSMinX(pvf) - 0.5 && NSMaxX(pf) <= NSMaxX(pvf) + 0.5 &&
+        NSMinY(pf) >= NSMinY(pvf) - 0.5 && NSMaxY(pf) <= NSMaxY(pvf) + 1.0;
+    NSScreen *mainScr = NSScreen.mainScreen;
+    BOOL anchorHelper = mainScr != nil &&
+        [self menuBarScreenForPoint:NSMakePoint(NSMidX(mainScr.frame), NSMaxY(mainScr.frame) - 5.0)] != nil &&
+        [self menuBarScreenForPoint:NSMakePoint(NSMidX(mainScr.frame), NSMidY(mainScr.frame))] == nil;
+    check(@"panel toggles open then closed", !wasShown && openedFlag && openedShown && closedFlag && closedShown && panelInside && anchorHelper);
 
     // Hover statistics card: 150 ms open delay, 350 ms grace to travel from the
     // menu bar item into the card, and no hover while the main panel is open.

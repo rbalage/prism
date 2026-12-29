@@ -56,7 +56,7 @@
   <main id="main">
     <section class="hero" id="top" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <p class="status-line"><span class="status-dot" aria-hidden="true"></span><span data-i18n="hero.status">macOS 15+ · Universal · v1.4.0</span></p>
+        <p class="status-line"><span class="status-dot" aria-hidden="true"></span><span data-i18n="hero.status">macOS 15+ · Universal · v1.4.1</span></p>
         <h1 id="hero-title" data-i18n="hero.title">A calm instrument panel for the macOS menu bar.</h1>
         <p class="lead" data-i18n="hero.lead">Prism reads the Mac’s sensors, memory, network, power and weather in one native panel. Thirteen pages, real 60-sample history, hover statistics card, Liquid Glass on macOS 26 and later — and 2.0% idle CPU on an M4 Max.</p>
         <div class="actions">
@@ -324,7 +324,13 @@
       <div class="changelog-viewport">
         <div class="changelog-box glass-panel" tabindex="0" role="region" aria-label="Changelog">
           <article class="release-card glass-panel">
-            <div class="release-head"><h3>Prism 1.4.0</h3><span class="release-badge" data-i18n="ch.latest">Latest</span><span class="mono">2026-12-29</span></div>
+            <div class="release-head"><h3>Prism 1.4.1</h3><span class="release-badge" data-i18n="ch.latest">Latest</span><span class="mono">2026-12-29</span></div>
+            <ul class="release-list">
+              <li data-i18n="ch.141.b1">Fixed panel placement: the main panel and the hover card now anchor to the menu bar click/hover position and the screen containing the pointer, so a wide module capsule or a secondary display can no longer push the panel to the screen edge.</li>
+            </ul>
+          </article>
+          <article class="release-card glass-panel">
+            <div class="release-head"><h3>Prism 1.4.0</h3><span class="mono">2026-12-29</span></div>
             <ul class="release-list">
               <li data-i18n="ch.140.b1">Storage: the Disk page now lists every mounted volume — internal boot, external SSD/HDD/NVMe volumes and network/NAS volumes — with icon, filesystem, type, used percentage, free-of-total space and a usage bar.</li>
               <li data-i18n="ch.140.b2">The read/write activity chart, SMART status and detailed storage metrics stay below the list; the volume list scrolls when more than five volumes are mounted.</li>
@@ -388,7 +394,7 @@
       <div class="install-grid">
         <div class="download-card glass-panel">
           <img src="assets/prism-icon.png" width="64" height="64" alt="">
-          <h3 data-i18n="inst.dl.title">Prism 1.4.0 for macOS</h3>
+          <h3 data-i18n="inst.dl.title">Prism 1.4.1 for macOS</h3>
           <p data-i18n="inst.dl.body">Universal app for Apple Silicon and Intel, macOS 15 or later. Ad-hoc signed: if Gatekeeper asks, right-click the app in Finder and choose Open.</p>
           <a class="btn btn-primary" href="https://github.com/rbalage/prism/releases/latest">
             <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M7.25 1.75a.75.75 0 0 1 1.5 0v7.19l2.22-2.22a.75.75 0 1 1 1.06 1.06l-3.5 3.5a.75.75 0 0 1-1.06 0l-3.5-3.5a.75.75 0 0 1 1.06-1.06l2.22 2.22V1.75Zm-4.5 9.5a.75.75 0 0 1 .75.75v1.25h9V12a.75.75 0 0 1 1.5 0v1.5a1.25 1.25 0 0 1-1.25 1.25h-9.5A1.25 1.25 0 0 1 2 13.5V12a.75.75 0 0 1 .75-.75Z"/></svg>

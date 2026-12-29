@@ -1,5 +1,9 @@
 # Changelog
 
+## Prism 1.4.1 — 2026-12-29
+
+- **Panel placement fix:** the main panel and the hover statistics card now anchor to the menu bar click/hover position and the screen under the pointer, instead of relying solely on the `NSStatusItem` button window frame. On macOS 27 with a wide module capsule or multiple displays, the panel could open at the right edge of the screen rather than below the menu bar item. Detail-level resizing also uses the screen's visible frame rather than the status item rect.
+
 ## Prism 1.4.0 — 2026-12-29
 
 - **All mounted volumes:** the Disk page now lists every browsable mounted volume — the boot volume, external SSD/HDD/NVMe volumes under `/Volumes`, and mounted network/NAS shares — with drive icon, filesystem, Boot/External/Network type, used percentage, free-of-total space and a usage bar. The list scrolls when more than five volumes are mounted (four in Minimal mode).
