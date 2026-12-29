@@ -1607,12 +1607,14 @@ static PZPageView *PZBuildDashboard(PZApplyBlock *outApply) {
 #pragma mark - Hover statistics card
 
 @interface PZHoverBackgroundView : NSView
+@property (nonatomic) BOOL transparent;
 @end
 @implementation PZHoverBackgroundView
 - (BOOL)isFlipped { return YES; }
 - (void)viewDidChangeEffectiveAppearance { [super viewDidChangeEffectiveAppearance]; self.needsDisplay = YES; }
 - (void)drawRect:(NSRect)dirtyRect {
     (void)dirtyRect;
+    if (self.transparent) return;
     NSAppearance *ap = self.effectiveAppearance;
     BOOL dark = [[ap bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] isEqualToString:NSAppearanceNameDarkAqua];
     NSRect r = NSInsetRect(self.bounds, 0.5, 0.5);
@@ -4057,7 +4059,37 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     _hoverPanel.hidesOnDeactivate = NO;
     _hoverPanel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorTransient;
     _hoverContainer.frame = NSMakeRect(0, 0, 400, 660);
-    _hoverPanel.contentView = _hoverContainer;
+    _hoverContainer.transparent = YES;
+    NSView *wall = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 400, 660)];
+    wall.wantsLayer = YES;
+    wall.layer.cornerRadius = 16.0;
+    wall.layer.masksToBounds = YES;
+    wall.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    BOOL usedGlass = NO;
+    if (@available(macOS 26.0, *)) {
+        if (getenv("PRISM_LEGACY_UI") == NULL && NSClassFromString(@"NSGlassEffectView") != nil) {
+            NSGlassEffectView *glass = [[NSGlassEffectView alloc] initWithFrame:wall.bounds];
+            glass.style = NSGlassEffectViewStyleRegular;
+            glass.cornerRadius = 16.0;
+            glass.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+            glass.contentView = _hoverContainer;
+            [wall addSubview:glass];
+            usedGlass = YES;
+        }
+    }
+    if (!usedGlass) {
+        NSVisualEffectView *ve = [[NSVisualEffectView alloc] initWithFrame:wall.bounds];
+        ve.material = NSVisualEffectMaterialPopover;
+        ve.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+        ve.state = NSVisualEffectStateActive;
+        ve.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        ve.wantsLayer = YES;
+        ve.layer.cornerRadius = 16.0;
+        ve.layer.masksToBounds = YES;
+        [wall addSubview:ve];
+        [wall addSubview:_hoverContainer];
+    }
+    _hoverPanel.contentView = wall;
 }
 
 - (void)setupRenderWindow {

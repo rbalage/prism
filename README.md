@@ -28,7 +28,7 @@ More screenshots live in [`docs/screenshots/`](docs/screenshots/): all 13 pages 
 
 **Menu bar**
 - One combined status item drawn as a single frosted capsule, composed from up to eight toggleable modules: CPU, memory, disk, network, temperature, GPU, battery and power. Each module shows a compact label, a live value and an optional 10-bar sparkline (CPU, memory, GPU); network stacks download and upload rates on two lines. Everything is drawn in light and dark menu bar variants and carries a detailed tooltip (host, CPU, memory, disk, battery, network, GPU, chip power).
-- Hovering over the item shows an iStat-style detailed statistics card after 150 ms: CPU user/system history, load and uptime, memory pressure + segmented composition + breakdown + swap, disk and network rates with sparklines, CPU/GPU temperatures and clocks, GPU usage, VRAM, fans, chip power and the top CPU / memory processes. Moving the pointer out of both the item and the card closes it after a 350 ms grace period. Clicking opens the full panel; right click (or Control-click) opens a menu with Refresh, Pause/Resume, Settings, About and Quit.
+- Hovering over the item shows an iStat-style detailed statistics card after 150 ms: CPU user/system history, load and uptime, memory pressure + segmented composition + breakdown + swap, disk and network rates with sparklines, CPU/GPU temperatures and clocks, GPU usage, VRAM, fans, chip power and the top CPU / memory processes. Moving the pointer out of both the item and the card closes it after a 350 ms grace period. Clicking opens the full panel; right click (or Control-click) opens a menu with Refresh, Pause/Resume, Settings, About and Quit. The hover card uses the same Liquid Glass material as the full panel on macOS 26+ and the same popover material fallback on older systems.
 - **Settings → Menu Bar** toggles each of the eight modules individually, plus Show Labels, Show Graphs, Show All Modules and Reset to Default. At least one module always stays visible; old menu bar presets migrate automatically. Module display sits in a fixed order (CPU, memory, disk, network, temperature, GPU, battery, power).
 
 **Panel — 13 pages**
@@ -51,7 +51,7 @@ More screenshots live in [`docs/screenshots/`](docs/screenshots/): all 13 pages 
 - **Settings → Pages** shows or hides any of the 13 pages from the tab bar (at least one page always stays visible). Hiding Weather, Network, Disk or Battery also stops their background probes (weather, public IP/latency, S.M.A.R.T., Bluetooth).
 - On quit, SIGTERM, SIGINT or SIGHUP, Blood stops cleanly; if manual fan control was used, every fan is restored to automatic mode.
 - Bilingual interface (English/Hungarian) following the system language; `PRISM_LANG=hu|en` for development.
-- The panel is a borderless, non-activating `NSPanel` (`NSGlassEffectView` on macOS 26+, `NSVisualEffectView` fallback) that closes on an outside click, Esc, or app deactivation. The hover statistics card is a separate non-activating rounded panel that updates live from the snapshot and never steals focus; clicking the menu bar item hides it and opens the full panel.
+- The panel is a borderless, non-activating `NSPanel` (`NSGlassEffectView` on macOS 26+, `NSVisualEffectView` fallback) that closes on an outside click, Esc, or app deactivation. The hover statistics card is a separate non-activating rounded glass panel that updates live from the snapshot and never steals focus; clicking the menu bar item hides it and opens the full panel.
 
 ## Architecture
 
@@ -102,7 +102,7 @@ The hot path spawns no helper processes; there is no `ioreg`/`df`/`netstat`/`pms
 
 - **Universal release:** `build/Prism.app` is an `x86_64 arm64` universal binary; both slices target `minos 15.0` (verified with `otool -l`). The x86_64 slice also passed the 24-check native self-test under Rosetta 2 and rendered all 26 screenshots. Intel Macs (up to macOS 26 Tahoe) run the x86_64 slice natively; Apple Silicon runs the arm64 slice natively.
 - **Local install is arm64-only by default:** `./scripts/build.sh --install` strips the Intel slice from `~/Applications/Prism.app`. macOS 27 warns after an x86_64 slice is launched under Rosetta (“App Update Required … will not open in macOS 28”); an arm64-only local install avoids that. Use `--install-universal` for a universal local install.
-- **Liquid Glass:** `NSGlassEffectView` on macOS 26+, `NSVisualEffectView` + toolbar buttons as fallback. Both paths pass `PRISM_LEGACY_UI=1` self-test.
+- **Liquid Glass:** `NSGlassEffectView` on macOS 26+, `NSVisualEffectView` + toolbar buttons as fallback, for both the main panel and the hover statistics card. Both paths pass `PRISM_LEGACY_UI=1` self-test.
 - **Desktop Mac:** no battery → empty state; the power tile appears on Overview and the Bluetooth card stays visible.
 - **No fans / read-only SMC:** controls are disabled with an explanatory status message.
 - **Without macmon:** Power page and temperatures show an empty state.
