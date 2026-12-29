@@ -233,14 +233,25 @@
 
   const PANELS = ["overview", "dashboard", "cpu", "memory", "disk", "network", "gpu", "battery", "sensors", "power", "weather", "clock", "rules"];
   const MOCK_MODES = [
-    { text: "CPU 11%\u00a0\u00a0MEM 27%", spark: "cpu" },
-    { text: "CPU 11%", spark: "cpu" },
-    { text: "MEM 27%", spark: "mem" },
-    { text: "CPU 11%  MEM 27%  NET ↓12 KB/s", spark: "cpu" }
+    { modules: [
+      { label: "CPU", value: "11%", spark: "cpu" },
+      { label: "MEM", value: "27%", spark: "mem" }
+    ] },
+    { modules: [
+      { label: "CPU", value: "11%", spark: "cpu" }
+    ] },
+    { modules: [
+      { label: "MEM", value: "27%", spark: "mem" }
+    ] },
+    { modules: [
+      { label: "CPU", value: "11%", spark: "cpu" },
+      { label: "MEM", value: "27%", spark: "mem" },
+      { label: "NET", stack: ["↓ 27 KB/s", "↑ 30 KB/s"] }
+    ] }
   ];
   const SPARKS = {
-    cpu: [0.2, 0.34, 0.27, 0.48, 0.4, 0.29, 0.6, 0.45, 0.54, 0.37, 0.44, 0.68, 0.5, 0.38, 0.31, 0.56, 0.43, 0.35],
-    mem: [0.64, 0.66, 0.65, 0.68, 0.67, 0.69, 0.66, 0.7, 0.68, 0.67, 0.71, 0.69, 0.68, 0.7, 0.72, 0.7, 0.69, 0.71]
+    cpu: [0.22, 0.38, 0.3, 0.55, 0.44, 0.32, 0.66, 0.5, 0.42, 0.58],
+    mem: [0.64, 0.67, 0.65, 0.68, 0.7, 0.68, 0.71, 0.69, 0.67, 0.7]
   };
 
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -320,38 +331,62 @@
   }
 
   /* Menu bar mock */
-  const mockSpark = $("#mockSpark");
-  const mockText = $("#mockText");
+  const mockCapsule = $("#mockCapsule");
   const modeButtons = $$(".mode-btn");
-  const sparkBars = [];
 
-  if (mockSpark) {
-    for (let i = 0; i < 18; i++) {
-      const bar = document.createElement("i");
-      bar.style.setProperty("--v", "0.2");
-      mockSpark.appendChild(bar);
-      sparkBars.push(bar);
-    }
-  }
-
-  function setSpark(kind) {
+  function buildSpark(kind) {
     const vals = SPARKS[kind] || SPARKS.cpu;
-    sparkBars.forEach((bar, i) => bar.style.setProperty("--v", String(vals[i])));
+    const spark = document.createElement("span");
+    spark.className = "mock-spark";
+    vals.forEach((v) => {
+      const bar = document.createElement("i");
+      bar.style.setProperty("--v", String(v));
+      spark.appendChild(bar);
+    });
+    return spark;
   }
 
-  function setMode(mode) {
+  function buildModule(mod) {
+    const item = document.createElement("span");
+    item.className = "mock-module";
+    if (mod.spark) item.appendChild(buildSpark(mod.spark));
+    const label = document.createElement("span");
+    label.className = "mock-label";
+    label.textContent = mod.label;
+    item.appendChild(label);
+    if (mod.stack) {
+      const stack = document.createElement("span");
+      stack.className = "mock-stack";
+      mod.stack.forEach((line) => {
+        const row = document.createElement("span");
+        row.textContent = line;
+        stack.appendChild(row);
+      });
+      item.appendChild(stack);
+    } else {
+      const value = document.createElement("span");
+      value.className = "mock-value";
+      value.textContent = mod.value;
+      item.appendChild(value);
+    }
+    return item;
+  }
+
+  function setMode(mode, animate = true) {
     const m = MOCK_MODES[mode];
-    if (!m || !mockText) return;
+    if (!m || !mockCapsule) return;
     state.mode = mode;
     modeButtons.forEach((btn) => {
       const active = Number(btn.getAttribute("data-mode")) === mode;
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-pressed", active ? "true" : "false");
     });
-    setSpark(m.spark);
-    const swap = () => { mockText.textContent = m.text; mockText.classList.remove("is-swapping"); };
-    if (reduceMotion.matches) { swap(); return; }
-    mockText.classList.add("is-swapping");
+    const swap = () => {
+      mockCapsule.replaceChildren(...m.modules.map(buildModule));
+      mockCapsule.classList.remove("is-swapping");
+    };
+    if (!animate || reduceMotion.matches) { swap(); return; }
+    mockCapsule.classList.add("is-swapping");
     window.setTimeout(swap, 130);
   }
 
@@ -464,7 +499,7 @@
   applyLang();
   selectPanel("overview", false);
   panelTabs.forEach((tab) => { tab.tabIndex = tab.classList.contains("is-active") ? 0 : -1; });
-  setSpark("cpu");
+  setMode(0, false);
   setupPerf();
   window.setTimeout(preloadPanels, 300);
 })();
