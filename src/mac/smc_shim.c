@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <unistd.h>
+#include "smc_temps_data.h"
 
 #define PRISM_SMC_MAX_FANS 8
 #define PRISM_SMC_CMD_READ_VALUE 5
@@ -377,6 +378,100 @@ int32_t prism_smc_read_thermal(uint32_t handle, float *summary, float *values,
         memcpy(names + i * 8, best_key[i], 4);
     }
     return best_n;
+}
+
+static int prism_smc_read_temp_candidate(io_connect_t connection, const char key[5], float *value) {
+    float v = 0.0f;
+    if (prism_smc_read_float(connection, key, &v) != 0) return 0;
+    if (!isfinite(v) || v < 10.0f || v > 125.0f) return 0;
+    *value = v;
+    return 1;
+}
+
+// Curated temperature rows with friendly types: 1=Efficiency core, 2=Performance
+// core, 3=GPU, 4=SSD/NAND, 5=memory, 6=airflow, 7=Wi-Fi. Only live sensors on
+// this chip become rows, so a 12-core M4 Max yields 12 P-core rows while a
+// base M4 yields four. Returns the row count.
+int32_t prism_smc_read_temp_rows(uint32_t handle, int32_t family, float gpu_avg,
+                                 int32_t *kinds, int32_t *indices, float *values, int32_t max_rows) {
+    if (kinds == NULL || indices == NULL || values == NULL || max_rows <= 0)
+        return PRISM_SMC_ERR_INVALID;
+    if (handle == 0) return 0;
+    io_connect_t connection = (io_connect_t)handle;
+    int32_t n = 0;
+
+    // Airflow front/rear left/right (Pro/Max and some desktops).
+    static const char *airflow_keys[] = { "TaFL", "TaFR", "TaRL", "TaRR", "TaLR", "TaLP", "TaRF", "TaLW", "TaRW" };
+    double air_sum = 0.0;
+    int air_n = 0;
+    for (size_t i = 0; i < sizeof(airflow_keys) / sizeof(airflow_keys[0]); ++i) {
+        float v = 0.0f;
+        if (prism_smc_read_float(connection, airflow_keys[i], &v) == 0 && isfinite(v) && v >= 5.0f && v <= 125.0f) {
+            air_sum += v;
+            ++air_n;
+        }
+    }
+    if (air_n > 0 && n < max_rows) {
+        kinds[n] = 6; indices[n] = 0; values[n] = (float)(air_sum / (double)air_n); ++n;
+    }
+
+    const PrismTempGroup *groups = NULL;
+    size_t group_count = 0;
+    switch (family) {
+        case 1: groups = prism_temp_m1; group_count = sizeof(prism_temp_m1) / sizeof(prism_temp_m1[0]); break;
+        case 2: groups = prism_temp_m2; group_count = sizeof(prism_temp_m2) / sizeof(prism_temp_m2[0]); break;
+        case 3: groups = prism_temp_m3; group_count = sizeof(prism_temp_m3) / sizeof(prism_temp_m3[0]); break;
+        case 4: groups = prism_temp_m4; group_count = sizeof(prism_temp_m4) / sizeof(prism_temp_m4[0]); break;
+        case 5: groups = prism_temp_m5; group_count = sizeof(prism_temp_m5) / sizeof(prism_temp_m5[0]); break;
+        default: break;
+    }
+    for (size_t g = 0; g < group_count && n < max_rows; ++g) {
+        const PrismTempGroup *grp = &groups[g];
+        float best = -1000.0f;
+        int live = 0;
+        for (int k = 0; k < (int)grp->count; ++k) {
+            float v = 0.0f;
+            if (prism_smc_read_temp_candidate(connection, grp->keys[k], &v)) {
+                if (v > best) best = v;
+                ++live;
+            }
+        }
+        if (live > 0) {
+            kinds[n] = (grp->kind == 'E') ? 1 : 2;
+            indices[n] = (int32_t)grp->index;
+            values[n] = best;
+            ++n;
+        }
+    }
+    if (gpu_avg > -100.0f && gpu_avg <= 125.0f && n < max_rows) {
+        kinds[n] = 3; indices[n] = 0; values[n] = gpu_avg; ++n;
+    }
+
+    // Internal SSD / NAND: TH0x is the Apple Silicon NAND sensor.
+    static const char *ssd_keys[] = { "TH0x", "TH0a", "TH0b", "TH0p" };
+    for (size_t i = 0; i < sizeof(ssd_keys) / sizeof(ssd_keys[0]) && n < max_rows; ++i) {
+        float v = 0.0f;
+        if (prism_smc_read_temp_candidate(connection, ssd_keys[i], &v)) {
+            kinds[n] = 4; indices[n] = 0; values[n] = v; ++n; break;
+        }
+    }
+    // Memory proximity sensors (M4/M5: Tm0p/Tm1p/Tm2p; M1/M2: Tm0x triplets).
+    static const char *mem_keys[] = { "Tm0p", "Tm1p", "Tm2p", "Tm00", "Tm02", "Tm04", "Tm08", "Tm0C", "Tm0B" };
+    double mem_sum = 0.0;
+    int mem_n = 0;
+    for (size_t i = 0; i < sizeof(mem_keys) / sizeof(mem_keys[0]); ++i) {
+        float v = 0.0f;
+        if (prism_smc_read_temp_candidate(connection, mem_keys[i], &v)) { mem_sum += v; ++mem_n; }
+    }
+    if (mem_n > 0 && n < max_rows) {
+        kinds[n] = 5; indices[n] = 0; values[n] = (float)(mem_sum / (double)mem_n); ++n;
+    }
+    // Wi-Fi / Bluetooth combo on Macs that expose TW0P.
+    float wifi = 0.0f;
+    if (prism_smc_read_temp_candidate(connection, "TW0P", &wifi) && n < max_rows) {
+        kinds[n] = 7; indices[n] = 0; values[n] = wifi; ++n;
+    }
+    return n;
 }
 
 // Direct SMC power rails. Output order: PSTR system total W, PDTR DC-in W,

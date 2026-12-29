@@ -77,6 +77,9 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"state": @"State", @"battery.none": @"Running on AC power",
             @"battery.none.sub": @"No battery was detected on this Mac.",
             @"temps": @"TEMPERATURES", @"cpu.avg": @"CPU average", @"gpu.avg": @"GPU average",
+            @"sensor.cpue": @"CPU Efficiency Core %d", @"sensor.cpup": @"CPU Performance Core %d",
+            @"sensor.gpu": @"Graphics", @"sensor.ssd": @"Apple SSD", @"sensor.memory": @"Memory",
+            @"sensor.airflow": @"Airflow", @"sensor.wifi": @"Wi-Fi", @"sensor.battery": @"Battery",
             @"temps.need.macmon": @"Temperatures need macmon",
             @"fans": @"FAN %d", @"fan.actual": @"%d RPM", @"fan.target": @"Target %d RPM",
             @"fan.range": @"Range %d–%d RPM", @"fan.auto": @"Auto", @"fan.quiet": @"Quiet",
@@ -253,6 +256,9 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"state": @"Töltési állapot", @"battery.none": @"Hálózati tápellátás",
             @"battery.none.sub": @"Ezen a Macen nincs akkumulátor.",
             @"temps": @"HŐMÉRSÉKLETEK", @"cpu.avg": @"CPU átlag", @"gpu.avg": @"GPU átlag",
+            @"sensor.cpue": @"CPU E-mag %d", @"sensor.cpup": @"CPU P-mag %d",
+            @"sensor.gpu": @"Grafika", @"sensor.ssd": @"Apple SSD", @"sensor.memory": @"Memória",
+            @"sensor.airflow": @"Légáram", @"sensor.wifi": @"Wi-Fi", @"sensor.battery": @"Akkumulátor",
             @"temps.need.macmon": @"A hőmérséklethez macmon kell",
             @"fans": @"%d. VENTILÁTOR", @"fan.actual": @"%d RPM", @"fan.target": @"Cél %d RPM",
             @"fan.range": @"Tartomány %d–%d RPM", @"fan.auto": @"Auto", @"fan.quiet": @"Halk",
@@ -4299,104 +4305,188 @@ static PZPageView *PZBuildDetailedBattery(PZApplyBlock *outApply) {
     return page;
 }
 
+static NSString *PZFormatTempShort(double celsius) {
+    if (!isfinite(celsius) || celsius <= -100.0) return @"—";
+    double shown = PZFahrenheit() ? celsius * 9.0 / 5.0 + 32.0 : celsius;
+    return [NSString stringWithFormat:@"%.0f°", shown];
+}
+
+static NSColor *PZSensorCoolColor(void) {
+    return PZDynamic(^NSColor *(BOOL dark) {
+        return dark ? PZRGB(0.42, 0.68, 1.0, 1.0) : PZRGB(0.10, 0.42, 0.84, 1.0);
+    });
+}
+
+static NSString *PZSensorRowName(NSDictionary *t) {
+    NSString *kind = PZStr(t, @"kind");
+    NSInteger index = (NSInteger)PZNum(t, @"index");
+    if ([kind isEqualToString:@"cpu.e"]) return PZLocFormat(@"sensor.cpue", (int)index);
+    if ([kind isEqualToString:@"cpu.p"]) return PZLocFormat(@"sensor.cpup", (int)index);
+    if ([kind isEqualToString:@"gpu"]) return PZLoc(@"sensor.gpu");
+    if ([kind isEqualToString:@"ssd"]) return PZLoc(@"sensor.ssd");
+    if ([kind isEqualToString:@"memory"]) return PZLoc(@"sensor.memory");
+    if ([kind isEqualToString:@"airflow"]) return PZLoc(@"sensor.airflow");
+    if ([kind isEqualToString:@"wifi"]) return PZLoc(@"sensor.wifi");
+    if ([kind isEqualToString:@"battery"]) return PZLoc(@"sensor.battery");
+    if ([kind isEqualToString:@"cpu"]) return PZLoc(@"cpu");
+    NSString *fallback = PZStr(t, @"label");
+    return fallback.length > 0 ? [fallback uppercaseString] : @"—";
+}
+
+@interface PZTinyRingView : NSView
+@property (nonatomic) double progress;
+@property (nonatomic, strong) NSColor *accent;
+@end
+@implementation PZTinyRingView
+- (instancetype)initWithFrame:(NSRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        _progress = 0.0;
+        _accent = PZSensorCoolColor();
+        self.accessibilityElement = YES;
+        self.accessibilityRole = NSAccessibilityProgressIndicatorRole;
+    }
+    return self;
+}
+- (void)setProgress:(double)progress {
+    _progress = MAX(0.0, MIN(1.0, progress));
+    self.needsDisplay = YES;
+    self.accessibilityValue = @(_progress * 100.0);
+}
+- (void)setAccent:(NSColor *)accent { _accent = accent; self.needsDisplay = YES; }
+- (void)viewDidChangeEffectiveAppearance { [super viewDidChangeEffectiveAppearance]; self.needsDisplay = YES; }
+- (void)drawRect:(NSRect)dirtyRect {
+    (void)dirtyRect;
+    NSRect b = self.bounds;
+    CGFloat side = MIN(NSWidth(b), NSHeight(b));
+    NSRect square = NSMakeRect(NSMidX(b) - side / 2.0, NSMidY(b) - side / 2.0, side, side);
+    CGFloat lw = 2.4;
+    NSRect circle = NSInsetRect(square, lw / 2.0 + 0.4, lw / 2.0 + 0.4);
+    NSBezierPath *track = [NSBezierPath bezierPathWithOvalInRect:circle];
+    track.lineWidth = lw;
+    [PZTrackColor() setStroke];
+    [track stroke];
+    if (_progress > 0.001) {
+        NSPoint center = NSMakePoint(NSMidX(square), NSMidY(square));
+        NSBezierPath *arc = [NSBezierPath bezierPath];
+        [arc appendBezierPathWithArcWithCenter:center radius:NSWidth(circle) / 2.0 startAngle:90.0 endAngle:90.0 - _progress * 360.0 clockwise:YES];
+        arc.lineWidth = lw;
+        arc.lineCapStyle = NSLineCapStyleRound;
+        [(_accent ?: PZSensorCoolColor()) setStroke];
+        [arc stroke];
+    }
+}
+@end
+
 static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
     PZPageView *page = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, 632)];
-    PZCardView *tempCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 116)];
+    const NSInteger maxRows = 19;
+    const CGFloat rowH = 19.0;
+    PZCardView *tempCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 36.0 + maxRows * rowH)];
     [page addSubview:tempCard];
-    PZRingView *cpuTempRing = [[PZRingView alloc] initWithFrame:NSMakeRect(48, 10, 86, 86)];
-    cpuTempRing.ringWidth = 6.5; cpuTempRing.valueFontSize = 17.0; cpuTempRing.captionFontSize = 7.6;
-    cpuTempRing.captionText = PZLoc(@"cpu.avg"); cpuTempRing.accent = PZAccent(PZAccentTemperature); cpuTempRing.a11yTitle = PZLoc(@"cpu.avg"); [tempCard addSubview:cpuTempRing];
-    PZRingView *gpuTempRing = [[PZRingView alloc] initWithFrame:NSMakeRect(234, 10, 86, 86)];
-    gpuTempRing.ringWidth = 6.5; gpuTempRing.valueFontSize = 17.0; gpuTempRing.captionFontSize = 7.6;
-    gpuTempRing.captionText = PZLoc(@"gpu.avg"); gpuTempRing.accent = PZAccent(PZAccentTemperature); gpuTempRing.a11yTitle = PZLoc(@"gpu.avg"); [tempCard addSubview:gpuTempRing];
-    NSTextField *tempNote = PZAddLabel(tempCard, NSMakeRect(14, 48, 340, 18), PZLoc(@"temps.no.smc"), PZText(11.0, NSFontWeightMedium), PZSecondaryText());
-    tempNote.alignment = NSTextAlignmentCenter;
-    NSTextField *fanStatusLabel = PZAddLabel(tempCard, NSMakeRect(12, 98, 344, 14), @"", PZText(9.0, NSFontWeightMedium), PZSecondaryText());
-    fanStatusLabel.alignment = NSTextAlignmentCenter;
+    NSTextField *tempCap = PZAddLabel(tempCard, NSMakeRect(14, 9, 300, 14), @"", PZText(10.0, NSFontWeightSemibold), PZSensorCoolColor());
+    tempCap.attributedStringValue = [[NSAttributedString alloc] initWithString:[PZLoc(@"temps") uppercaseString] attributes:@{
+        NSFontAttributeName: PZText(10.0, NSFontWeightSemibold),
+        NSForegroundColorAttributeName: PZSensorCoolColor(),
+        NSKernAttributeName: @0.5,
+    }];
+    NSMutableArray<NSTextField *> *rowNames = [NSMutableArray array];
+    NSMutableArray<NSTextField *> *rowVals = [NSMutableArray array];
+    NSMutableArray<PZTinyRingView *> *rowRings = [NSMutableArray array];
+    for (NSInteger i = 0; i < maxRows; i++) {
+        CGFloat y = 28.0 + i * rowH;
+        NSTextField *nl = PZAddLabel(tempCard, NSMakeRect(14, y, 246, 16), @"", PZText(11.3, NSFontWeightRegular), NSColor.labelColor);
+        nl.lineBreakMode = NSLineBreakByTruncatingTail;
+        NSTextField *vl = PZAddRightLabel(tempCard, NSMakeRect(262, y, 60, 16), @"", PZDigits(11.0, NSFontWeightSemibold), NSColor.labelColor);
+        PZTinyRingView *ring = [[PZTinyRingView alloc] initWithFrame:NSMakeRect(340, y + 1.5, 14, 14)];
+        [tempCard addSubview:nl]; [tempCard addSubview:vl]; [tempCard addSubview:ring];
+        [rowNames addObject:nl]; [rowVals addObject:vl]; [rowRings addObject:ring];
+    }
+    NSTextField *emptyLabel = PZAddLabel(tempCard, NSMakeRect(14, 26, 340, 18), PZLoc(@"no.data"), PZText(11.0, NSFontWeightMedium), PZSecondaryText());
+    emptyLabel.hidden = YES;
 
     NSMutableArray<PZCardView *> *fanCards = [NSMutableArray array];
-    NSMutableArray<NSTextField *> *fanCapLabels = [NSMutableArray array], *fanActualLabels = [NSMutableArray array], *fanSubLabels = [NSMutableArray array];
-    NSMutableArray<NSView *> *fanMinLabels = [NSMutableArray array], *fanMaxLabels = [NSMutableArray array];
+    NSMutableArray<NSTextField *> *fanActualLabels = [NSMutableArray array];
+    NSMutableArray<NSTextField *> *fanSubLabels = [NSMutableArray array];
     NSMutableArray<PZRangeBarView *> *fanBars = [NSMutableArray array];
     NSMutableArray<NSSegmentedControl *> *fanControls = [NSMutableArray array];
     for (int i = 0; i < 2; i++) {
-        PZCardView *card = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 124 + i * 126, 368, 118)];
-        card.hidden = YES; [page addSubview:card];
+        PZCardView *card = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 88)];
+        card.hidden = YES;
+        [page addSubview:card];
         NSTextField *cap = PZCaptionLabel(PZLocFormat(@"fans", i + 1), nil);
-        cap.frame = NSMakeRect(12, 8, 300, 14); [card addSubview:cap];
-        NSTextField *actual = PZAddLabel(card, NSMakeRect(12, 22, 220, 26), @"—", PZDigits(21.0, NSFontWeightSemibold), NSColor.labelColor);
-        NSTextField *sub = PZAddLabel(card, NSMakeRect(12, 48, 344, 16), @"", PZDigits(10.0, NSFontWeightRegular), PZSecondaryText());
-        PZRangeBarView *bar = [[PZRangeBarView alloc] initWithFrame:NSMakeRect(12, 66, 344, 10)];
-        bar.accent = PZAccent(PZAccentCPU); [card addSubview:bar];
-        NSTextField *minL = PZAddLabel(card, NSMakeRect(12, 78, 160, 13), @"", PZDigits(9.0, NSFontWeightRegular), PZTertiaryText());
-        NSTextField *maxL = PZAddRightLabel(card, NSMakeRect(196, 78, 160, 13), @"", PZDigits(9.0, NSFontWeightRegular), PZTertiaryText());
+        cap.frame = NSMakeRect(12, 6, 120, 12);
+        [card addSubview:cap];
+        NSTextField *sub = PZAddRightLabel(card, NSMakeRect(120, 6, 236, 12), @"", PZDigits(9.0, NSFontWeightRegular), PZSecondaryText());
+        [card addSubview:sub];
+        NSTextField *actual = PZAddLabel(card, NSMakeRect(12, 19, 220, 24), @"—", PZDigits(19.0, NSFontWeightSemibold), NSColor.labelColor);
+        [card addSubview:actual];
+        PZRangeBarView *bar = [[PZRangeBarView alloc] initWithFrame:NSMakeRect(12, 46, 344, 8)];
+        bar.accent = PZAccent(PZAccentCPU);
+        [card addSubview:bar];
         NSSegmentedControl *seg = [NSSegmentedControl segmentedControlWithLabels:@[PZLoc(@"fan.auto"), PZLoc(@"fan.quiet"), PZLoc(@"fan.balanced"), PZLoc(@"fan.max")]
             trackingMode:NSSegmentSwitchTrackingSelectOne target:target action:@selector(fanPresetClicked:)];
-        seg.frame = NSMakeRect(12, 94, 306, 20); seg.tag = i; seg.selectedSegment = -1; seg.font = PZText(10.5, NSFontWeightMedium);
-        seg.accessibilityLabel = PZLocFormat(@"fans", i + 1); [card addSubview:seg];
-        [fanCards addObject:card]; [fanCapLabels addObject:cap]; [fanActualLabels addObject:actual];
-        [fanSubLabels addObject:sub]; [fanBars addObject:bar]; [fanControls addObject:seg]; [fanMinLabels addObject:minL]; [fanMaxLabels addObject:maxL];
+        seg.frame = NSMakeRect(12, 61, 344, 21);
+        seg.tag = i; seg.selectedSegment = -1; seg.font = PZText(10.0, NSFontWeightMedium);
+        seg.accessibilityLabel = PZLocFormat(@"fans", i + 1);
+        [card addSubview:seg];
+        [fanCards addObject:card]; [fanActualLabels addObject:actual]; [fanSubLabels addObject:sub];
+        [fanBars addObject:bar]; [fanControls addObject:seg];
     }
-
-    NSMutableArray<NSTextField *> *gridVals = PZAddMetricGrid(page, 376, 102, @"detail.cap.sensors", PZDetailFooterLabelKeys(8), 4);
-    PZCardView *smcCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 486, 368, 146)];
-    [page addSubview:smcCard];
-    NSTextField *smcCap = PZCaptionLabel(PZLoc(@"smc.sensors"), nil);
-    smcCap.frame = NSMakeRect(12, 6, 300, 14); [smcCard addSubview:smcCap];
-    NSMutableArray<NSTextField *> *smcNames = [NSMutableArray array];
-    NSMutableArray<NSTextField *> *smcVals = [NSMutableArray array];
-    for (int i = 0; i < 9; i++) {
-        int col = i % 3, row = i / 3;
-        CGFloat x = 12 + col * 118;
-        CGFloat y = 26 + row * 38;
-        NSTextField *nl = PZAddLabel(smcCard, NSMakeRect(x, y, 112, 10), @"", PZText(8.0, NSFontWeightSemibold), PZTertiaryText());
-        NSTextField *vl = PZAddLabel(smcCard, NSMakeRect(x, y + 11, 112, 16), @"—", PZDigits(11.5, NSFontWeightSemibold), NSColor.labelColor);
-        [smcNames addObject:nl]; [smcVals addObject:vl];
-    }
-    (void)fanCapLabels;
+    NSTextField *fanStatusLabel = PZAddLabel(page, NSMakeRect(12, 600, 344, 14), @"", PZText(9.5, NSFontWeightMedium), PZSecondaryText());
+    fanStatusLabel.alignment = NSTextAlignmentCenter;
 
     *outApply = ^(NSDictionary *snap) {
-        NSDictionary *s = PZDict(snap, @"sensors"), *power = PZDict(snap, @"power");
-        double cpuT = PZDetailTemp(snap, @"cpu"), gpuT = PZDetailTemp(snap, @"gpu");
-        BOOL haveTemps = cpuT > -100.0 || gpuT > -100.0;
-        cpuTempRing.hidden = !haveTemps; gpuTempRing.hidden = !haveTemps; tempNote.hidden = haveTemps;
-        if (haveTemps) {
-            cpuTempRing.progress = cpuT > -100.0 ? MAX(0.0, MIN(1.0, cpuT / 100.0)) : 0.0;
-            cpuTempRing.valueText = cpuT > -100.0 ? PZFormatTemp(cpuT, NO) : @"—";
-            gpuTempRing.progress = gpuT > -100.0 ? MAX(0.0, MIN(1.0, gpuT / 100.0)) : 0.0;
-            gpuTempRing.valueText = gpuT > -100.0 ? PZFormatTemp(gpuT, NO) : @"—";
+        NSDictionary *s = PZDict(snap, @"sensors");
+        NSArray *rows = PZArr(s, @"temp_rows");
+        NSInteger visible = MIN((NSInteger)rows.count, maxRows);
+        for (NSInteger i = 0; i < maxRows; i++) {
+            BOOL show = i < visible && [rows[(NSUInteger)i] isKindOfClass:NSDictionary.class];
+            rowNames[(NSUInteger)i].hidden = !show;
+            rowVals[(NSUInteger)i].hidden = !show;
+            ((PZTinyRingView *)rowRings[(NSUInteger)i]).hidden = !show;
+            if (show) {
+                NSDictionary *t = rows[(NSUInteger)i];
+                double c = PZNum(t, @"celsius");
+                NSString *name = PZSensorRowName(t);
+                rowNames[(NSUInteger)i].stringValue = name;
+                rowVals[(NSUInteger)i].stringValue = PZFormatTempShort(c);
+                PZTinyRingView *ring = rowRings[(NSUInteger)i];
+                ring.progress = MAX(0.03, MIN(1.0, c / 100.0));
+                ring.accent = c >= 88.0 ? PZAccent(PZAccentTemperature) : (c >= 78.0 ? [NSColor systemOrangeColor] : PZSensorCoolColor());
+                ring.accessibilityLabel = name;
+                ring.accessibilityValue = PZFormatTemp(c, YES);
+            }
         }
+        CGFloat tempH = visible > 0 ? (36.0 + visible * rowH) : 64.0;
+        tempCard.frame = NSMakeRect(0, 0, 368, tempH);
+        emptyLabel.hidden = visible > 0;
         NSArray *fans = PZArr(s, @"fans");
         BOOL canControl = PZBool(s, @"can_control");
+        CGFloat y = tempH + 10.0;
         for (int i = 0; i < 2; i++) {
             PZCardView *card = fanCards[i];
             if (i < (int)fans.count && [fans[i] isKindOfClass:NSDictionary.class]) {
-                NSDictionary *f = fans[i]; card.hidden = NO;
+                NSDictionary *f = fans[i];
+                card.hidden = NO;
+                card.frame = NSMakeRect(0, y, 368, 88);
+                y += 96.0;
                 double actual = PZNum(f, @"actual"), target = PZNum(f, @"target"), mn = PZNum(f, @"min"), mx = PZNum(f, @"max");
                 fanActualLabels[i].stringValue = PZFormatRPM(actual);
                 fanSubLabels[i].stringValue = [NSString stringWithFormat:@"%@ · %@", PZLocFormat(@"fan.target", (int)round(target)), PZLocFormat(@"fan.range", (int)round(mn), (int)round(mx))];
-                PZRangeBarView *bar = fanBars[i]; bar.minValue = mn; bar.maxValue = mx; bar.actual = actual; bar.target = target; bar.needsDisplay = YES;
-                ((NSTextField *)fanMinLabels[i]).stringValue = PZFormatRPM(mn);
-                ((NSTextField *)fanMaxLabels[i]).stringValue = PZFormatRPM(mx);
-                NSSegmentedControl *seg = fanControls[i]; seg.enabled = canControl; seg.alphaValue = canControl ? 1.0 : 0.55;
-            } else { card.hidden = YES; }
-        }
-        PZApplyMetricValues(gridVals, PZDetailFooterValues(8, snap));
-        NSArray *smcTemps = PZArr(s, @"smc_temps");
-        for (int i = 0; i < 9; i++) {
-            if (i < (int)smcTemps.count && [smcTemps[i] isKindOfClass:NSDictionary.class]) {
-                NSDictionary *t = smcTemps[i];
-                smcNames[i].stringValue = [PZStr(t, @"label") uppercaseString];
-                smcVals[i].stringValue = PZFormatTemp(PZNum(t, @"celsius"), NO);
-                smcNames[i].hidden = NO; smcVals[i].hidden = NO;
+                PZRangeBarView *bar = fanBars[i];
+                bar.minValue = mn; bar.maxValue = mx; bar.actual = actual; bar.target = target;
+                bar.accessibilityLabel = PZLocFormat(@"fans", i + 1);
+                bar.accessibilityValue = @(actual);
+                bar.needsDisplay = YES;
+                NSSegmentedControl *seg = fanControls[i];
+                seg.enabled = canControl;
+                seg.alphaValue = canControl ? 1.0 : 0.55;
             } else {
-                smcNames[i].hidden = YES; smcVals[i].hidden = YES;
+                card.hidden = YES;
             }
         }
-        if (smcTemps.count == 0) {
-            smcNames[0].hidden = NO; smcNames[0].stringValue = @"—";
-            smcVals[0].hidden = YES;
-        }
+        fanStatusLabel.frame = NSMakeRect(12, MIN(616.0, y + 4.0), 344, 14);
         NSString *fanKey = PZStr(s, @"status_key");
         fanStatusLabel.stringValue = fanKey.length > 0 ? PZLoc(fanKey) : @"";
         BOOL warn = [fanKey isEqualToString:@"fan.auth_needed"] || [fanKey isEqualToString:@"fan.write_failed"];
@@ -4821,7 +4911,9 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 
 static NSString *PZEmbeddedChangelog(void) {
     if (PZIsHungarian()) {
-        return @"## Prism 1.2.0\n"
+        return @"## Prism 1.3.0\n"
+               "- Érzékelők: a Részletes Érzékelők oldal névvel ellátott hőmérséklet-sorokat mutat mini ring-mérőkkel — CPU E/P-magok, Grafika, Apple SSD, Légáram, Memória, Wi-Fi és Akkumulátor, ha a hardver kínálja —, valamint kompakt ventilátorvezérlést.\n\n"
+               "## Prism 1.2.0\n"
                "- Menüsáv-témák a Beállítások → Megjelenés alatt: Glass, OLED (feketébe olvadó, majdnem fekete kapszula), Grafit és Keret nélküli.\n"
                "- A témák azonnal újrarajzolják a kapszulát, és minden modul-, címke- és grafikonkombinációval működnek.\n\n"
                "## Prism 1.1.2\n"
@@ -4844,7 +4936,9 @@ static NSString *PZEmbeddedChangelog(void) {
                "## Prism 1.0.0\n"
                "- Első nyilvános kiadás: 13 oldal, valós előzménygrafikonok, iStat-stílusú hover kártya, Liquid Glass panel és univerzális arm64 + x86_64 build.\n";
     }
-    return @"## Prism 1.2.0\n"
+    return @"## Prism 1.3.0\n"
+           "- Sensors: the Detailed Sensors page now shows named temperature rows with mini ring gauges — per-core CPU Efficiency/Performance sensors, Graphics, Apple SSD, Airflow, Memory, Wi-Fi and Battery when the hardware exposes them — plus compact fan controls.\n\n"
+           "## Prism 1.2.0\n"
            "- Menu bar themes under Settings → Appearance: Glass, OLED (a near-black capsule that blends into a black menu bar), Graphite and Bare.\n"
            "- Each theme redraws the capsule immediately and works with every module, label and graph combination.\n\n"
            "## Prism 1.1.2\n"

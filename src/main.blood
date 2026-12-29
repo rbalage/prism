@@ -59,6 +59,17 @@ priv fn fan_status_key(smc: u32, fans: Vec<FanReading>) -> str {
     "fan.ready".clone()
 }
 
+priv fn smc_temp_snapshots(rows: Vec<SmcTempRow>) -> Vec<TempSnapshot> {
+    let out: Vec<TempSnapshot> = []
+    for r in rows {
+        out.push(TempSnapshot {
+            label: r.kind.clone(), celsius: r.celsius.to_f64(),
+            kind: r.kind.clone(), index: r.index,
+        })
+    }
+    out
+}
+
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock } {
     provide {
         MacSys, HostStats, procs.SystemProcs, UiSys, SmcSys, std.sys.SystemFs, std.sys.SystemProcess,
@@ -106,6 +117,8 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
         let fan_can_control: bool = smc != 0u32 && fans.len() > 0u64
         let smc_thermal: SmcThermal = smc_read_thermal(smc)
         let smc_power: SmcPower = smc_read_power(smc)
+        let smc_temp_rows: Vec<TempSnapshot> = smc_temp_snapshots(smc_read_temperature_rows(
+            smc, sys.host.cpu_brand.clone(), smc_thermal.cpu_avg, smc_thermal.gpu_avg))
         let smc_last_ns: u64 = 0u64
         let power: Option<PowerSample> = .None
         let fan_touched: bool = false
@@ -172,6 +185,8 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                         smc_last_ns = now
                         smc_thermal = smc_read_thermal(smc)
                         smc_power = smc_read_power(smc)
+                        smc_temp_rows = smc_temp_snapshots(smc_read_temperature_rows(
+                            smc, sys.host.cpu_brand.clone(), smc_thermal.cpu_avg, smc_thermal.gpu_avg))
                     }
                     dirty = true
                 }
@@ -256,7 +271,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                 }
                 let snap: UiSnapshot = build_snapshot(
                     sys.clone(), gpu.clone(), snapshot_power, battery.clone(),
-                    power_source, smc_thermal.clone(), smc_power.clone(),
+                    power_source, smc_thermal.clone(), smc_power.clone(), smc_temp_rows.clone(),
                     fans.clone(), smc != 0u32, fan_key.clone(), fan_can_control,
                     probe.status_key.clone(), weather_probe.data.clone(), smart_key.clone(), bt.clone(),
                     rule_rows.clone(), fired_alerts.clone(),

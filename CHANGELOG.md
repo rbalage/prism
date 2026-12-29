@@ -1,5 +1,10 @@
 # Changelog
 
+## Prism 1.3.0 — 2026-12-29
+
+- **Temperature list:** the Detailed Sensors page now leads with an iStat-style temperature list with a mini ring gauge per row: Airflow, per-core CPU Efficiency/Performance sensors (curated SMC key groups per Apple Silicon family), Graphics, Apple SSD, Memory, Wi-Fi and Battery whenever the hardware exposes them. Only live sensors become rows, so a 12-core M4 Max shows 12 Performance Core rows while a base M4 shows fewer.
+- **Compact fan cards:** RPM, target/range summary, range bar and Auto / Quiet / Balanced / Max controls sit below the temperature list.
+
 ## Prism 1.2.0 — 2026-12-29
 
 - **Menu bar themes:** Settings → Appearance now offers four capsule themes: **Glass** (the default adaptive frosted capsule), **OLED** (a near-black capsule with a hairline rim that blends into a black OLED menu bar), **Graphite** (an opaque dark capsule) and **Bare** (no capsule; text and sparklines follow the menu bar's own colour). Themes apply immediately to every module, label and graph combination.

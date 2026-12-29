@@ -17,6 +17,8 @@ pub shareable extern service SmcSys {
     priv fn read_thermal(handle: u32, @ptr mut summary: [f32], @ptr mut values: [f32], @ptr mut names: [u8], max_sensors: i32) -> i32 = "prism_smc_read_thermal";
     @target(os: "macos")
     priv fn read_power(handle: u32, @ptr mut out: [f32], max_values: i32) -> i32 = "prism_smc_read_power";
+    @target(os: "macos")
+    priv fn read_temp_rows(handle: u32, family: i32, gpu_avg: f32, @ptr mut kinds: [i32], @ptr mut indices: [i32], @ptr mut values: [f32], max_rows: i32) -> i32 = "prism_smc_read_temp_rows";
 }
 
 pub struct SmcSensor {
@@ -83,4 +85,54 @@ pub fn smc_read_power(handle: u32) -> SmcPower needs { SmcSys } {
         adapter_v: vec[2], adapter_a: vec[3],
         mem_w: vec[4], heat_w: vec[5],
     }
+}
+
+pub struct SmcTempRow {
+    pub kind: str = "",
+    pub index: u32 = 0u32,
+    pub celsius: f32 = -1000.0f32,
+}
+
+/// Maps the marketing chip name ("Apple M4 Max") to the sensor table family.
+pub fn smc_temp_family(brand: str) -> i32 {
+    if brand.contains("M1") { return 1i32 }
+    if brand.contains("M2") { return 2i32 }
+    if brand.contains("M3") { return 3i32 }
+    if brand.contains("M4") { return 4i32 }
+    if brand.contains("M5") { return 5i32 }
+    0i32
+}
+
+/// Curated, friendly-name temperature rows from SMC (per-core CPU sensors,
+/// GPU average, internal SSD, memory, airflow, Wi-Fi). Falls back to the CPU
+/// average row when no curated core sensor is live (e.g. Intel or unknown SoCs).
+pub fn smc_read_temperature_rows(handle: u32, brand: str, cpu_avg: f32, gpu_avg: f32) -> Vec<SmcTempRow> needs { SmcSys } {
+    let rows: Vec<SmcTempRow> = []
+    if handle == 0u32 { return rows }
+    let kinds_vec: Vec<i32> = Vec.filled<i32>(32u64, 0i32)
+    let idx_vec: Vec<i32> = Vec.filled<i32>(32u64, 0i32)
+    let val_vec: Vec<f32> = Vec.filled<f32>(32u64, 0.0f32)
+    let kinds: [i32] = kinds_vec.slice_mut(0u64, 32u64)
+    let indices: [i32] = idx_vec.slice_mut(0u64, 32u64)
+    let values: [f32] = val_vec.slice_mut(0u64, 32u64)
+    let count: i32 = SmcSys.read_temp_rows(handle, smc_temp_family(brand), gpu_avg, mut kinds, mut indices, mut values, 32i32)
+    let n: u64 = if count <= 0i32 { 0u64 } else if count.to_u64() > 32u64 { 32u64 } else { count.to_u64() }
+    let has_cpu: bool = false
+    for i in 0..n {
+        let k: i32 = kinds_vec[i]
+        let kind: str = if k == 1i32 { "cpu.e".clone() }
+            else if k == 2i32 { "cpu.p".clone() }
+            else if k == 3i32 { "gpu".clone() }
+            else if k == 4i32 { "ssd".clone() }
+            else if k == 5i32 { "memory".clone() }
+            else if k == 6i32 { "airflow".clone() }
+            else if k == 7i32 { "wifi".clone() }
+            else { "sensor".clone() }
+        if k == 1i32 || k == 2i32 { has_cpu = true }
+        rows.push(SmcTempRow { kind, index: idx_vec[i].to_u32(), celsius: val_vec[i] })
+    }
+    if !has_cpu && cpu_avg > -100.0f32 {
+        rows.push(SmcTempRow { kind: "cpu".clone(), index: 0u32, celsius: cpu_avg })
+    }
+    rows
 }

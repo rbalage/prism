@@ -143,6 +143,8 @@ pub struct FanSnapshot {
 pub struct TempSnapshot {
     pub label: str = "",
     pub celsius: f64 = 0.0,
+    pub kind: str = "",
+    pub index: u32 = 0u32,
 }
 
 @derive(std.Json)
@@ -151,6 +153,7 @@ pub struct SensorsSnapshot {
     pub fans: Vec<FanSnapshot> = [],
     pub temps: Vec<TempSnapshot> = [],
     pub smc_temps: Vec<TempSnapshot> = [],
+    pub temp_rows: Vec<TempSnapshot> = [],
     pub status_key: str = "",
     pub can_control: bool = false,
 }
@@ -282,6 +285,7 @@ fn f64_list(v: Vec<f32>) -> Vec<f64> {
 pub fn build_snapshot(
     sys: SystemData, gpu: GpuData, power: Option<PowerSample>, battery: BatteryData,
     power_source: str, smc_thermal: SmcThermal, smc_power: SmcPower,
+    smc_temp_rows_arg: Vec<TempSnapshot>,
     fans: Vec<FanReading>, smc_open: bool, fan_status_key: str, fan_can_control: bool,
     power_status_key: str, weather: WeatherData, smart_key: str, bt: Vec<BtDevice>,
     rules: Vec<RuleStatus>, fired: Vec<RuleEvent>,
@@ -336,9 +340,17 @@ pub fn build_snapshot(
         }
         if direct.len() > 0u64 { temps = direct }
     }
-    let smc_temp_rows: Vec<TempSnapshot> = []
+    let raw_smc_temp_rows: Vec<TempSnapshot> = []
     for s in smc_thermal.sensors.clone() {
-        smc_temp_rows.push(TempSnapshot { label: s.name.clone(), celsius: s.value.to_f64() })
+        raw_smc_temp_rows.push(TempSnapshot { label: s.name.clone(), celsius: s.value.to_f64() })
+    }
+    let cooked_temp_rows: Vec<TempSnapshot> = []
+    for r in smc_temp_rows_arg.clone() { cooked_temp_rows.push(r.clone()) }
+    if battery.present && battery.temperature_c > 0.0 {
+        cooked_temp_rows.push(TempSnapshot {
+            label: "battery".clone(), celsius: battery.temperature_c,
+            kind: "battery".clone(), index: 0u32,
+        })
     }
     let fan_rows: Vec<FanSnapshot> = []
     for f in fans.clone() {
@@ -408,7 +420,8 @@ pub fn build_snapshot(
             bt: bt_rows,
         },
         sensors: SensorsSnapshot {
-            smc_open, fans: fan_rows, temps, smc_temps: smc_temp_rows, status_key: fan_status_key.clone(),
+            smc_open, fans: fan_rows, temps, smc_temps: raw_smc_temp_rows, temp_rows: cooked_temp_rows,
+            status_key: fan_status_key.clone(),
             can_control: fan_can_control && fans.len() > 0u64,
         },
         power: PowerSnapshot {
@@ -458,7 +471,7 @@ test "snapshot encodes to json with every section" {
     h.push_system(sys.clone())
     let snap: UiSnapshot = build_snapshot(
         sys, GpuData {}, .None, BatteryData { present: false, on_ac: true },
-        "".clone(), SmcThermal {}, SmcPower {}, [], false,
+        "".clone(), SmcThermal {}, SmcPower {}, [], [], false,
         "fan.unsupported".clone(), false, "macmon.missing".clone(),
         WeatherData {}, "smart.verified".clone(), [], [], [], "203.0.113.5".clone(), 12.5, "net.online".clone(), h, false,
         UpdateData {},
@@ -476,6 +489,7 @@ test "snapshot encodes to json with every section" {
     assert text.contains("\"gpu\":")
     assert text.contains("\"battery\":")
     assert text.contains("\"sensors\":")
+    assert text.contains("\"temp_rows\":[]")
     assert text.contains("\"power\":")
     assert text.contains("\"weather\":")
     assert text.contains("\"smart_key\":\"smart.verified\"")
