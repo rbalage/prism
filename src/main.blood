@@ -148,21 +148,24 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                     probe.start_job(now)
                     dirty = true
                 }
-                if weather_last_ns == 0u64 || now >= weather_last_ns.saturating_add(600_000_000_000u64) {
+                // Pages hidden in Settings → Pages skip their external network probes.
+                // Bit 10 = Weather, bit 5 = Network (see PZTabKeys).
+                let hidden: u64 = pages_hidden_mask()
+                if (hidden & (1u64 << 10u64)) == 0u64 && (weather_last_ns == 0u64 || now >= weather_last_ns.saturating_add(600_000_000_000u64)) {
                     weather_last_ns = now
                     weather_probe.start_job(now)
                     dirty = true
                 }
-                if smart_last_ns == 0u64 || now >= smart_last_ns.saturating_add(300_000_000_000u64) {
+                if (hidden & (1u64 << 4u64)) == 0u64 && (smart_last_ns == 0u64 || now >= smart_last_ns.saturating_add(300_000_000_000u64)) {
                     smart_last_ns = now
                     smart_probe.start_job(now)
                 }
-                if bt_last_ns == 0u64 || now >= bt_last_ns.saturating_add(30_000_000_000u64) {
+                if (hidden & (1u64 << 7u64)) == 0u64 && (bt_last_ns == 0u64 || now >= bt_last_ns.saturating_add(30_000_000_000u64)) {
                     bt_last_ns = now
                     bt = bluetooth_devices()
                     dirty = true
                 }
-                if net_last_ns == 0u64 || now >= net_last_ns.saturating_add(300_000_000_000u64) {
+                if (hidden & (1u64 << 5u64)) == 0u64 && (net_last_ns == 0u64 || now >= net_last_ns.saturating_add(300_000_000_000u64)) {
                     net_last_ns = now
                     net_probe.start_job(now)
                     dirty = true

@@ -84,6 +84,46 @@ priv struct WmResponse {
     @std.Json(default: true) daily: WmDaily,
 }
 
+@derive(std.Default, std.Json)
+priv struct GeoPlace {
+    @std.Json(default: true) name: str,
+    @std.Json(default: true) latitude: f64,
+    @std.Json(default: true) longitude: f64,
+}
+
+@derive(std.Default, std.Json)
+priv struct GeoResponse {
+    @std.Json(default: true) results: Vec<GeoPlace>,
+}
+
+fn pad4(v: u64) -> str {
+    if v < 10u64 { "000${v}" } else if v < 100u64 { "00${v}" } else if v < 1000u64 { "0${v}" } else { "${v}" }
+}
+
+/// Formats a coordinate with four decimals for the forecast URL.
+pub fn coord_text(v: f64) -> str {
+    let scaled: f64 = v * 10000.0
+    let rounded: i64 = if scaled >= 0.0 { (scaled + 0.5).to_i64() } else { (scaled - 0.5).to_i64() }
+    let neg: bool = rounded < 0
+    let a: u64 = if neg { (0i64 - rounded).to_u64() } else { rounded.to_u64() }
+    let whole: u64 = a / 10000u64
+    let frac: u64 = a % 10000u64
+    let sign: str = if neg { "-" } else { "" }
+    "${sign}${whole}.${pad4(frac)}"
+}
+
+/// Parses the Open-Meteo geocoding response: first result -> (name, lat, lon).
+pub fn geo_parse(text: str) -> Option<(str, str, str)> {
+    let trimmed: str = text.trim()
+    if !trimmed.starts_with("{") { return .None }
+    let r: GeoResponse = try { std.json.decode<GeoResponse>(trimmed)? } catch { std.json.Bad { .. } => return .None }
+    if r.results.len() == 0u64 { return .None }
+    let p: GeoPlace = r.results[0]
+    if p.latitude < -90.0 || p.latitude > 90.0 || p.longitude < -180.0 || p.longitude > 180.0 { return .None }
+    let name: str = if p.name.len() > 0u64 { p.name.clone() } else { "Custom".clone() }
+    .Some((name, coord_text(p.latitude), coord_text(p.longitude)))
+}
+
 /// Synodic month (days) and the epoch of a known new moon (2000-01-06 18:14 UTC)
 /// expressed as days since the Unix epoch.
 const SYNODIC_DAYS: f64 = 29.530588853
@@ -193,6 +233,7 @@ pub struct WeatherProbe {
     pub child: Option<std.sys.IoChild> = .None,
     pub buf: std.bytes.Bytes = std.bytes.Bytes.new(),
     pub pending: bool = false,
+    pub geocoding: bool = false,
     pub started_ns: u64 = 0u64,
     pub data: WeatherData = WeatherData {},
     pub last_ok_ns: u64 = 0u64,
@@ -202,22 +243,33 @@ pub struct WeatherProbe {
 }
 
 pub fn WeatherProbe.new() -> WeatherProbe {
-    WeatherProbe { child: .None, buf: std.bytes.Bytes.new(), pending: false, started_ns: 0u64, data: WeatherData {}, last_ok_ns: 0u64, site_name: "Budapest".clone(), site_lat: "47.4979".clone(), site_lon: "19.0402".clone() }
+    WeatherProbe { child: .None, buf: std.bytes.Bytes.new(), pending: false, geocoding: false, started_ns: 0u64, data: WeatherData {}, last_ok_ns: 0u64, site_name: "Budapest".clone(), site_lat: "47.4979".clone(), site_lon: "19.0402".clone() }
 }
 
+/// Parses "Name|latitude|longitude"; an empty latitude/longitude requests
+/// geocoding of the name through Open-Meteo.
 fn load_site(mut p: WeatherProbe) needs { HostStats } {
     let spec: str = weather_site()
-    let parts: Vec<str> = spec.split("|")
-    if parts.len() >= 3u64 {
-        p.site_name = parts[0].clone()
-        p.site_lat = parts[1].clone()
-        p.site_lon = parts[2].clone()
+    let s1: u64 = try { spec.find("|")? } catch { std.NotFound { .. } => spec.len() }
+    if s1 >= spec.len() {
+        p.site_name = if spec.len() > 0u64 { spec.clone() } else { "Budapest".clone() }
+        p.site_lat = "".clone()
+        p.site_lon = "".clone()
+        return
+    }
+    let rest: str = spec[s1 + 1u64..].clone()
+    let s2: u64 = try { rest.find("|")? } catch { std.NotFound { .. } => rest.len() }
+    p.site_name = if s1 > 0u64 { spec[0..s1].clone() } else { "Custom".clone() }
+    if s2 < rest.len() {
+        p.site_lat = rest[0..s2].clone()
+        p.site_lon = rest[s2 + 1u64..].clone()
+    } else {
+        p.site_lat = rest.clone()
+        p.site_lon = "".clone()
     }
 }
 
-pub fn WeatherProbe.start_job(mut p: WeatherProbe, now_ns: u64) needs { std.sys.Process, HostStats } {
-    load_site(mut p)
-    if p.pending { return }
+fn start_forecast(mut p: WeatherProbe, now_ns: u64) needs { std.sys.Process } {
     let url: str = weather_url(p.site_lat.clone(), p.site_lon.clone())
     let cmd: std.sys.Command = std.sys.Command {
         program: "/usr/bin/curl", args: ["-sS", "--max-time", "8", url], cwd: "/", stdout: .Capture, stderr: .Null, timeout_ns: 0u64,
@@ -234,8 +286,48 @@ pub fn WeatherProbe.start_job(mut p: WeatherProbe, now_ns: u64) needs { std.sys.
     match move old { .Some(o) => o.abort(), .None => () }
     p.buf = std.bytes.Bytes.new()
     p.pending = true
+    p.geocoding = false
     p.started_ns = now_ns
     p.data.status_key = "weather.loading".clone()
+}
+
+fn start_geocode(mut p: WeatherProbe, now_ns: u64) needs { std.sys.Process } {
+    let name: str = if p.site_name.len() > 0u64 { p.site_name.clone() } else { "Budapest".clone() }
+    let cmd: std.sys.Command = std.sys.Command {
+        program: "/usr/bin/curl",
+        args: ["-sS", "--max-time", "8", "--get", "--data-urlencode", "name=${name}", "https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json"],
+        cwd: "/", stdout: .Capture, stderr: .Null, timeout_ns: 0u64,
+    }
+    let child: std.sys.IoChild = try {
+        std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+    } catch {
+        std.sys.IoError { .. } => {
+            p.data.status_key = "weather.error".clone()
+            return
+        }
+    }
+    let old: Option<std.sys.IoChild> = std.mem.replace(mut p.child, .Some(child))
+    match move old { .Some(o) => o.abort(), .None => () }
+    p.buf = std.bytes.Bytes.new()
+    p.pending = true
+    p.geocoding = true
+    p.started_ns = now_ns
+    p.data.status_key = "weather.loading".clone()
+}
+
+pub fn WeatherProbe.start_job(mut p: WeatherProbe, now_ns: u64) needs { std.sys.Process, HostStats } {
+    load_site(mut p)
+    if p.pending {
+        let old: Option<std.sys.IoChild> = std.mem.take(mut p.child)
+        match move old { .Some(o) => o.abort(), .None => () }
+        p.pending = false
+        p.geocoding = false
+    }
+    if p.site_lat.len() == 0u64 || p.site_lon.len() == 0u64 {
+        start_geocode(mut p, now_ns)
+    } else {
+        start_forecast(mut p, now_ns)
+    }
 }
 
 pub fn WeatherProbe.poll(mut p: WeatherProbe, now_ns: u64, now_unix: u64) needs { std.sys.Process } {
@@ -246,8 +338,36 @@ pub fn WeatherProbe.poll(mut p: WeatherProbe, now_ns: u64, now_unix: u64) needs 
     let n: u64 = try { c.read_stdout_within(mut chunk, 0u64)? } catch { std.sys.IoError { .. } => 0u64 }
     if n > 0u64 { p.buf.push_bytes(chunk.view_of()) }
     let text: str = std.text.from_utf8_lossy(p.buf.view_of())
-    let parsed: Option<WeatherData> = if p.buf.len() > 0u64 { weather_parse(text, now_unix) } else { .None }
     let timed_out: bool = now_ns > p.started_ns.saturating_add(11_000_000_000u64)
+    if p.geocoding {
+        let geo: Option<(str, str, str)> = if p.buf.len() > 0u64 { geo_parse(text) } else { .None }
+        match geo {
+            .Some(found) => {
+                p.site_name = found.0
+                p.site_lat = found.1
+                p.site_lon = found.2
+                p.geocoding = false
+                p.pending = false
+                p.buf = std.bytes.Bytes.new()
+                c.abort()
+                start_forecast(mut p, now_ns)
+            }
+            .None => {
+                if timed_out {
+                    p.pending = false
+                    p.geocoding = false
+                    p.data.status_key = if p.data.available { "weather.stale".clone() } else { "weather.error".clone() }
+                    p.buf = std.bytes.Bytes.new()
+                    c.abort()
+                } else {
+                    let old: Option<std.sys.IoChild> = std.mem.replace(mut p.child, .Some(c))
+                    match move old { .Some(o) => o.abort(), .None => () }
+                }
+            }
+        }
+        return
+    }
+    let parsed: Option<WeatherData> = if p.buf.len() > 0u64 { weather_parse(text, now_unix) } else { .None }
     match parsed {
         .Some(w) => {
             p.data = w
@@ -298,6 +418,21 @@ test "weather parse from open-meteo sample with hourly and daily" {
     assert w.daily[3].low_c == -4.0
     assert w.moon_illum >= 0.0 && w.moon_illum <= 100.0
     assert weather_parse("nope", 0u64) is .None
+}
+
+test "geocoding response parses and coordinates format" {
+    let sample: str = "{\"results\":[{\"name\":\"Szeged\",\"latitude\":46.253,\"longitude\":20.14824}]}"
+    let g: Option<(str, str, str)> = geo_parse(sample)
+    assert g is .Some(_)
+    if g is .Some(found) {
+        assert found.0 == "Szeged"
+        assert found.1 == "46.2530"
+        assert found.2 == "20.1482"
+    }
+    assert geo_parse("{\"results\":[]}") is .None
+    assert geo_parse("nope") is .None
+    assert coord_text(-0.1278) == "-0.1278"
+    assert coord_text(0.0) == "0.0000"
 }
 
 test "moon phase cycle" {

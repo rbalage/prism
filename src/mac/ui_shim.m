@@ -12,6 +12,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+int prism_weather_site(char *out, size_t cap);
+int prism_hidden_pages_mask(void);
+
 #pragma mark - Localization
 
 static BOOL PZIsHungarian(void);
@@ -99,7 +102,7 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"sunrise": @"Sunrise", @"sunset": @"Sunset", @"moon": @"Moon", @"moon.illum": @"%@ illuminated",
             @"weather.unavailable": @"Weather unavailable", @"weather.idle": @"Waiting for weather data",
             @"weather.loading": @"Fetching forecast…", @"weather.error": @"Could not fetch the forecast",
-            @"weather.stale": @"Showing last forecast", @"weather.ok": @"Open-Meteo · Budapest",
+            @"weather.stale": @"Showing last forecast", @"weather.ok": @"Open-Meteo",
             @"wmo.clear": @"Clear sky", @"wmo.partly": @"Partly cloudy", @"wmo.overcast": @"Overcast",
             @"wmo.fog": @"Fog", @"wmo.drizzle": @"Drizzle", @"wmo.rain": @"Rain", @"wmo.snow": @"Snow",
             @"wmo.showers": @"Rain showers", @"wmo.snow_showers": @"Snow showers", @"wmo.storm": @"Thunderstorm",
@@ -136,7 +139,7 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"rule.cpu.desc.fmt": @"Above %@ for %llu s", @"rule.mem.desc.fmt": @"Warning or critical for %llu s",
             @"rule.disk.desc.fmt": @"Less than %@ free for %llu s", @"rule.bat.desc.fmt": @"Below %@ while discharging for %llu s",
             @"rule.temp.desc.fmt": @"%@ or higher for %llu s",
-            @"weather.location": @"Weather Location", @"rules.menu": @"Rules",
+            @"weather.location": @"Weather Location", @"weather.custom.menu": @"Custom Location…", @"weather.custom.title": @"Weather Location", @"weather.custom.hint": @"Enter a city name (e.g. Szeged) or coordinates (lat, lon).", @"weather.custom.placeholder": @"City or 47.4979, 19.0402", @"common.ok": @"OK", @"common.cancel": @"Cancel", @"pages": @"Pages", @"rules.menu": @"Rules",
             @"rule.thr.cpu": @"CPU threshold", @"rule.thr.disk": @"Disk free threshold",
             @"rule.thr.battery": @"Battery threshold", @"rule.thr.temp": @"Temperature threshold",
             @"rule.thr.cooldown": @"Cooldown", @"rule.minutes": @"%d min", @"menubar": @"Menu Bar",
@@ -224,7 +227,7 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"sunrise": @"Napkelte", @"sunset": @"Napnyugta", @"moon": @"Hold", @"moon.illum": @"%@ megvilágítva",
             @"weather.unavailable": @"Nincs időjárásadat", @"weather.idle": @"Várakozás időjárásadatra",
             @"weather.loading": @"Előrejelzés letöltése…", @"weather.error": @"Nem sikerült letölteni az előrejelzést",
-            @"weather.stale": @"Utolsó előrejelzés", @"weather.ok": @"Open-Meteo · Budapest",
+            @"weather.stale": @"Utolsó előrejelzés", @"weather.ok": @"Open-Meteo",
             @"wmo.clear": @"Derült", @"wmo.partly": @"Részben felhős", @"wmo.overcast": @"Borult",
             @"wmo.fog": @"Köd", @"wmo.drizzle": @"Szitálás", @"wmo.rain": @"Eső", @"wmo.snow": @"Hó",
             @"wmo.showers": @"Zápor", @"wmo.snow_showers": @"Hózápor", @"wmo.storm": @"Zivatar",
@@ -261,7 +264,7 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"rule.cpu.desc.fmt": @"%@ felett %llu mp-ig", @"rule.mem.desc.fmt": @"Figyelmeztetés vagy kritikus %llu mp-ig",
             @"rule.disk.desc.fmt": @"Kevesebb mint %@ szabad %llu mp-ig", @"rule.bat.desc.fmt": @"%@ alatt merüléskor %llu mp-ig",
             @"rule.temp.desc.fmt": @"%@ vagy magasabb %llu mp-ig",
-            @"weather.location": @"Időjárás helye", @"rules.menu": @"Szabályok",
+            @"weather.location": @"Időjárás helye", @"weather.custom.menu": @"Egyéni hely…", @"weather.custom.title": @"Időjárás helye", @"weather.custom.hint": @"Adj meg egy várost (pl. Szeged) vagy koordinátákat (szélesség, hosszúság).", @"weather.custom.placeholder": @"Város vagy 47.4979, 19.0402", @"common.ok": @"OK", @"common.cancel": @"Mégse", @"pages": @"Oldalak", @"rules.menu": @"Szabályok",
             @"rule.thr.cpu": @"CPU-küszöb", @"rule.thr.disk": @"Szabad lemez küszöb",
             @"rule.thr.battery": @"Akkumulátor küszöb", @"rule.thr.temp": @"Hőmérséklet küszöb",
             @"rule.thr.cooldown": @"Szünet", @"rule.minutes": @"%d perc", @"menubar": @"Menüsáv",
@@ -3026,6 +3029,14 @@ static PZPageView *PZBuildRules(PZApplyBlock *outApply) {
     return page;
 }
 
+static NSArray<NSString *> *PZTabSymbols(void) {
+    return @[@"square.grid.2x2", @"rectangle.stack", @"cpu", @"memorychip", @"internaldrive", @"network", @"display", @"battery.100", @"thermometer.medium", @"bolt.fill", @"cloud.sun.fill", @"clock", @"bell.badge"];
+}
+
+static NSArray<NSString *> *PZTabKeys(void) {
+    return @[@"overview", @"dashboard", @"cpu", @"memory", @"disk", @"network", @"gpu", @"battery", @"sensors", @"power", @"weather", @"clock", @"rules"];
+}
+
 #pragma mark - Controller
 
 static volatile sig_atomic_t pz_terminate_requested = 0;
@@ -3072,6 +3083,14 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 - (void)runSelfTest;
 - (BOOL)alertsEnabled;
 - (void)deliverAlertsFromSnapshot:(NSDictionary *)snap;
+- (void)weatherLocationMenu:(NSMenuItem *)sender;
+- (void)weatherCustomLocation:(id)sender;
+- (BOOL)parseCoordinateText:(NSString *)text lat:(double *)lat lon:(double *)lon;
+- (NSUInteger)storedHiddenMask;
+- (BOOL)pageHidden:(NSInteger)index;
+- (NSArray<NSNumber *> *)visiblePageIndexes;
+- (void)rebuildTabs;
+- (void)togglePageMenu:(NSMenuItem *)sender;
 - (void)applyHeader:(NSDictionary *)snap;
 - (void)applyVisiblePage;
 - (void)showPage:(NSInteger)index;
@@ -3139,6 +3158,7 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     NSTimeInterval _hoverCloseDeadline;
     BOOL _menuOpen;
     BOOL _hoverSuppress;
+    NSUInteger _hiddenMask;
 }
 
 - (instancetype)init {
@@ -3151,6 +3171,13 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
         _renderDir = [NSProcessInfo.processInfo.environment[@"PRISM_RENDER_DIR"] copy];
         NSString *delay = NSProcessInfo.processInfo.environment[@"PRISM_RENDER_DELAY"];
         _renderDelay = delay.length > 0 ? delay.doubleValue : 0.6;
+        _hiddenMask = 0;
+        const char *hiddenEnv = getenv("PRISM_HIDDEN_PAGES");
+        if (hiddenEnv != NULL) {
+            _hiddenMask = (NSUInteger)strtol(hiddenEnv, NULL, 0) & 0x1FFFu;
+        } else if (_renderDir.length == 0 && getenv("PRISM_SELFTEST") == NULL) {
+            _hiddenMask = [self storedHiddenMask];
+        }
         [self applyStoredAppearance];
         [self buildStatusItem];
         [self buildInterface];
@@ -3253,6 +3280,11 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
         item.state = (i == siteSel) ? NSControlStateValueOn : NSControlStateValueOff;
         [weatherMenu addItem:item];
     }
+    [weatherMenu addItem:NSMenuItem.separatorItem];
+    NSMenuItem *customSite = [[NSMenuItem alloc] initWithTitle:PZLoc(@"weather.custom.menu") action:@selector(weatherCustomLocation:) keyEquivalent:@""];
+    customSite.target = self; customSite.tag = 6;
+    customSite.state = (siteSel == 6) ? NSControlStateValueOn : NSControlStateValueOff;
+    [weatherMenu addItem:customSite];
     weatherItem.submenu = weatherMenu;
     [menu addItem:weatherItem];
 
@@ -3267,6 +3299,19 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     [menu addItem:rulesItem];
 
     [self addChoiceSubmenuToMenu:menu title:PZLoc(@"menubar") action:@selector(menuBarModeMenu:) key:@"PZMenuBarMode" values:@[@0, @1, @2, @3] labels:@[PZLoc(@"menubar.cpuram"), PZLoc(@"menubar.cpu"), PZLoc(@"menubar.ram"), PZLoc(@"menubar.all")] defaultValue:0];
+
+    NSMenuItem *pagesItem = [[NSMenuItem alloc] initWithTitle:PZLoc(@"pages") action:nil keyEquivalent:@""];
+    NSMenu *pagesMenu = [[NSMenu alloc] initWithTitle:PZLoc(@"pages")];
+    NSArray<NSString *> *pageKeys = PZTabKeys();
+    for (NSInteger i = 0; i < (NSInteger)pageKeys.count; i++) {
+        NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:PZLoc(pageKeys[(NSUInteger)i]) action:@selector(togglePageMenu:) keyEquivalent:@""];
+        item.target = self;
+        item.tag = i;
+        item.state = [self pageHidden:i] ? NSControlStateValueOff : NSControlStateValueOn;
+        [pagesMenu addItem:item];
+    }
+    pagesItem.submenu = pagesMenu;
+    [menu addItem:pagesItem];
 
     NSMenuItem *login = [[NSMenuItem alloc] initWithTitle:PZLoc(@"login") action:@selector(toggleLogin:) keyEquivalent:@""];
     login.target = self;
@@ -3299,14 +3344,72 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 - (void)weatherLocationMenu:(NSMenuItem *)sender {
     [[NSUserDefaults standardUserDefaults] setInteger:sender.tag forKey:@"PZWeatherLocation"];
     _pendingAction = (int)((1u << 8) | 9u);
-    if (_snapshot) {
-        NSMutableDictionary *w = [PZDict(_snapshot, @"weather") mutableCopy];
-        NSArray<NSString *> *siteKeys = @[@"city.budapest", @"city.london", @"city.newyork", @"city.losangeles", @"city.tokyo", @"city.sydney"];
-        if (sender.tag >= 0 && sender.tag < (NSInteger)siteKeys.count) {
-            // Display the city name immediately; the next snapshot supplies the data.
-            w[@"location"] = PZLoc(siteKeys[sender.tag]);
-        }
+}
+
+- (BOOL)parseCoordinateText:(NSString *)text lat:(double *)lat lon:(double *)lon {
+    if (text.length == 0) return NO;
+    NSString *s = [text stringByReplacingOccurrencesOfString:@"°" withString:@""];
+    s = [s stringByReplacingOccurrencesOfString:@";" withString:@","];
+    NSArray<NSString *> *rawParts = [s componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@", \t"]];
+    NSMutableArray<NSString *> *parts = [NSMutableArray array];
+    for (NSString *p in rawParts) {
+        if (p.length > 0) [parts addObject:p];
     }
+    if (parts.count != 2) return NO;
+    double values[2] = {0.0, 0.0};
+    for (int i = 0; i < 2; i++) {
+        NSScanner *scanner = [NSScanner scannerWithString:parts[i]];
+        double v = 0.0;
+        if (![scanner scanDouble:&v] || !scanner.isAtEnd) return NO;
+        values[i] = v;
+    }
+    if (values[0] < -90.0 || values[0] > 90.0 || values[1] < -180.0 || values[1] > 180.0) return NO;
+    if (lat) *lat = values[0];
+    if (lon) *lon = values[1];
+    return YES;
+}
+
+- (void)weatherCustomLocation:(id)sender {
+    (void)sender;
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    NSAlert *alert = [[NSAlert alloc] init];
+    alert.messageText = PZLoc(@"weather.custom.title");
+    alert.informativeText = PZLoc(@"weather.custom.hint");
+    [alert addButtonWithTitle:PZLoc(@"common.ok")];
+    [alert addButtonWithTitle:PZLoc(@"common.cancel")];
+    NSTextField *input = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 300, 24)];
+    input.placeholderString = PZLoc(@"weather.custom.placeholder");
+    NSString *current = [d stringForKey:@"PZWeatherCustomName"] ?: @"";
+    if (current.length == 0) {
+        NSInteger idx = [d integerForKey:@"PZWeatherLocation"];
+        NSArray<NSString *> *siteKeys = @[@"city.budapest", @"city.london", @"city.newyork", @"city.losangeles", @"city.tokyo", @"city.sydney"];
+        if (idx >= 0 && idx < (NSInteger)siteKeys.count) current = PZLoc(siteKeys[(NSUInteger)idx]);
+    }
+    input.stringValue = current;
+    alert.accessoryView = input;
+    alert.window.initialFirstResponder = input;
+    if ([alert runModal] != NSAlertFirstButtonReturn) return;
+    NSCharacterSet *ws = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+    NSString *raw = [[input.stringValue stringByTrimmingCharactersInSet:ws] stringByReplacingOccurrencesOfString:@"|" withString:@" "];
+    raw = [raw stringByTrimmingCharactersInSet:ws];
+    if (raw.length == 0) {
+        NSBeep();
+        return;
+    }
+    double lat = 0.0, lon = 0.0;
+    if ([self parseCoordinateText:raw lat:&lat lon:&lon]) {
+        [d setObject:@"" forKey:@"PZWeatherCustomQuery"];
+        [d setObject:[NSString stringWithFormat:@"%.4f", lat] forKey:@"PZWeatherCustomLat"];
+        [d setObject:[NSString stringWithFormat:@"%.4f", lon] forKey:@"PZWeatherCustomLon"];
+        [d setObject:raw forKey:@"PZWeatherCustomName"];
+    } else {
+        [d setObject:raw forKey:@"PZWeatherCustomQuery"];
+        [d setObject:@"" forKey:@"PZWeatherCustomLat"];
+        [d setObject:@"" forKey:@"PZWeatherCustomLon"];
+        [d setObject:raw forKey:@"PZWeatherCustomName"];
+    }
+    [d setInteger:6 forKey:@"PZWeatherLocation"];
+    _pendingAction = (int)((1u << 8) | 9u);
 }
 
 - (void)ruleCpuMenu:(NSMenuItem *)sender { [[NSUserDefaults standardUserDefaults] setInteger:sender.tag forKey:@"PZRuleCpu"]; }
@@ -3456,8 +3559,8 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     [_rootView addSubview:_refreshButton];
     [_rootView addSubview:_settingsButton];
 
-    NSArray<NSString *> *tabSymbols = @[@"square.grid.2x2", @"rectangle.stack", @"cpu", @"memorychip", @"internaldrive", @"network", @"display", @"battery.100", @"thermometer.medium", @"bolt.fill", @"cloud.sun.fill", @"clock", @"bell.badge"];
-    NSArray<NSString *> *tabKeys = @[@"overview", @"dashboard", @"cpu", @"memory", @"disk", @"network", @"gpu", @"battery", @"sensors", @"power", @"weather", @"clock", @"rules"];
+    NSArray<NSString *> *tabSymbols = PZTabSymbols();
+    NSArray<NSString *> *tabKeys = PZTabKeys();
     NSMutableArray<NSString *> *emptyLabels = [NSMutableArray array];
     for (NSUInteger i = 0; i < tabSymbols.count; i++) [emptyLabels addObject:@""];
     _tabs = [NSSegmentedControl segmentedControlWithLabels:emptyLabels trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(tabChanged:)];
@@ -3499,7 +3602,73 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     _pages = [pages copy];
     _appliers = [appliers copy];
     _tabIndex = 0;
+    [self rebuildTabs];
     [self showPage:0];
+}
+
+- (NSUInteger)storedHiddenMask {
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    id value = [d objectForKey:@"PZHiddenPagesMask"];
+    NSUInteger mask = [value isKindOfClass:NSNumber.class] ? (NSUInteger)[value unsignedIntegerValue] : 0u;
+    mask &= 0x1FFFu;
+    if (mask == 0x1FFFu) mask = 0u; // keep at least one page visible
+    return mask;
+}
+
+- (BOOL)pageHidden:(NSInteger)index {
+    if (index < 0 || index >= 13) return NO;
+    return (_hiddenMask & (1u << (NSUInteger)index)) != 0u;
+}
+
+- (NSArray<NSNumber *> *)visiblePageIndexes {
+    NSMutableArray<NSNumber *> *out = [NSMutableArray array];
+    for (NSInteger i = 0; i < 13; i++) {
+        if (![self pageHidden:i]) [out addObject:@(i)];
+    }
+    return out;
+}
+
+- (void)rebuildTabs {
+    if (!_tabs) return;
+    NSArray<NSNumber *> *visible = [self visiblePageIndexes];
+    NSArray<NSString *> *symbols = PZTabSymbols();
+    NSArray<NSString *> *keys = PZTabKeys();
+    _tabs.segmentCount = (NSInteger)visible.count;
+    for (NSUInteger i = 0; i < visible.count; i++) {
+        NSInteger page = visible[i].integerValue;
+        [_tabs setImage:PZSymbol(symbols[(NSUInteger)page], 13.0, NSFontWeightMedium) forSegment:(NSInteger)i];
+        [_tabs setToolTip:PZLoc(keys[(NSUInteger)page]) forSegment:(NSInteger)i];
+    }
+    NSInteger pos = NSNotFound;
+    for (NSUInteger i = 0; i < visible.count; i++) {
+        if (visible[i].integerValue == _tabIndex) { pos = (NSInteger)i; break; }
+    }
+    _tabs.selectedSegment = pos == NSNotFound ? 0 : pos;
+}
+
+- (void)togglePageMenu:(NSMenuItem *)sender {
+    NSInteger page = sender.tag;
+    if (page < 0 || page >= 13) return;
+    NSUInteger bit = 1u << (NSUInteger)page;
+    NSUInteger next = _hiddenMask ^ bit;
+    if (((~next) & 0x1FFFu) == 0u) {
+        NSBeep();
+        return;
+    }
+    BOOL wasHidden = (_hiddenMask & bit) != 0u;
+    _hiddenMask = next & 0x1FFFu;
+    [[NSUserDefaults standardUserDefaults] setInteger:(NSInteger)_hiddenMask forKey:@"PZHiddenPagesMask"];
+    [self rebuildTabs];
+    if ([self pageHidden:_tabIndex]) {
+        NSArray<NSNumber *> *visible = [self visiblePageIndexes];
+        if (visible.count > 0) [self showPage:visible[0].integerValue];
+    } else {
+        [self showPage:_tabIndex];
+    }
+    if (page == 10 && wasHidden) {
+        // Weather came back: refresh its data now.
+        _pendingAction = (int)((1u << 8) | 9u);
+    }
 }
 
 - (void)buildPanel {
@@ -3804,17 +3973,33 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 
 - (void)tabChanged:(id)sender {
     (void)sender;
-    [self showPage:_tabs.selectedSegment];
+    NSArray<NSNumber *> *visible = [self visiblePageIndexes];
+    NSInteger seg = _tabs.selectedSegment;
+    if (seg >= 0 && seg < (NSInteger)visible.count) {
+        [self showPage:visible[(NSUInteger)seg].integerValue];
+    }
 }
 
 - (void)showPage:(NSInteger)index {
     if (index < 0 || index >= (NSInteger)_pages.count) return;
-    _tabIndex = index;
-    for (NSUInteger i = 0; i < _pages.count; i++) {
-        _pages[i].hidden = (i != (NSUInteger)index);
+    NSInteger target = index;
+    if ([self pageHidden:target]) {
+        NSArray<NSNumber *> *visible = [self visiblePageIndexes];
+        if (visible.count == 0) return;
+        target = visible[0].integerValue;
     }
-    if (_tabs.selectedSegment != index) _tabs.selectedSegment = index;
-    if (_snapshot) _appliers[(NSUInteger)index](_snapshot);
+    _tabIndex = target;
+    for (NSUInteger i = 0; i < _pages.count; i++) {
+        _pages[i].hidden = (i != (NSUInteger)target);
+    }
+    NSArray<NSNumber *> *visible = [self visiblePageIndexes];
+    for (NSUInteger i = 0; i < visible.count; i++) {
+        if (visible[i].integerValue == target) {
+            if (_tabs.selectedSegment != (NSInteger)i) _tabs.selectedSegment = (NSInteger)i;
+            break;
+        }
+    }
+    if (_snapshot) _appliers[(NSUInteger)target](_snapshot);
 }
 
 #pragma mark Actions
@@ -4166,7 +4351,7 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     NSMenu *statusMenu = [self buildStatusMenu];
     check(@"status menu builds", statusMenu.numberOfItems >= 7);
     NSMenu *settings = [self buildSettingsMenu];
-    check(@"settings menu has appearance, temperature, weather, rules, menu bar, login, alerts", settings.numberOfItems == 8 && settings.itemArray[0].submenu != nil && settings.itemArray[1].submenu != nil && settings.itemArray[2].submenu != nil && settings.itemArray[3].submenu != nil && settings.itemArray[4].submenu != nil && [settings.itemArray[7].title isEqualToString:PZLoc(@"alerts.enable")]);
+    check(@"settings menu has appearance, temperature, weather, rules, menu bar, pages, login, alerts", settings.numberOfItems == 9 && settings.itemArray[0].submenu != nil && settings.itemArray[1].submenu != nil && settings.itemArray[2].submenu != nil && settings.itemArray[3].submenu != nil && settings.itemArray[4].submenu != nil && settings.itemArray[5].submenu != nil && [settings.itemArray[5].title isEqualToString:PZLoc(@"pages")] && [settings.itemArray[8].title isEqualToString:PZLoc(@"alerts.enable")]);
 
     [self refreshNow:nil];
     check(@"refresh action code", _pendingAction == (int)((1u << 8) | 7u));
@@ -4212,6 +4397,64 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     check(@"weather location updates preference and requests refresh", [[NSUserDefaults standardUserDefaults] integerForKey:@"PZWeatherLocation"] == 2 && _pendingAction == (int)((1u << 8) | 9u));
     _pendingAction = 0;
     [[NSUserDefaults standardUserDefaults] setInteger:savedSite forKey:@"PZWeatherLocation"];
+
+    // Custom weather location: coordinate parsing and the Name|lat|lon spec passed to Blood.
+    {
+        NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+        id oldName = [ud objectForKey:@"PZWeatherCustomName"];
+        id oldLat = [ud objectForKey:@"PZWeatherCustomLat"];
+        id oldLon = [ud objectForKey:@"PZWeatherCustomLon"];
+        id oldQuery = [ud objectForKey:@"PZWeatherCustomQuery"];
+        NSInteger oldSite = [ud integerForKey:@"PZWeatherLocation"];
+        double lat = 0.0, lon = 0.0;
+        BOOL coordsOK = [self parseCoordinateText:@"47.4979, 19.0402" lat:&lat lon:&lon] && fabs(lat - 47.4979) < 0.001 && fabs(lon - 19.0402) < 0.001;
+        BOOL rejects = ![self parseCoordinateText:@"Szeged" lat:&lat lon:&lon] && ![self parseCoordinateText:@"91, 10" lat:&lat lon:&lon] && ![self parseCoordinateText:@"47.5" lat:&lat lon:&lon];
+        [ud setObject:@"Test Place" forKey:@"PZWeatherCustomName"];
+        [ud setObject:@"47.4979" forKey:@"PZWeatherCustomLat"];
+        [ud setObject:@"19.0402" forKey:@"PZWeatherCustomLon"];
+        [ud setObject:@"" forKey:@"PZWeatherCustomQuery"];
+        [ud setInteger:6 forKey:@"PZWeatherLocation"];
+        char spec[160];
+        int rc = prism_weather_site(spec, sizeof(spec));
+        BOOL specOK = rc == 0 && strcmp(spec, "Test Place|47.4979|19.0402") == 0;
+        [ud setObject:@"Szeged" forKey:@"PZWeatherCustomName"];
+        [ud setObject:@"Szeged" forKey:@"PZWeatherCustomQuery"];
+        [ud setObject:@"" forKey:@"PZWeatherCustomLat"];
+        [ud setObject:@"" forKey:@"PZWeatherCustomLon"];
+        rc = prism_weather_site(spec, sizeof(spec));
+        BOOL queryOK = rc == 0 && strcmp(spec, "Szeged||") == 0;
+        if (oldName) [ud setObject:oldName forKey:@"PZWeatherCustomName"]; else [ud removeObjectForKey:@"PZWeatherCustomName"];
+        if (oldLat) [ud setObject:oldLat forKey:@"PZWeatherCustomLat"]; else [ud removeObjectForKey:@"PZWeatherCustomLat"];
+        if (oldLon) [ud setObject:oldLon forKey:@"PZWeatherCustomLon"]; else [ud removeObjectForKey:@"PZWeatherCustomLon"];
+        if (oldQuery) [ud setObject:oldQuery forKey:@"PZWeatherCustomQuery"]; else [ud removeObjectForKey:@"PZWeatherCustomQuery"];
+        [ud setInteger:oldSite forKey:@"PZWeatherLocation"];
+        check(@"custom weather location coordinates and spec parse", coordsOK && rejects && specOK && queryOK);
+    }
+
+    // Hidden pages: hide Weather, keep at least one page, persist the mask and restore.
+    {
+        NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+        id oldMask = [ud objectForKey:@"PZHiddenPagesMask"];
+        [ud removeObjectForKey:@"PZHiddenPagesMask"];
+        _hiddenMask = 0;
+        [self rebuildTabs];
+        [self showPage:10];
+        NSMenuItem *pageItem = [[NSMenuItem alloc] init];
+        pageItem.tag = 10;
+        [self togglePageMenu:pageItem];
+        BOOL weatherHidden = [self pageHidden:10] && [self visiblePageIndexes].count == 12 && _tabIndex != 10 && _tabs.segmentCount == 12 && prism_hidden_pages_mask() == (int)(1u << 10u);
+        _hiddenMask = 0x1FFEu; // only Overview visible
+        [self showPage:0];
+        NSMenuItem *lastItem = [[NSMenuItem alloc] init];
+        lastItem.tag = 0;
+        [self togglePageMenu:lastItem]; // must refuse to hide the last visible page
+        BOOL keptOne = ![self pageHidden:0] && [self visiblePageIndexes].count == 1;
+        if (oldMask) [ud setObject:oldMask forKey:@"PZHiddenPagesMask"]; else [ud removeObjectForKey:@"PZHiddenPagesMask"];
+        _hiddenMask = 0;
+        [self rebuildTabs];
+        [self showPage:0];
+        check(@"page visibility hides tabs, keeps one page and persists", weatherHidden && keptOne);
+    }
 
     NSInteger savedMode = [[NSUserDefaults standardUserDefaults] integerForKey:@"PZMenuBarMode"];
     mi.tag = 2;
@@ -4382,10 +4625,37 @@ static const char *PZSites[6][3] = {
 
 int prism_weather_site(char *out, size_t cap) {
     if (out == NULL || cap == 0) return -1;
-    NSInteger idx = [[NSUserDefaults standardUserDefaults] integerForKey:@"PZWeatherLocation"];
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    NSInteger idx = [d integerForKey:@"PZWeatherLocation"];
+    if (idx == 6) {
+        NSString *name = [d stringForKey:@"PZWeatherCustomName"] ?: @"";
+        NSString *lat = [d stringForKey:@"PZWeatherCustomLat"] ?: @"";
+        NSString *lon = [d stringForKey:@"PZWeatherCustomLon"] ?: @"";
+        NSString *query = [d stringForKey:@"PZWeatherCustomQuery"] ?: @"";
+        name = [name stringByReplacingOccurrencesOfString:@"|" withString:@" "];
+        query = [query stringByReplacingOccurrencesOfString:@"|" withString:@" "];
+        lat = [lat stringByReplacingOccurrencesOfString:@"|" withString:@""];
+        lon = [lon stringByReplacingOccurrencesOfString:@"|" withString:@""];
+        if (lat.length == 0 || lon.length == 0) {
+            if (name.length == 0) name = query;
+            if (name.length == 0) name = @"Custom";
+            snprintf(out, cap, "%s||", name.UTF8String ?: "");
+        } else {
+            if (name.length == 0) name = [NSString stringWithFormat:@"%@, %@", lat, lon];
+            snprintf(out, cap, "%s|%s|%s", name.UTF8String ?: "", lat.UTF8String ?: "", lon.UTF8String ?: "");
+        }
+        return 0;
+    }
     if (idx < 0 || idx > 5) idx = 0;
     snprintf(out, cap, "%s|%s|%s", PZSites[idx][0], PZSites[idx][1], PZSites[idx][2]);
     return 0;
+}
+
+int prism_hidden_pages_mask(void) {
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    id value = [d objectForKey:@"PZHiddenPagesMask"];
+    NSInteger mask = [value isKindOfClass:NSNumber.class] ? [value integerValue] : 0;
+    return (int)(mask & 0x1FFF);
 }
 
 int prism_rule_settings(char *out, size_t cap) {

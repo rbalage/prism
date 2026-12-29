@@ -70,6 +70,8 @@ pub shareable extern service HostStats {
     priv fn weather_site(mut out: [u8]) -> i32 = "prism_weather_site";
     @target(os: "macos")
     priv fn rule_settings(mut out: [u8]) -> i32 = "prism_rule_settings";
+    @target(os: "macos")
+    priv fn hidden_pages_mask() -> i32 = "prism_hidden_pages_mask";
 }
 
 /// Decodes a NUL-terminated UTF-8 string stored in a fixed byte array.
@@ -155,4 +157,10 @@ pub fn rule_settings_text() -> str needs { HostStats } {
     let rc: i32 = HostStats.rule_settings(mut buf)
     if rc != 0 { return "".clone() }
     c_bytes_to_str(buf)
+}
+
+/// Bitmask of pages hidden in Settings → Pages (bit 0 Overview ... bit 12 Alerts).
+pub fn pages_hidden_mask() -> u64 needs { HostStats } {
+    let m: i32 = HostStats.hidden_pages_mask()
+    if m < 0 { 0u64 } else { m.to_u64() }
 }

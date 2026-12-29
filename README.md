@@ -42,12 +42,13 @@ More screenshots live in [`docs/screenshots/`](docs/screenshots/): all 13 pages 
 - **Battery:** charge ring, state, time remaining, health, cycle count and history. On desktops it shows a “Running on AC power” empty state. Bluetooth accessory batteries appear in a card at the bottom (IOKit `AppleDeviceManagementHIDEventService` / `IOBluetoothDevice` battery properties).
 - **Sensors:** CPU/GPU temperatures (macmon), per-fan RPM, target and min–max range bar with Auto / Quiet / Balanced / Max control. A write failure immediately disables the control and explains that the SMC endpoint is read-only. The “Power & Clocks” strip adds P/E/GPU clocks, CPU/GPU activity and total board power.
 - **Power:** chip-power ring, CPU/GPU/ANE/System/All/RAM breakdown, P/E/GPU clocks and activity, 60-second power history and a clear empty state when `macmon` is missing.
-- **Weather & astronomy:** Open-Meteo without an API key (async `curl`, every 10 minutes), six selectable cities (Budapest, London, New York, Los Angeles, Tokyo, Sydney). Current temperature, feels-like, WMO description and SF Symbol, daily high/low, wind and direction, humidity, pressure, cloud cover, precipitation and chance, **next 5 hours** and **next 4 days** forecast, sunrise/sunset and moon phase + illumination computed locally from the synodic cycle.
+- **Weather & astronomy:** Open-Meteo without an API key (async `curl`, every 10 minutes); six preset cities (Budapest, London, New York, Los Angeles, Tokyo, Sydney) plus **Custom Location…** — enter a city name (geocoded through Open-Meteo) or coordinates as `lat, lon`. Current temperature, feels-like, WMO description and SF Symbol, daily high/low, wind and direction, humidity, pressure, cloud cover, precipitation and chance, **next 5 hours** and **next 4 days** forecast, sunrise/sunset and moon phase + illumination computed locally from the synodic cycle.
 - **Clock:** large local time, localized date, time zone, five world clocks and a month calendar with today marked.
 - **Alerts & rules:** five rules (CPU, memory pressure, free disk space, battery, temperature) with hold times and a cooldown. Thresholds are editable under Settings → Rules (CPU 70/80/90/95%, free disk 5/8/10/15%, battery 10/15/20/25%, temperature 85/90/95/100 °C) and cooldown can be set to 1, 5 or 15 minutes. Notifications are delivered through `UNUserNotificationCenter` and can be switched off.
 
 **Interaction and customization**
-- Header: Pause/Resume, Refresh, Settings menu (appearance, °C/°F, weather city, rule thresholds, menu bar mode, Launch at Login via `SMAppService`, notification toggle). All preferences persist in `NSUserDefaults`.
+- Header: Pause/Resume, Refresh, Settings menu (appearance, °C/°F, weather location with Custom Location…, rule thresholds, menu bar mode, Pages visibility, Launch at Login via `SMAppService`, notification toggle). All preferences persist in `NSUserDefaults`.
+- **Settings → Pages** shows or hides any of the 13 pages from the tab bar (at least one page always stays visible). Hiding Weather, Network, Disk or Battery also stops their background probes (weather, public IP/latency, S.M.A.R.T., Bluetooth).
 - On quit, SIGTERM, SIGINT or SIGHUP, Blood stops cleanly; if manual fan control was used, every fan is restored to automatic mode.
 - Bilingual interface (English/Hungarian) following the system language; `PRISM_LANG=hu|en` for development.
 - The panel is a borderless, non-activating `NSPanel` (`NSGlassEffectView` on macOS 26+, `NSVisualEffectView` fallback) that closes on an outside click, Esc, or app deactivation. The hover statistics card is a separate non-activating rounded panel that updates live from the snapshot and never steals focus; clicking the menu bar item hides it and opens the full panel.
@@ -99,7 +100,7 @@ The hot path spawns no helper processes; there is no `ioreg`/`df`/`netstat`/`pms
 
 ## Compatibility
 
-- **Universal release:** `build/Prism.app` is an `x86_64 arm64` universal binary; both slices target `minos 15.0` (verified with `otool -l`). The x86_64 slice also passed the 19-check native self-test under Rosetta 2 and rendered all 24 screenshots. Intel Macs (up to macOS 26 Tahoe) run the x86_64 slice natively; Apple Silicon runs the arm64 slice natively.
+- **Universal release:** `build/Prism.app` is an `x86_64 arm64` universal binary; both slices target `minos 15.0` (verified with `otool -l`). The x86_64 slice also passed the 23-check native self-test under Rosetta 2 and rendered all 26 screenshots. Intel Macs (up to macOS 26 Tahoe) run the x86_64 slice natively; Apple Silicon runs the arm64 slice natively.
 - **Local install is arm64-only by default:** `./scripts/build.sh --install` strips the Intel slice from `~/Applications/Prism.app`. macOS 27 warns after an x86_64 slice is launched under Rosetta (“App Update Required … will not open in macOS 28”); an arm64-only local install avoids that. Use `--install-universal` for a universal local install.
 - **Liquid Glass:** `NSGlassEffectView` on macOS 26+, `NSVisualEffectView` + toolbar buttons as fallback. Both paths pass `PRISM_LEGACY_UI=1` self-test.
 - **Desktop Mac:** no battery → empty state; the power tile appears on Overview and the Bluetooth card stays visible.
@@ -111,7 +112,7 @@ The hot path spawns no helper processes; there is no `ioreg`/`df`/`netstat`/`pms
 ## Build, test, run
 
 ```sh
-./scripts/build.sh                      # check + 34 tests + universal build -> build/Prism.app
+./scripts/build.sh                      # check + 35 tests + universal build -> build/Prism.app
 ./scripts/build.sh --install            # + arm64-only ~/Applications/Prism.app (recommended on Apple Silicon)
 ./scripts/build.sh --install-universal  # + universal ~/Applications/Prism.app (also for Intel Macs)
 BLOOD=/path/to/blood ./scripts/build.sh
@@ -123,9 +124,9 @@ Manual run / verification:
 ```sh
 BLOOD=~/.blood/toolchains/v0.0.25/blood
 $BLOOD check
-$BLOOD test                     # 34 tests (formatting, rules, weather, moon, CPU breakdown, fan clamp, …)
+$BLOOD test                     # 35 tests (formatting, rules, weather + geocoding, moon, CPU breakdown, fan clamp, …)
 PRISM_SELFTEST=1 ~/Applications/Prism.app/Contents/MacOS/prism
-# -> SELFTEST RESULT pass=21 fail=0 (panel toggle, hover card open/close, 13 pages, menus, action codes, settings)
+# -> SELFTEST RESULT pass=23 fail=0 (panel toggle, hover card open/close, 13 pages, menus, custom location, hidden pages, settings)
 ```
 
 **Off-screen render harness:**
@@ -145,7 +146,7 @@ The GitHub Pages site lives in [`docs/`](docs/) and is served from the `main` br
 
 ## Known limitations
 
-- Weather uses six preset cities (no free-form coordinates or automatic geolocation); the forecast covers the next 5 hours and 4 days.
+- Weather ships six preset cities plus Custom Location: a city name is geocoded through Open-Meteo (network required) or coordinates can be entered directly as `lat, lon`; there is no automatic geolocation. The forecast covers the next 5 hours and 4 days. Hiding the Weather, Network, Disk or Battery page skips its background probe until the page is shown again.
 - World clocks are a fixed list of five cities; the calendar shows the current month only.
 - Temperature sensors are the CPU/GPU averages provided by `macmon`; additional sensors (per-core temperatures, SSD/battery temperature, voltages/currents) are not available from the sources used. Power, clock and activity sensors appear on the Power and Sensors pages. Because battery temperature is not exposed, the compact Dashboard's BAT mini ring shows battery charge and time remaining instead. The hover card reads the boot volume only (Prism does not track multiple volumes or per-process disk I/O) and lists top CPU / memory processes rather than GPU processes.
 - Dashboard's pressure percentage is a Prism metric — wired, compressed and swapped memory as a share of physical RAM — while its colour follows the kernel memory-pressure level. The CPU User/System split is computed from the same Mach tick counters as total CPU usage.

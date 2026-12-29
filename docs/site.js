@@ -25,7 +25,7 @@
       "cap.battery": "Charge, health, cycles, time remaining and Bluetooth accessory batteries.",
       "cap.sensors": "CPU and GPU temperatures, per-fan RPM with a safe range control, clocks and board power.",
       "cap.power": "Chip, CPU, GPU, ANE, system, RAM and total power, P/E/GPU clocks and activity.",
-      "cap.weather": "Current conditions for six cities, the next five hours, next four days, sun and moon.",
+      "cap.weather": "Six preset cities plus a custom location, the next five hours, next four days, sun and moon.",
       "cap.clock": "Local time and zone, five world clocks and a month calendar with today marked.",
       "cap.rules": "Five threshold rules with hold times and a cooldown; notifications can be switched off.",
 
@@ -35,12 +35,12 @@
       "mb.mode0": "CPU + Memory", "mb.mode1": "CPU only", "mb.mode2": "Memory only", "mb.mode3": "CPU + Memory + Network",
       "mb.note1.t": "At a glance", "mb.note1.b": "A frosted capsule with percentage text and a real CPU history sparkline, or a memory sparkline in memory-only mode.",
       "mb.note2.t": "Out of the way", "mb.note2.b": "Hovering shows a detailed stats card after 150 ms and leaving it closes it after a short grace period. Click opens the full panel; Esc or clicking elsewhere dismisses it.",
-      "mb.note3.t": "Right-click", "mb.note3.b": "Refresh, pause monitoring, open settings or quit. Settings cover appearance, units, weather city, rule thresholds and menu bar mode.",
+      "mb.note3.t": "Right-click", "mb.note3.b": "Refresh, pause monitoring, open settings or quit. Settings cover appearance, units, weather location, rule thresholds, menu bar mode and page visibility.",
       "mb.illustration": "This is how the real item looks on macOS: Prism draws its status item as one frosted capsule, a live sparkline plus the reading, with light and dark menu bar variants. Hovering shows a detailed statistics card; clicking opens the full panel; right-click opens the menu. The preview uses fixed sample values.",
 
       "f1.kicker": "Weather & sky",
       "f1.title": "Forecast, sun and moon without opening a browser.",
-      "f1.body": "Six cities to choose from. Current conditions, the next five hours and four days, sunrise and sunset, plus a moon phase computed locally from the synodic cycle. Open-Meteo answers a short-lived curl probe every ten minutes, so a slow network never touches the UI loop.",
+      "f1.body": "Six preset cities plus a custom location (a geocoded city name or lat, lon). Current conditions, the next five hours and four days, sunrise and sunset, plus a moon phase computed locally from the synodic cycle. Open-Meteo answers a short-lived curl probe every ten minutes, so a slow network never touches the UI loop.",
       "f1.b1": "Current conditions and six live metrics", "f1.b2": "Hourly and daily forecast with weather symbols",
       "f1.b3": "Moon phase and illumination from a local calculation",
       "f1.alt1": "Prism weather panel in dark mode", "f1.alt2": "Prism clock and calendar panel in dark mode",
@@ -75,7 +75,7 @@
       "pf.bar1": "First version", "pf.bar2": "Prism 1.0",
       "pf.stat1.l": "CPU · panel closed", "pf.stat2.l": "CPU · panel open", "pf.stat3.l": "Resident memory",
       "pf.stat4.l": "Helper processes on the hot path",
-      "pf.foot": "34 unit tests · 21 native self-check items on arm64 and x86_64 · 1 Hz snapshot",
+      "pf.foot": "35 unit tests · 23 native self-check items on arm64 and x86_64 · 1 Hz snapshot",
 
       "in.kicker": "Inside", "in.title": "A Blood core, a thin AppKit shell.",
       "in.body": "Collection, history, scheduling, fan limits, rules and the snapshot encoder live in Blood. Once a second the core encodes one JSON document for the native layer; the native side answers with a single integer action code. Nothing else crosses the bridge.",
@@ -88,7 +88,7 @@
       "in.spec3.t": "Bridge", "in.spec3.b": "Callback-free: UiSys.pump returns one integer action",
       "in.spec4.t": "Probes", "in.spec4.b": "macmon 15 s · weather 10 min · public IP 5 min · SMART 5 min — all non-blocking",
       "in.spec5.t": "Build", "in.spec5.b": "Universal arm64 + x86_64, minimum macOS 15.0, Liquid Glass on macOS 26+",
-      "in.spec6.t": "Verification", "in.spec6.b": "34 unit tests, 21 native self-check items on arm64 and x86_64",
+      "in.spec6.t": "Verification", "in.spec6.b": "35 unit tests, 23 native self-check items on arm64 and x86_64",
       "in.github": "Browse the source",
 
       "inst.kicker": "Install", "inst.title": "Download it, or build it in four commands.",
@@ -97,7 +97,7 @@
       "inst.dl.button": "Download from GitHub Releases",
       "inst.dl.note": "The archive contains Prism.app. Optional: brew install macmon adds temperatures and chip power.",
       "inst.src.title": "Build from source", "inst.copy": "Copy", "inst.copied": "Copied",
-      "inst.src.note": "Needs Xcode Command Line Tools and the Blood 0.0.25 toolchain. The script looks in ~/.blood and accepts BLOOD=/path/to/blood. It runs 34 tests, builds both slices and installs an arm64-only copy for local use.",
+      "inst.src.note": "Needs Xcode Command Line Tools and the Blood 0.0.25 toolchain. The script looks in ~/.blood and accepts BLOOD=/path/to/blood. It runs 35 tests, builds both slices and installs an arm64-only copy for local use.",
       "inst.req1": "macOS 15 or later", "inst.req2": "Universal: arm64 + x86_64",
       "inst.req3": "macmon optional — brew install macmon", "inst.req4": "Source build: Xcode Command Line Tools",
 
@@ -126,7 +126,7 @@
       "cap.battery": "Töltöttség, állapot, ciklusok, hátralévő idő és Bluetooth-kellékek akkuja.",
       "cap.sensors": "CPU- és GPU-hőmérséklet, ventilátoronkénti RPM biztonságos tartományvezérléssel, órajelek és lapkaenergia.",
       "cap.power": "Chip-, CPU-, GPU-, ANE-, rendszer-, RAM- és összes energia, P/E/GPU órajel és aktivitás.",
-      "cap.weather": "Aktuális adatok hat városra, következő öt óra, következő négy nap, nap és hold.",
+      "cap.weather": "Hat előre beállított város és egyéni hely, következő öt óra, következő négy nap, nap és hold.",
       "cap.clock": "Helyi idő és időzóna, öt világóra és havi naptár a mai nap kiemelésével.",
       "cap.rules": "Öt küszöbszabály tartásidővel és szünettel; az értesítések kikapcsolhatók.",
 
@@ -136,12 +136,12 @@
       "mb.mode0": "CPU + memória", "mb.mode1": "Csak CPU", "mb.mode2": "Csak memória", "mb.mode3": "CPU + memória + hálózat",
       "mb.note1.t": "Egy pillantás", "mb.note1.b": "Áttetsző kapszula százalék szöveggel és valódi CPU-előzmény sparkline-nal, vagy memória-sparkline-nal memória módban.",
       "mb.note2.t": "Nem zavar", "mb.note2.b": "A kapszulára mutatva 150 ms után részletes statisztika-kártya jelenik meg, elhagyva rövid türelmi idő után bezárul. Kattintásra a teljes panel nyílik meg; Esc-cel vagy máshová kattintva bezárható.",
-      "mb.note3.t": "Jobb klikk", "mb.note3.b": "Frissítés, megfigyelés szüneteltetése, beállítások vagy kilépés. A beállításokban állítható a megjelenés, a mértékegység, az időjárás városa, a szabály-küszöbök és a menüsáv módja.",
+      "mb.note3.t": "Jobb klikk", "mb.note3.b": "Frissítés, megfigyelés szüneteltetése, beállítások vagy kilépés. A beállításokban állítható a megjelenés, a mértékegység, az időjárás helye, a szabály-küszöbök, a menüsáv módja és az oldalak láthatósága.",
       "mb.illustration": "Így néz ki a valódi elem macOS-en: a Prism egyetlen áttetsző kapszulaként rajzolja a menüsáv-elemét, élő sparkline-nal és az értékkel, világos és sötét menüsáv-változattal. A kapszulára mutatva részletes statisztika-kártya jelenik meg, kattintásra a teljes panel nyílik meg, jobb klikkre a menü jön elő. Az előnézet rögzített mintaértékeket mutat.",
 
       "f1.kicker": "Időjárás és égbolt",
       "f1.title": "Előrejelzés, nap és hold böngésző nélkül.",
-      "f1.body": "Hat város választható. Aktuális adatok, a következő öt óra és négy nap, napkelte és napnyugta, valamint helyben számolt holdfázis a szinodikus ciklusból. Az Open-Meteo egy rövid életű curl-próbának válaszol tízpercenként, így a lassú hálózat sosem akasztja meg a felületet.",
+      "f1.body": "Hat előre beállított város és egyéni hely (geokódolt városnév vagy szélesség, hosszúság). Aktuális adatok, a következő öt óra és négy nap, napkelte és napnyugta, valamint helyben számolt holdfázis a szinodikus ciklusból. Az Open-Meteo egy rövid életű curl-próbának válaszol tízpercenként, így a lassú hálózat sosem akasztja meg a felületet.",
       "f1.b1": "Aktuális adatok és hat élő mérőszám", "f1.b2": "Órás és napi előrejelzés időjárás-ikonokkal",
       "f1.b3": "Holdfázis és megvilágítás helyi számítással",
       "f1.alt1": "Prism időjárás oldal sötét módban", "f1.alt2": "Prism óra és naptár oldal sötét módban",
@@ -176,7 +176,7 @@
       "pf.bar1": "Első verzió", "pf.bar2": "Prism 1.0",
       "pf.stat1.l": "CPU · panel zárva", "pf.stat2.l": "CPU · panel nyitva", "pf.stat3.l": "Memóriahasználat",
       "pf.stat4.l": "Segédfolyamat a meleg úton",
-      "pf.foot": "34 unit teszt · 21 natív önteszt arm64-en és x86_64-en · 1 Hz-es pillanatkép",
+      "pf.foot": "35 unit teszt · 23 natív önteszt arm64-en és x86_64-en · 1 Hz-es pillanatkép",
 
       "in.kicker": "Működés", "in.title": "Blood mag, vékony AppKit héj.",
       "in.body": "A gyűjtés, az előzmények, az ütemezés, a ventilátorhatárok, a szabályok és a pillanatkép-kódoló Bloodban élnek. A mag másodpercenként egy JSON dokumentumot kódol a natív rétegnek; a natív oldal egyetlen egész akciókóddal válaszol. Semmi más nem kel át a hídon.",
@@ -189,7 +189,7 @@
       "in.spec3.t": "Híd", "in.spec3.b": "Callback nélküli: a UiSys.pump egy egész akciókódot ad vissza",
       "in.spec4.t": "Próbák", "in.spec4.b": "macmon 15 mp · időjárás 10 perc · nyilvános IP 5 perc · SMART 5 perc — mind nem blokkoló",
       "in.spec5.t": "Build", "in.spec5.b": "Univerzális arm64 + x86_64, minimum macOS 15.0, Liquid Glass macOS 26-tól",
-      "in.spec6.t": "Ellenőrzés", "in.spec6.b": "34 unit teszt, 21 natív önteszt arm64-en és x86_64-en",
+      "in.spec6.t": "Ellenőrzés", "in.spec6.b": "35 unit teszt, 23 natív önteszt arm64-en és x86_64-en",
       "in.github": "Forráskód a GitHubon",
 
       "inst.kicker": "Telepítés", "inst.title": "Töltsd le, vagy fordítsd négy paranccsal.",
@@ -198,7 +198,7 @@
       "inst.dl.button": "Letöltés a GitHub Releases oldalról",
       "inst.dl.note": "Az archívum a Prism.app-ot tartalmazza. Opcionális: a brew install macmon hozzáadja a hőmérsékleteket és a chip-energiát.",
       "inst.src.title": "Fordítás forrásból", "inst.copy": "Másolás", "inst.copied": "Másolva",
-      "inst.src.note": "Xcode Command Line Tools és Blood 0.0.25 toolchain kell hozzá. A szkript a ~/.blood alatt keresi, vagy elfogadja a BLOOD=/path/to/blood értéket. Lefuttat 34 tesztet, lefordítja mindkét szeletet, és helyi használatra arm64-only példányt telepít.",
+      "inst.src.note": "Xcode Command Line Tools és Blood 0.0.25 toolchain kell hozzá. A szkript a ~/.blood alatt keresi, vagy elfogadja a BLOOD=/path/to/blood értéket. Lefuttat 35 tesztet, lefordítja mindkét szeletet, és helyi használatra arm64-only példányt telepít.",
       "inst.req1": "macOS 15 vagy újabb", "inst.req2": "Univerzális: arm64 + x86_64",
       "inst.req3": "macmon opcionális — brew install macmon", "inst.req4": "Forrásból: Xcode Command Line Tools",
 
