@@ -4,7 +4,7 @@
 
 **Product page:** [rbalage.github.io/prism](https://rbalage.github.io/prism/) · **Download:** [Releases](https://github.com/rbalage/prism/releases/latest) · **License:** MIT
 
-**Prism** is a lightweight, native macOS menu-bar system monitor. All collection, history, scheduling, fan-control decisions, the rule engine and the snapshot encoding are written in **Blood**; the native AppKit layer only draws and reports events back. The panel language follows the classic macOS system-monitor tradition — dense instrument panels, ring gauges and real history graphs — with real Liquid Glass on macOS 26/27 and a clean fallback on older systems.
+**Prism 1.1.0** is a lightweight, native macOS menu-bar system monitor. All collection, history, scheduling, fan-control decisions, the rule engine and the snapshot encoding are written in **Blood**; the native AppKit layer only draws and reports events back. The panel language follows the classic macOS system-monitor tradition — dense instrument panels, ring gauges and real history graphs — with real Liquid Glass on macOS 26/27 and a clean fallback on older systems.
 
 Universal binary: **arm64 + x86_64**, minimum **macOS 15.0**. The interface is available in English and Hungarian.
 
@@ -32,6 +32,7 @@ More screenshots live in [`docs/screenshots/`](docs/screenshots/): all 13 pages 
 - **Settings → Menu Bar** toggles each of the eight modules individually, plus Show Labels, Show Graphs, Show All Modules and Reset to Default. At least one module always stays visible; old menu bar presets migrate automatically. Module display sits in a fixed order (CPU, memory, disk, network, temperature, GPU, battery, power).
 
 **Panel — 13 pages**
+- **Updates & changelog:** Settings → Updates → **Check for Updates…** queries the latest GitHub release (`api.github.com/repos/rbalage/prism/releases/latest`) via a short-lived `curl`; automatic checks run at most every 24 hours (`Settings → Updates → Check Automatically`, default on, persisted in `NSUserDefaults`). A new version opens a Liquid Glass window with the version, GitHub release notes/changelog and a Download button (release zip asset, falling back to the release page); manual checks also show an up-to-date or error result, and an in-app Changelog window is available from Settings → Updates, the right-click menu and this release. The app never downloads or executes an update by itself — it opens the GitHub asset/release link in the browser.
 - **Detail level:** Settings → Detail level switches the panel instantly between **Detailed** (default) and **Minimal**. Detailed gives every one of the 13 pages a rich, dense multi-card layout in the style of the hover card — larger charts, rings, metric grids, process lists and detail rows — and opens the panel at 400×756 (368×632 content); on shorter screens the height is clamped to the visible frame and the page scrolls instead of hanging off-screen. Minimal keeps the original compact 13 pages at 400×600. The hover card and menu bar are unaffected.
 - **Overview:** 2×3 tiles for CPU, memory, network, disk, GPU and battery/power, with live micro-graphs and ring gauges.
 - **Dashboard:** compact combined view: a CPU card with current frequency and temperature, a stacked User / System 60-second histogram and legend; memory-pressure and segmented memory-composition rings; a disk row with usage ring, volume name, available space and read/write activity dots; upload / download rates with a dual sparkline; CPU, GPU and battery mini rings; and a battery bar with remaining time.
@@ -84,7 +85,7 @@ src/
 - **Native → Blood:** `UiSys.pump` returns a single integer action code (`(index+1)<<8 | action`), keeping the bridge callback-free.
 - **Real history:** every graph reads the last 60 samples from Blood ring buffers.
 - **Non-blocking external work:** optional `macmon` (15 s), `curl` for Open-Meteo (10 min), `curl` for public IP (5 min) and `diskutil` for SMART (5 min) are short-lived child processes read without blocking the main loop, with timeouts and cancellation. Disk, network, GPU, battery, Bluetooth, temperatures, fans and SMC power rails are collected in-process.
-- **Efficiency:** pages only update while the panel is visible; the menu bar capsule redraws at most once per snapshot tick (1 Hz); the pump waits at 1 Hz; hover detection is a lightweight 60 ms pointer check; processes refresh every 10 s, fans every 3 s, battery every 10 s, Bluetooth every 30 s.
+- **Efficiency:** pages only update while the panel is visible; the menu bar capsule redraws when its text changes and every fourth tick for graphs; the pump waits at 1 Hz; hover detection is a lightweight 60 ms pointer check; SMC temperature/power sampling runs every 10 s, processes every 10 s, fans every 3 s, battery every 10 s, Bluetooth every 30 s.
 - **Memory management:** the Objective-C bridge is built with ARC (`c_flags: ["-fobjc-arc"]`); native collectors use static IOKit-handle and sysctl-buffer caches.
 
 ## Performance
@@ -93,15 +94,16 @@ Measured on a Mac Studio (Apple M4 Max), macOS 27.4, using `ps -o cputime` delta
 
 | State | CPU | RSS |
 |---|---|---|
-| Prism, panel closed | **1.28%** | 74.2 MB |
-| Prism, panel open (Weather page) | **1.72%** | 81.9 MB |
+| Prism 1.1, detailed UI, panel closed | **2.0%** | 92 MB |
+| Prism 1.1, detailed Weather page open | **2.9%** | 97 MB |
+| Prism 1.0, panel closed (previous release) | 1.28% | 74.2 MB |
 | First prototype build (per the old README) | 4.5–6.3% | 64 MB |
 
-The hot path spawns no helper processes; there is no `ioreg`/`df`/`netstat`/`pmset` in the per-second loop. RSS grew from 58 MB to about 74 MB with the three extra pages (Weather, Clock, Alerts) and top processes.
+The hot path spawns no helper processes; there is no `ioreg`/`df`/`netstat`/`pmset` in the per-second loop. Prism 1.1 grew by about 18 MB RSS and ~0.7 percentage points of CPU because the rich detailed pages are built for all 13 tabs and SMC temperatures/power are read directly instead of relying on macmon (SMC thermal keys are sampled every 10 s, power rails with them).
 
 ## Compatibility
 
-- **Universal release:** `build/Prism.app` is an `x86_64 arm64` universal binary; both slices target `minos 15.0` (verified with `otool -l`). The x86_64 slice also passed the 25-check native self-test under Rosetta 2 and rendered all 26 screenshots. Intel Macs (up to macOS 26 Tahoe) run the x86_64 slice natively; Apple Silicon runs the arm64 slice natively.
+- **Universal release:** `build/Prism.app` is an `x86_64 arm64` universal binary; both slices target `minos 15.0` (verified with `otool -l`). The x86_64 slice also passed the 27-check native self-test under Rosetta 2 and rendered all 26 screenshots. Intel Macs (up to macOS 26 Tahoe) run the x86_64 slice natively; Apple Silicon runs the arm64 slice natively.
 - **Local install is arm64-only by default:** `./scripts/build.sh --install` strips the Intel slice from `~/Applications/Prism.app`. macOS 27 warns after an x86_64 slice is launched under Rosetta (“App Update Required … will not open in macOS 28”); an arm64-only local install avoids that. Use `--install-universal` for a universal local install.
 - **Liquid Glass:** `NSGlassEffectView` on macOS 26+, `NSVisualEffectView` + toolbar buttons as fallback, for both the main panel and the hover statistics card. Both paths pass `PRISM_LEGACY_UI=1` self-test.
 - **Desktop Mac:** no battery → empty state; the power tile appears on Overview and the Bluetooth card stays visible.
@@ -113,7 +115,7 @@ The hot path spawns no helper processes; there is no `ioreg`/`df`/`netstat`/`pms
 ## Build, test, run
 
 ```sh
-./scripts/build.sh                      # check + 37 tests + universal build -> build/Prism.app
+./scripts/build.sh                      # check + 38 tests + universal build -> build/Prism.app
 ./scripts/build.sh --install            # + arm64-only ~/Applications/Prism.app (recommended on Apple Silicon)
 ./scripts/build.sh --install-universal  # + universal ~/Applications/Prism.app (also for Intel Macs)
 BLOOD=/path/to/blood ./scripts/build.sh
@@ -125,9 +127,9 @@ Manual run / verification:
 ```sh
 BLOOD=~/.blood/toolchains/v0.0.25/blood
 $BLOOD check
-$BLOOD test                     # 37 tests (formatting, rules, weather + geocoding, moon, CPU breakdown, fan clamp, battery state history, …)
+$BLOOD test                     # 38 tests (formatting, rules, weather + geocoding, update parser, moon, CPU breakdown, fan clamp, battery state history, …)
 PRISM_SELFTEST=1 ~/Applications/Prism.app/Contents/MacOS/prism
-# -> SELFTEST RESULT pass=25 fail=0 (panel toggle, hover card open/close, 13 pages, menus, custom location, hidden pages, rule toggles, detail level, settings)
+# -> SELFTEST RESULT pass=27 fail=0 (panel toggle, hover card open/close, 13 pages, menus, custom location, hidden pages, rule toggles, detail level, update window, settings)
 ```
 
 **Off-screen render harness:**

@@ -1,0 +1,150 @@
+/// GitHub release update checker. One short-lived curl every 24 hours (or on
+/// demand) reads the latest release; the app stores the result in the snapshot.
+namespace prism
+
+@derive(std.Json)
+pub struct UpdateData {
+    pub status_key: str = "update.idle",
+    pub latest_version: str = "",
+    pub name: str = "",
+    pub changelog: str = "",
+    pub release_url: str = "",
+    pub download_url: str = "",
+    pub published_at: str = "",
+    pub checked_at: u64 = 0u64,
+}
+
+@derive(std.Default, std.Json)
+priv struct GhAsset {
+    @std.Json(default: true) name: str,
+    @std.Json(default: true) browser_download_url: str,
+}
+
+@derive(std.Default, std.Json)
+priv struct GhRelease {
+    @std.Json(default: true) tag_name: str,
+    @std.Json(default: true) name: str,
+    @std.Json(default: true) body: str,
+    @std.Json(default: true) html_url: str,
+    @std.Json(default: true) published_at: str,
+    @std.Json(default: true) assets: Vec<GhAsset>,
+}
+
+/// Parses the GitHub "releases/latest" JSON document. Returns None for error
+/// payloads, non-JSON text or an empty release.
+pub fn update_parse(text: str, checked_at: u64) -> Option<UpdateData> {
+    let trimmed: str = text.trim()
+    if !trimmed.starts_with("{") { return .None }
+    let r: GhRelease = try { std.json.decode<GhRelease>(trimmed)? } catch { std.json.Bad { .. } => return .None }
+    if r.tag_name.len() == 0u64 && r.html_url.len() == 0u64 { return .None }
+    let raw: str = r.tag_name.trim()
+    let version: str = if raw.starts_with("v") || raw.starts_with("V") { raw[1..].trim().clone() } else { raw.clone() }
+    let release_title: str = if r.name.trim().len() > 0u64 { r.name.trim().clone() } else if version.len() > 0u64 { "Prism ${version}".clone() } else { "Prism".clone() }
+    let changelog: str = if r.body.trim().len() > 0u64 { r.body.clone() } else { "Release notes are available on GitHub.".clone() }
+    let download: str = r.html_url.clone()
+    let found: bool = false
+    for a in r.assets.clone() {
+        if !found && std.text.lower(a.name.clone()).ends_with(".zip") && a.browser_download_url.len() > 0u64 {
+            download = a.browser_download_url.clone()
+            found = true
+        }
+    }
+    .Some(UpdateData {
+        status_key: "update.ok".clone(),
+        latest_version: version,
+        name: release_title,
+        changelog,
+        release_url: r.html_url.clone(),
+        download_url: download,
+        published_at: r.published_at.clone(),
+        checked_at,
+    })
+}
+
+pub struct UpdateProbe {
+    pub child: Option<std.sys.IoChild> = .None,
+    pub buf: std.bytes.Bytes = std.bytes.Bytes.new(),
+    pub pending: bool = false,
+    pub started_ns: u64 = 0u64,
+    pub data: UpdateData = UpdateData {},
+    pub last_done_ns: u64 = 0u64,
+}
+
+pub fn UpdateProbe.new() -> UpdateProbe {
+    UpdateProbe { child: .None, buf: std.bytes.Bytes.new(), pending: false, started_ns: 0u64, data: UpdateData {}, last_done_ns: 0u64 }
+}
+
+pub fn UpdateProbe.start_job(mut p: UpdateProbe, now_ns: u64, now_unix: u64) needs { std.sys.Process } {
+    let stale: Option<std.sys.IoChild> = std.mem.take(mut p.child)
+    match move stale { .Some(o) => o.abort(), .None => () }
+    p.pending = false
+    let cmd: std.sys.Command = std.sys.Command {
+        program: "/usr/bin/curl",
+        args: ["-sS", "--max-time", "8", "-H", "Accept: application/vnd.github+json",
+               "-H", "User-Agent: Prism", "https://api.github.com/repos/rbalage/prism/releases/latest"],
+        cwd: "/", stdout: .Capture, stderr: .Null, timeout_ns: 0u64,
+    }
+    let child: std.sys.IoChild = try {
+        std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+    } catch {
+        std.sys.IoError { .. } => {
+            p.data.status_key = "update.error".clone()
+            p.data.checked_at = now_unix
+            p.last_done_ns = now_ns
+            return
+        }
+    }
+    let old: Option<std.sys.IoChild> = std.mem.replace(mut p.child, .Some(child))
+    match move old { .Some(o) => o.abort(), .None => () }
+    p.buf = std.bytes.Bytes.new()
+    p.pending = true
+    p.started_ns = now_ns
+    p.data.status_key = "update.checking".clone()
+    p.data.checked_at = 0u64
+}
+
+pub fn UpdateProbe.poll(mut p: UpdateProbe, now_ns: u64, now_unix: u64) needs { std.sys.Process } {
+    if !p.pending { return }
+    let held: Option<std.sys.IoChild> = std.mem.take(mut p.child)
+    let .Some(c) = held else { p.pending = false; return }
+    let chunk: std.bytes.Bytes = std.bytes.Bytes.with_capacity(65536)
+    let n: u64 = try { c.read_stdout_within(mut chunk, 0u64)? } catch { std.sys.IoError { .. } => 0u64 }
+    if n > 0u64 { p.buf.push_bytes(chunk.view_of()) }
+    let text: str = std.text.from_utf8_lossy(p.buf.view_of())
+    let timed_out: bool = now_ns > p.started_ns.saturating_add(10_000_000_000u64)
+    if text.contains("\"tag_name\"") || timed_out {
+        let parsed: Option<UpdateData> = update_parse(text, now_unix)
+        match parsed {
+            .Some(d) => { p.data = d }
+            .None => { p.data.status_key = "update.error".clone(); p.data.checked_at = now_unix }
+        }
+        p.pending = false
+        p.buf = std.bytes.Bytes.new()
+        p.last_done_ns = now_ns
+        c.abort()
+        return
+    }
+    let old: Option<std.sys.IoChild> = std.mem.replace(mut p.child, .Some(c))
+    match move old { .Some(o) => o.abort(), .None => () }
+}
+
+pub fn UpdateProbe.stop(move p: UpdateProbe) needs { std.sys.Process } {
+    match move p.child {
+        .Some(c) => c.abort(),
+        .None => (),
+    }
+}
+
+test "github release json parses" {
+    let sample: str = "{\"tag_name\":\"v1.1.0\",\"name\":\"Prism 1.1.0\",\"body\":\"## Changes\\n- SMC sensors\",\"html_url\":\"https://github.com/rbalage/prism/releases/tag/v1.1.0\",\"published_at\":\"2026-12-29T20:00:00Z\",\"assets\":[{\"name\":\"Prism-1.1.0.zip\",\"browser_download_url\":\"https://example.invalid/Prism-1.1.0.zip\"}]}"
+    let parsed: Option<UpdateData> = update_parse(sample, 123u64)
+    assert parsed is .Some(_)
+    if parsed is .Some(d) {
+        assert d.status_key == "update.ok"
+        assert d.latest_version == "1.1.0"
+        assert d.download_url == "https://example.invalid/Prism-1.1.0.zip"
+        assert d.checked_at == 123u64
+    }
+    assert update_parse("{\"message\":\"Not Found\"}", 1u64) is .None
+    assert update_parse("oops", 1u64) is .None
+}

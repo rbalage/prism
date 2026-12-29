@@ -518,6 +518,7 @@ section[id] { scroll-margin-top: 92px; }
   .flow-arrow { flex: none; width: auto; flex-direction: row; padding: 2px 0; }
   .flow-arrow svg { transform: rotate(90deg); }
   .install-grid { grid-template-columns: minmax(0, 1fr); }
+  .changelog-grid { grid-template-columns: 1fr; }
   .download-card { max-width: 560px; }
   .mb-notes { grid-template-columns: 1fr; gap: 22px; }
 }
@@ -531,6 +532,7 @@ section[id] { scroll-margin-top: 92px; }
   .features { padding: 76px 18px 28px; gap: 80px; }
   .perf { padding: 36px 18px 76px; gap: 30px; }
   .install { padding: 76px 18px 72px; }
+  .changelog { padding: 24px 18px 68px; }
   .hero-stats { gap: 16px 0; }
   .hero-stats > div { padding: 0 16px; }
   .hero-stats > div:nth-child(1) { padding-left: 0; }
@@ -565,3 +567,15 @@ section[id] { scroll-margin-top: 92px; }
   .js .bar-fill { transform: scaleX(var(--w)); transition: none; }
   .gallery-screen img, .spark i, .mock-text, .panel-tab, .mode-btn, .btn, .lang-toggle { transition: none; }
 }
+
+/* Changelog */
+.changelog { padding: 36px 24px 84px; }
+.changelog-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr); gap: 22px; align-items: start; margin-top: 32px; }
+.release-card { padding: 26px 28px; border-radius: 22px; }
+.release-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+.release-head h3 { font-size: 1.18rem; font-weight: 650; letter-spacing: -0.02em; color: var(--ink); }
+.release-head .mono { margin-left: auto; font-size: 0.78rem; color: var(--ink-3); }
+.release-badge { font-size: 0.7rem; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: #08201c; background: #8fe6cd; padding: 4px 9px; border-radius: 999px; }
+.release-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.release-list li { position: relative; padding-left: 18px; font-size: 0.9rem; line-height: 1.5; color: var(--ink-2); }
+.release-list li::before { content: ""; position: absolute; left: 0; top: 0.62em; width: 5px; height: 5px; border-radius: 50%; background: #27a186; }

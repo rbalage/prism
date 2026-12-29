@@ -183,6 +183,20 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"power.system.history": @"SYSTEM POWER — LAST 60 s",
             @"temps.no.smc": @"No temperature sensors available",
             @"support.menu": @"Support Prism on Ko-fi…",
+            @"updates.menu": @"Updates", @"update.check": @"Check for Updates…", @"update.auto": @"Check Automatically",
+            @"changelog": @"Changelog", @"changelog.kicker": @"CHANGELOG", @"changelog.title": @"What’s new",
+            @"changelog.sub": @"Prism %@", @"changelog.open": @"Open on GitHub",
+            @"update.kicker": @"UPDATE AVAILABLE", @"update.kicker.latest": @"UP TO DATE",
+            @"update.kicker.checking": @"CHECKING FOR UPDATES", @"update.kicker.error": @"UPDATE CHECK FAILED",
+            @"update.kicker.changelog": @"CHANGELOG",
+            @"update.checking": @"Checking for Updates…", @"update.checking.sub": @"Contacting GitHub…",
+            @"update.checking.body": @"Looking for the latest Prism release.",
+            @"update.available.sub.fmt": @"Installed %@ · Latest release from GitHub",
+            @"update.up_to_date.title": @"Prism %@", @"update.up_to_date.body": @"You’re running the latest version.",
+            @"update.error.title": @"Couldn’t check for updates", @"update.error.sub": @"GitHub was not reachable",
+            @"update.error.body": @"Check your internet connection and try again.",
+            @"update.release_notes": @"RELEASE NOTES", @"update.download": @"Download",
+            @"update.later": @"Later", @"update.close": @"Close",
         };
         hu = @{
             @"overview": @"Áttekintés", @"dashboard": @"Műszerfal", @"cpu": @"CPU", @"memory": @"Memória", @"disk": @"Lemez",
@@ -342,6 +356,20 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"power.system.history": @"RENDSZER-ENERGIA — UTOLSÓ 60 s",
             @"temps.no.smc": @"Nem érhető el hőmérséklet-érzékelő",
             @"support.menu": @"Prism támogatása a Ko-fin…",
+            @"updates.menu": @"Frissítések", @"update.check": @"Frissítések keresése…", @"update.auto": @"Automatikus ellenőrzés",
+            @"changelog": @"Változásnapló", @"changelog.kicker": @"VÁLTOZÁSNAPLÓ", @"changelog.title": @"Újdonságok",
+            @"changelog.sub": @"Prism %@", @"changelog.open": @"Megnyitás GitHubon",
+            @"update.kicker": @"FRISSÍTÉS ELÉRHETŐ", @"update.kicker.latest": @"NAPRAKÉSZ",
+            @"update.kicker.checking": @"FRISSÍTÉSEK KERESÉSE", @"update.kicker.error": @"SIKERTELEN ELLENŐRZÉS",
+            @"update.kicker.changelog": @"VÁLTOZÁSNAPLÓ",
+            @"update.checking": @"Frissítések keresése…", @"update.checking.sub": @"Kapcsolódás a GitHubhoz…",
+            @"update.checking.body": @"A legújabb Prism kiadás keresése.",
+            @"update.available.sub.fmt": @"Telepítve: %@ · Legújabb GitHub-kiadás",
+            @"update.up_to_date.title": @"Prism %@", @"update.up_to_date.body": @"A legfrissebb verziót használod.",
+            @"update.error.title": @"Nem sikerült ellenőrizni a frissítést", @"update.error.sub": @"A GitHub nem érhető el",
+            @"update.error.body": @"Ellenőrizd az internetkapcsolatot, és próbáld újra.",
+            @"update.release_notes": @"KIADÁSI JEGYZETEK", @"update.download": @"Letöltés",
+            @"update.later": @"Később", @"update.close": @"Bezárás",
         };
     });
     return PZIsHungarian() ? hu : en;
@@ -4768,6 +4796,309 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 - (BOOL)canBecomeMainWindow { return NO; }
 @end
 
+static NSString *PZEmbeddedChangelog(void) {
+    if (PZIsHungarian()) {
+        return @"## Prism 1.1.0\n"
+               "- Testreszabható menüsáv-kapszula akár 8 modullal (CPU, memória, lemez, hálózat, hőmérséklet, GPU, akkumulátor, energia), címke/grafikon kapcsolókkal.\n"
+               "- Részletes és Minimalista felület: minden oldal gazdag, hover-kártya stílusú nézetet kap alapértelmezésként; a Beállítások → Részletesség vált.\n"
+               "- Liquid Glass hover kártya és frissítésablak.\n"
+               "- Akkumulátor: macOS 27 BatteryData health javítás, töltés/health ringek, állapot szerinti színek, teljesítmény, hőmérséklet és kapacitás.\n"
+               "- Szabályok: minden értesítési szabály külön ki- és bekapcsolható.\n"
+               "- Oldalak elrejtése; rejtett időjárás/hálózat/lemez/akku háttérpróbák leállítása.\n"
+               "- Egyéni időjárás-hely városnévből vagy koordinátákból.\n"
+               "- Közvetlen SMC-hőmérsékletek, 9 szenzor és SMC energia/feszültség/áram sínek; a macmon opcionális.\n"
+               "- Beépített frissítésellenőrzés (automatikus 24 óránként), letöltési lehetőséggel és változásnaplóval.\n"
+               "- Ko-fi támogatási link a Beállításokban.\n\n"
+               "## Prism 1.0.0\n"
+               "- Első nyilvános kiadás: 13 oldal, valós előzménygrafikonok, iStat-stílusú hover kártya, Liquid Glass panel és univerzális arm64 + x86_64 build.\n";
+    }
+    return @"## Prism 1.1.0\n"
+           "- Customizable menu bar capsule with up to 8 modules (CPU, memory, disk, network, temperature, GPU, battery, power), label/graph toggles and Show All Modules.\n"
+           "- Detailed and Minimal interfaces: every page gets a rich hover-card-style layout by default; Settings → Detail level switches back.\n"
+           "- Liquid Glass hover card and update window.\n"
+           "- Battery: macOS 27 BatteryData health fix, charge/health rings, state-coloured history, power, temperature and capacity.\n"
+           "- Rules: every alert rule can be switched off individually.\n"
+           "- Hide any of the 13 pages; hidden Weather/Network/Disk/Battery skip their background probes.\n"
+           "- Custom weather location by city name or coordinates.\n"
+           "- Direct SMC temperatures, 9 sensors and SMC power/voltage/current rails; macmon is optional.\n"
+           "- Built-in update checks (automatic every 24 hours) with download and changelog.\n"
+           "- Ko-fi support link in Settings.\n\n"
+           "## Prism 1.0.0\n"
+           "- First public release: 13 pages, real history graphs, iStat-style hover card, Liquid Glass panel and universal arm64 + x86_64 build.\n";
+}
+
+static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
+    NSMutableAttributedString *out = [[NSMutableAttributedString alloc] init];
+    NSArray<NSString *> *lines = [text componentsSeparatedByString:@"\n"];
+    for (NSString *raw in lines) {
+        NSString *line = [raw stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+        if (line.length == 0) {
+            [out appendAttributedString:[[NSAttributedString alloc] initWithString:@"\n" attributes:@{
+                NSFontAttributeName: PZText(5.0, NSFontWeightRegular),
+            }]];
+            continue;
+        }
+        if ([line hasPrefix:@"```"]) continue;
+        NSString *clean = [[line stringByReplacingOccurrencesOfString:@"**" withString:@""] stringByReplacingOccurrencesOfString:@"`" withString:@""];
+        BOOL bullet = [clean hasPrefix:@"- "] || [clean hasPrefix:@"* "];
+        if (bullet) clean = [@"•  " stringByAppendingString:[clean substringFromIndex:2]];
+        NSFont *font = PZText(11.5, NSFontWeightRegular);
+        NSColor *color = NSColor.labelColor;
+        CGFloat spacingBefore = 0.0;
+        if ([clean hasPrefix:@"### "]) {
+            clean = [clean substringFromIndex:4];
+            font = PZText(10.0, NSFontWeightSemibold);
+            color = PZSecondaryText();
+            spacingBefore = 6.0;
+        } else if ([clean hasPrefix:@"## "]) {
+            clean = [clean substringFromIndex:3];
+            font = PZText(13.5, NSFontWeightSemibold);
+            color = NSColor.labelColor;
+            spacingBefore = 8.0;
+        } else if ([clean hasPrefix:@"# "]) {
+            clean = [clean substringFromIndex:2];
+            font = PZText(16.0, NSFontWeightBold);
+            color = NSColor.labelColor;
+            spacingBefore = 8.0;
+        }
+        NSMutableParagraphStyle *para = [[NSMutableParagraphStyle alloc] init];
+        para.lineSpacing = 3.0;
+        para.paragraphSpacing = 3.0;
+        para.paragraphSpacingBefore = spacingBefore;
+        if (bullet) {
+            para.headIndent = 14.0;
+            para.firstLineHeadIndent = 0.0;
+            para.tabStops = @[[[NSTextTab alloc] initWithTextAlignment:NSTextAlignmentLeft location:14.0 options:@{}]];
+            clean = [clean stringByReplacingOccurrencesOfString:@"•  " withString:@"•\t"];
+        }
+        [out appendAttributedString:[[NSAttributedString alloc] initWithString:[clean stringByAppendingString:@"\n"] attributes:@{
+            NSFontAttributeName: font,
+            NSForegroundColorAttributeName: color,
+            NSParagraphStyleAttributeName: para,
+        }]];
+    }
+    return out;
+}
+
+@interface PZUpdateWindow : NSObject
+@property (nonatomic, copy) void (^onDismiss)(void);
+- (void)showKicker:(NSString *)kicker title:(NSString *)title subtitle:(NSString *)subtitle
+              body:(NSString *)body primaryTitle:(NSString *)primaryTitle primaryURL:(NSString *)primaryURL
+     secondaryTitle:(NSString *)secondaryTitle;
+- (void)close;
+- (NSData *)previewPNGDark:(BOOL)dark;
+@end
+
+@implementation PZUpdateWindow {
+    PZPanel *_panel;
+    PZRootView *_root;
+    NSTextField *_kickerLabel;
+    NSTextField *_titleLabel;
+    NSTextField *_subtitleLabel;
+    NSTextView *_bodyView;
+    NSButton *_primaryButton;
+    NSButton *_secondaryButton;
+    NSString *_primaryURL;
+    BOOL _primaryOpensURL;
+}
+
+- (instancetype)init {
+    self = [super init];
+    if (!self) return nil;
+    const CGFloat W = 460.0, H = 500.0;
+    _panel = [[PZPanel alloc] initWithContentRect:NSMakeRect(0, 0, W, H)
+                                         styleMask:(NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel)
+                                           backing:NSBackingStoreBuffered defer:NO];
+    _panel.opaque = NO;
+    _panel.backgroundColor = NSColor.clearColor;
+    _panel.hasShadow = YES;
+    _panel.level = NSFloatingWindowLevel;
+    _panel.releasedWhenClosed = NO;
+    _panel.hidesOnDeactivate = NO;
+    _panel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorTransient;
+    NSView *wall = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, W, H)];
+    wall.wantsLayer = YES;
+    wall.layer.cornerRadius = 20.0;
+    wall.layer.masksToBounds = YES;
+    _root = [[PZRootView alloc] initWithFrame:NSMakeRect(0, 0, W, H)];
+    _root.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    BOOL usedGlass = NO;
+    if (@available(macOS 26.0, *)) {
+        if (getenv("PRISM_LEGACY_UI") == NULL && NSClassFromString(@"NSGlassEffectView") != nil) {
+            NSGlassEffectView *glass = [[NSGlassEffectView alloc] initWithFrame:wall.bounds];
+            glass.style = NSGlassEffectViewStyleRegular;
+            glass.cornerRadius = 20.0;
+            glass.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+            glass.contentView = _root;
+            [wall addSubview:glass];
+            usedGlass = YES;
+        }
+    }
+    if (!usedGlass) {
+        NSVisualEffectView *ve = [[NSVisualEffectView alloc] initWithFrame:wall.bounds];
+        ve.material = NSVisualEffectMaterialPopover;
+        ve.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+        ve.state = NSVisualEffectStateActive;
+        ve.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        ve.wantsLayer = YES;
+        ve.layer.cornerRadius = 20.0;
+        ve.layer.masksToBounds = YES;
+        [wall addSubview:ve];
+        [wall addSubview:_root];
+    }
+    _panel.contentView = wall;
+
+    NSImageView *icon = [[NSImageView alloc] initWithFrame:NSMakeRect(24, 20, 52, 52)];
+    icon.image = PZSymbol(@"arrow.down.circle.fill", 40.0, NSFontWeightMedium);
+    icon.imageScaling = NSImageScaleProportionallyUpOrDown;
+    icon.imageAlignment = NSImageAlignCenter;
+    icon.contentTintColor = PZAccent(PZAccentMemory);
+    [_root addSubview:icon];
+    _kickerLabel = PZAddLabel(_root, NSMakeRect(92, 16, 310, 14), @"", PZText(9.0, NSFontWeightSemibold), NSColor.controlAccentColor);
+    _titleLabel = PZAddLabel(_root, NSMakeRect(92, 30, 330, 34), @"", PZText(24.0, NSFontWeightSemibold), NSColor.labelColor);
+    _subtitleLabel = PZAddLabel(_root, NSMakeRect(92, 66, 330, 18), @"", PZText(11.0, NSFontWeightRegular), PZSecondaryText());
+
+    NSButton *close = [NSButton buttonWithImage:PZSymbol(@"xmark.circle.fill", 17.0, NSFontWeightRegular) target:self action:@selector(closeClicked:)];
+    close.frame = NSMakeRect(W - 44.0, 16.0, 28.0, 28.0);
+    close.bordered = NO;
+    close.imagePosition = NSImageOnly;
+    close.contentTintColor = NSColor.tertiaryLabelColor;
+    close.toolTip = PZLoc(@"update.close");
+    close.accessibilityLabel = PZLoc(@"update.close");
+    [_root addSubview:close];
+
+    PZCardView *card = [[PZCardView alloc] initWithFrame:NSMakeRect(24, 98, 412, 326)];
+    [_root addSubview:card];
+    NSTextField *section = PZCaptionLabel(PZLoc(@"update.release_notes"), nil);
+    section.frame = NSMakeRect(16, 12, 300, 14);
+    [card addSubview:section];
+    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(12, 36, 388, 276)];
+    scroll.drawsBackground = NO;
+    scroll.hasVerticalScroller = YES;
+    scroll.hasHorizontalScroller = NO;
+    scroll.autohidesScrollers = YES;
+    scroll.borderType = NSNoBorder;
+    scroll.scrollerStyle = NSScrollerStyleOverlay;
+    _bodyView = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, 388, 276)];
+    _bodyView.editable = NO;
+    _bodyView.selectable = YES;
+    _bodyView.drawsBackground = NO;
+    _bodyView.richText = YES;
+    _bodyView.textContainerInset = NSMakeSize(4, 4);
+    _bodyView.textContainer.widthTracksTextView = YES;
+    _bodyView.horizontallyResizable = NO;
+    _bodyView.verticallyResizable = YES;
+    scroll.documentView = _bodyView;
+    [card addSubview:scroll];
+
+    _secondaryButton = [NSButton buttonWithTitle:@"" target:self action:@selector(secondaryClicked:)];
+    _secondaryButton.bordered = NO;
+    _secondaryButton.wantsLayer = YES;
+    _secondaryButton.layer.cornerRadius = 9.0;
+    _secondaryButton.layer.masksToBounds = YES;
+    [_root addSubview:_secondaryButton];
+    _primaryButton = [NSButton buttonWithTitle:@"" target:self action:@selector(primaryClicked:)];
+    _primaryButton.bordered = NO;
+    _primaryButton.wantsLayer = YES;
+    _primaryButton.layer.cornerRadius = 9.0;
+    _primaryButton.layer.masksToBounds = YES;
+    _primaryButton.keyEquivalent = @"\r";
+    [_root addSubview:_primaryButton];
+    return self;
+}
+
+- (void)refreshButtonStyles {
+    NSAppearance *ap = _panel.effectiveAppearance ?: NSApp.effectiveAppearance;
+    BOOL dark = [[ap bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] isEqualToString:NSAppearanceNameDarkAqua];
+    _primaryButton.layer.backgroundColor = PZAccent(PZAccentMemory).CGColor;
+    _primaryButton.attributedTitle = [[NSAttributedString alloc] initWithString:_primaryButton.title ?: @"" attributes:@{
+        NSFontAttributeName: PZText(12.5, NSFontWeightSemibold),
+        NSForegroundColorAttributeName: NSColor.whiteColor,
+    }];
+    _secondaryButton.layer.backgroundColor = (dark ? PZRGB(1, 1, 1, 0.11) : PZRGB(0, 0, 0, 0.07)).CGColor;
+    _secondaryButton.layer.borderWidth = 1.0;
+    _secondaryButton.layer.borderColor = (dark ? PZRGB(1, 1, 1, 0.16) : PZRGB(0, 0, 0, 0.10)).CGColor;
+    _secondaryButton.attributedTitle = [[NSAttributedString alloc] initWithString:_secondaryButton.title ?: @"" attributes:@{
+        NSFontAttributeName: PZText(12.5, NSFontWeightMedium),
+        NSForegroundColorAttributeName: NSColor.labelColor,
+    }];
+}
+
+- (void)showKicker:(NSString *)kicker title:(NSString *)title subtitle:(NSString *)subtitle
+              body:(NSString *)body primaryTitle:(NSString *)primaryTitle primaryURL:(NSString *)primaryURL
+     secondaryTitle:(NSString *)secondaryTitle {
+    _kickerLabel.stringValue = [kicker uppercaseString];
+    _titleLabel.stringValue = title ?: @"";
+    _subtitleLabel.stringValue = subtitle ?: @"";
+    [[_bodyView textStorage] setAttributedString:PZUpdateAttributedBody(body ?: @"")];
+    [_bodyView scrollRangeToVisible:NSMakeRange(0, 0)];
+    _primaryURL = [primaryURL copy];
+    _primaryOpensURL = primaryTitle.length > 0;
+    _primaryButton.hidden = !_primaryOpensURL;
+    _primaryButton.title = primaryTitle ?: @"";
+    _secondaryButton.title = secondaryTitle ?: PZLoc(@"update.close");
+    if (_primaryOpensURL) {
+        _secondaryButton.frame = NSMakeRect(164, 448, 120, 34);
+        _primaryButton.frame = NSMakeRect(296, 448, 140, 34);
+    } else {
+        _secondaryButton.frame = NSMakeRect(316, 448, 120, 34);
+    }
+    NSScreen *screen = NSScreen.mainScreen;
+    NSRect vf = screen ? screen.visibleFrame : NSMakeRect(0, 0, 1440, 900);
+    CGFloat x = round(NSMidX(vf) - 230.0);
+    CGFloat y = round(NSMidY(vf) - 250.0) + 40.0;
+    x = MAX(NSMinX(vf) + 8.0, MIN(x, NSMaxX(vf) - 468.0));
+    y = MAX(NSMinY(vf) + 8.0, MIN(y, NSMaxY(vf) - 508.0));
+    [_panel setFrameOrigin:NSMakePoint(x, y)];
+    [NSApp activateIgnoringOtherApps:YES];
+    [_panel makeKeyAndOrderFront:nil];
+    [self refreshButtonStyles];
+}
+
+- (void)closeClicked:(id)sender { (void)sender; [self close]; }
+- (void)secondaryClicked:(id)sender { (void)sender; [self close]; }
+- (void)primaryClicked:(id)sender {
+    (void)sender;
+    NSURL *url = _primaryURL.length > 0 ? [NSURL URLWithString:_primaryURL] : nil;
+    if (url) [[NSWorkspace sharedWorkspace] openURL:url];
+    [self close];
+}
+- (void)close {
+    [_panel orderOut:nil];
+    void (^dismiss)(void) = self.onDismiss;
+    self.onDismiss = nil;
+    if (dismiss) dismiss();
+}
+- (NSData *)previewPNGDark:(BOOL)dark {
+    _panel.appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
+    _root.appearance = _panel.appearance;
+    [self refreshButtonStyles];
+    [_root setNeedsDisplay:YES];
+    [_root layoutSubtreeIfNeeded];
+    [_root displayIfNeeded];
+    NSRect bounds = _root.bounds;
+    NSBitmapImageRep *rootRep = [_root bitmapImageRepForCachingDisplayInRect:bounds];
+    [_root cacheDisplayInRect:bounds toBitmapImageRep:rootRep];
+    NSInteger w = (NSInteger)lround(NSWidth(bounds)), h = (NSInteger)lround(NSHeight(bounds));
+    NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:w pixelsHigh:h
+        bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO colorSpaceName:NSCalibratedRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+    rep.size = NSMakeSize(w, h);
+    [NSGraphicsContext saveGraphicsState];
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep];
+    NSRect r = NSMakeRect(1, 1, w - 2, h - 2);
+    NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect:r xRadius:20.0 yRadius:20.0];
+    NSColor *bg = dark ? PZRGB(0.10, 0.10, 0.12, 1.0) : PZRGB(0.955, 0.955, 0.97, 1.0);
+    [bg setFill];
+    [p fill];
+    [NSGraphicsContext saveGraphicsState];
+    [p addClip];
+    [rootRep drawInRect:NSMakeRect(0, 0, w, h) fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1.0 respectFlipped:NO hints:nil];
+    [NSGraphicsContext restoreGraphicsState];
+    [NSGraphicsContext restoreGraphicsState];
+    return [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+}
+@end
+
 @interface PrismUiController : NSObject
 - (void)applySnapshot:(NSDictionary *)snapshot;
 - (int)pumpWithTimeout:(NSTimeInterval)timeout;
@@ -4807,6 +5138,13 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
 - (void)buildPagesInView:(PZPageView *)content detailed:(BOOL)detailed;
 - (void)rebuildPagesForDensity;
 - (void)layoutContentForPanelHeight:(CGFloat)panelH;
+- (BOOL)autoUpdatesEnabled;
+- (PZUpdateWindow *)updateWindow;
+- (void)checkForUpdates:(id)sender;
+- (void)toggleAutoUpdates:(NSMenuItem *)sender;
+- (void)showChangelog:(id)sender;
+- (void)handleUpdateFromSnapshot:(NSDictionary *)update;
+- (NSString *)menuBarSummaryForSnapshot:(NSDictionary *)snap;
 - (void)applyHeader:(NSDictionary *)snap;
 - (void)applyVisiblePage;
 - (void)showPage:(NSInteger)index;
@@ -4878,6 +5216,10 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     BOOL _menuOpen;
     BOOL _hoverSuppress;
     NSUInteger _hiddenMask;
+    PZUpdateWindow *_updateWindow;
+    BOOL _manualUpdateCheck;
+    unsigned long long _lastUpdateCheckedAt;
+    NSString *_autoShownUpdateVersion;
 }
 
 - (instancetype)init {
@@ -4988,6 +5330,21 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     }
     detailItem.submenu = detailMenu;
     [menu addItem:detailItem];
+
+    NSMenuItem *updatesItem = [[NSMenuItem alloc] initWithTitle:PZLoc(@"updates.menu") action:nil keyEquivalent:@""];
+    NSMenu *updatesMenu = [[NSMenu alloc] initWithTitle:PZLoc(@"updates.menu")];
+    NSMenuItem *checkItem = [[NSMenuItem alloc] initWithTitle:PZLoc(@"update.check") action:@selector(checkForUpdates:) keyEquivalent:@""];
+    checkItem.target = self; checkItem.image = PZSymbol(@"arrow.triangle.2.circlepath", 13.0, NSFontWeightRegular);
+    [updatesMenu addItem:checkItem];
+    NSMenuItem *autoItem = [[NSMenuItem alloc] initWithTitle:PZLoc(@"update.auto") action:@selector(toggleAutoUpdates:) keyEquivalent:@""];
+    autoItem.target = self; autoItem.state = [self autoUpdatesEnabled] ? NSControlStateValueOn : NSControlStateValueOff;
+    [updatesMenu addItem:autoItem];
+    [updatesMenu addItem:NSMenuItem.separatorItem];
+    NSMenuItem *logItem = [[NSMenuItem alloc] initWithTitle:PZLoc(@"changelog") action:@selector(showChangelog:) keyEquivalent:@""];
+    logItem.target = self; logItem.image = PZSymbol(@"doc.text", 13.0, NSFontWeightRegular);
+    [updatesMenu addItem:logItem];
+    updatesItem.submenu = updatesMenu;
+    [menu addItem:updatesItem];
 
     NSMenuItem *tempItem = [[NSMenuItem alloc] initWithTitle:PZLoc(@"temperature") action:nil keyEquivalent:@""];
     NSMenu *tempMenu = [[NSMenu alloc] initWithTitle:PZLoc(@"temperature")];
@@ -5508,6 +5865,12 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     settings.submenu = [self buildSettingsMenu];
     [menu addItem:settings];
     [menu addItem:NSMenuItem.separatorItem];
+    NSMenuItem *check = [[NSMenuItem alloc] initWithTitle:PZLoc(@"update.check") action:@selector(checkForUpdates:) keyEquivalent:@""];
+    check.target = self; check.image = PZSymbol(@"arrow.triangle.2.circlepath", 13.0, NSFontWeightRegular);
+    [menu addItem:check];
+    NSMenuItem *log = [[NSMenuItem alloc] initWithTitle:PZLoc(@"changelog") action:@selector(showChangelog:) keyEquivalent:@""];
+    log.target = self; log.image = PZSymbol(@"doc.text", 13.0, NSFontWeightRegular);
+    [menu addItem:log];
     NSMenuItem *about = [[NSMenuItem alloc] initWithTitle:PZLoc(@"about") action:@selector(aboutClicked:) keyEquivalent:@""];
     about.target = self; about.image = PZSymbol(@"info.circle", 13.0, NSFontWeightRegular);
     [menu addItem:about];
@@ -6058,6 +6421,105 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     _pendingAction = (int)(((widget + 1u) << 8u) | actions[seg]);
 }
 
+static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
+    NSString *a = [latest hasPrefix:@"v"] || [latest hasPrefix:@"V"] ? [latest substringFromIndex:1] : latest;
+    NSString *b = [current hasPrefix:@"v"] || [current hasPrefix:@"V"] ? [current substringFromIndex:1] : current;
+    a = [a stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    b = [b stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (a.length == 0 || b.length == 0) return NO;
+    return [a compare:b options:NSNumericSearch] == NSOrderedDescending;
+}
+
+- (BOOL)autoUpdatesEnabled {
+    id value = [[NSUserDefaults standardUserDefaults] objectForKey:@"PZAutoUpdateCheck"];
+    return value == nil ? YES : [value boolValue];
+}
+
+- (PZUpdateWindow *)updateWindow {
+    if (!_updateWindow) _updateWindow = [[PZUpdateWindow alloc] init];
+    return _updateWindow;
+}
+
+- (void)checkForUpdates:(id)sender {
+    (void)sender;
+    _manualUpdateCheck = YES;
+    __weak PrismUiController *weakSelf = self;
+    PZUpdateWindow *w = [self updateWindow];
+    w.onDismiss = ^{
+        PrismUiController *s = weakSelf;
+        if (s) s->_manualUpdateCheck = NO;
+    };
+    [w showKicker:PZLoc(@"update.kicker.checking") title:PZLoc(@"update.checking")
+         subtitle:PZLoc(@"update.checking.sub") body:PZLoc(@"update.checking.body")
+     primaryTitle:nil primaryURL:nil secondaryTitle:PZLoc(@"common.cancel")];
+    _pendingAction = (int)((1u << 8) | 10u);
+}
+
+- (void)toggleAutoUpdates:(NSMenuItem *)sender {
+    (void)sender;
+    BOOL next = ![self autoUpdatesEnabled];
+    [[NSUserDefaults standardUserDefaults] setBool:next forKey:@"PZAutoUpdateCheck"];
+}
+
+- (void)showChangelog:(id)sender {
+    (void)sender;
+    NSString *ver = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.1.0";
+    PZUpdateWindow *w = [self updateWindow];
+    w.onDismiss = nil;
+    [w showKicker:PZLoc(@"update.kicker.changelog") title:PZLoc(@"changelog.title")
+         subtitle:PZLocFormat(@"changelog.sub", ver) body:PZEmbeddedChangelog()
+     primaryTitle:PZLoc(@"changelog.open") primaryURL:@"https://github.com/rbalage/prism/releases"
+   secondaryTitle:PZLoc(@"update.close")];
+}
+
+- (void)handleUpdateFromSnapshot:(NSDictionary *)update {
+    if (![update isKindOfClass:NSDictionary.class]) return;
+    NSString *status = PZStr(update, @"status_key");
+    BOOL ok = [status isEqualToString:@"update.ok"];
+    BOOL error = [status isEqualToString:@"update.error"];
+    if (!ok && !error) return;
+    unsigned long long checked = PZU64(update, @"checked_at");
+    if (checked == 0ULL || checked == _lastUpdateCheckedAt) return;
+    _lastUpdateCheckedAt = checked;
+    NSString *current = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.1.0";
+    NSString *latest = PZStr(update, @"latest_version");
+    NSString *changelog = PZStr(update, @"changelog");
+    NSString *release = PZStr(update, @"release_url");
+    NSString *download = PZStr(update, @"download_url");
+    NSString *primaryURL = download.length > 0 ? download : release;
+    PZUpdateWindow *w = [self updateWindow];
+    if (_manualUpdateCheck) {
+        _manualUpdateCheck = NO;
+        w.onDismiss = nil;
+        if (error) {
+            [w showKicker:PZLoc(@"update.kicker.error") title:PZLoc(@"update.error.title")
+                 subtitle:PZLoc(@"update.error.sub") body:PZLoc(@"update.error.body")
+             primaryTitle:nil primaryURL:nil secondaryTitle:PZLoc(@"update.close")];
+        } else if (PZVersionIsNewer(latest, current)) {
+            w.onDismiss = ^{ [[NSUserDefaults standardUserDefaults] setObject:latest forKey:@"PZUpdateSkippedVersion"]; };
+            [w showKicker:PZLoc(@"update.kicker") title:[NSString stringWithFormat:@"Prism %@", latest]
+                 subtitle:PZLocFormat(@"update.available.sub.fmt", current) body:changelog
+             primaryTitle:PZLoc(@"update.download") primaryURL:primaryURL secondaryTitle:PZLoc(@"update.later")];
+        } else {
+            [w showKicker:PZLoc(@"update.kicker.latest") title:[NSString stringWithFormat:@"Prism %@", current]
+                 subtitle:PZLoc(@"update.up_to_date.body") body:changelog
+             primaryTitle:nil primaryURL:nil secondaryTitle:PZLoc(@"update.close")];
+        }
+        return;
+    }
+    if (ok && PZVersionIsNewer(latest, current)) {
+        NSString *skipped = [[NSUserDefaults standardUserDefaults] stringForKey:@"PZUpdateSkippedVersion"] ?: @"";
+        if (![latest isEqualToString:skipped] &&
+            !(_autoShownUpdateVersion != nil && [latest isEqualToString:_autoShownUpdateVersion])) {
+            _autoShownUpdateVersion = [latest copy];
+            w.onDismiss = ^{ [[NSUserDefaults standardUserDefaults] setObject:latest forKey:@"PZUpdateSkippedVersion"]; };
+            [w showKicker:PZLoc(@"update.kicker") title:[NSString stringWithFormat:@"Prism %@", latest]
+                 subtitle:PZLocFormat(@"update.available.sub.fmt", current) body:changelog
+             primaryTitle:PZLoc(@"update.download") primaryURL:primaryURL secondaryTitle:PZLoc(@"update.later")];
+        }
+    }
+}
+
 - (void)aboutClicked:(id)sender {
     (void)sender;
     NSAlert *alert = [[NSAlert alloc] init];
@@ -6346,6 +6808,47 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     return img;
 }
 
+- (NSString *)menuBarSummaryForSnapshot:(NSDictionary *)snap {
+    NSDictionary *cpu = PZDict(snap, @"cpu"), *mem = PZDict(snap, @"memory"), *disk = PZDict(snap, @"disk");
+    NSDictionary *net = PZDict(snap, @"network"), *batt = PZDict(snap, @"battery"), *gpu = PZDict(snap, @"gpu");
+    NSDictionary *sensors = PZDict(snap, @"sensors"), *power = PZDict(snap, @"power");
+    NSUInteger mask = [self menuBarModuleMask];
+    NSMutableArray<NSString *> *parts = [NSMutableArray array];
+    if ((mask & (1u << 0)) != 0u) [parts addObject:[NSString stringWithFormat:@"CPU %@", PZFormatPercent(PZNum(cpu, @"usage"))]];
+    if ((mask & (1u << 1)) != 0u) [parts addObject:[NSString stringWithFormat:@"MEM %@", PZFormatPercent(PZNum(mem, @"percent"))]];
+    if ((mask & (1u << 2)) != 0u) {
+        double total = PZNum(disk, @"total"), avail = PZNum(disk, @"available");
+        [parts addObject:[NSString stringWithFormat:@"SSD %@", total > 0.0 ? PZFormatPercent((total - avail) * 100.0 / total) : @"—"]];
+    }
+    if ((mask & (1u << 3)) != 0u) {
+        [parts addObject:[NSString stringWithFormat:@"NET ↓ %@ ↑ %@", PZFormatBytes(PZNum(net, @"rx_bps"), YES), PZFormatBytes(PZNum(net, @"tx_bps"), YES)]];
+    }
+    if ((mask & (1u << 4)) != 0u) {
+        double cpuT = -999.0, anyT = -999.0;
+        for (NSDictionary *t in PZArr(sensors, @"temps")) {
+            if (![t isKindOfClass:NSDictionary.class]) continue;
+            double c = PZNum(t, @"celsius");
+            if (!isfinite(c)) continue;
+            if ([PZStr(t, @"label") isEqualToString:@"cpu"]) cpuT = c;
+            if (c > anyT) anyT = c;
+        }
+        double temp = cpuT > -100.0 ? cpuT : anyT;
+        NSString *vt = @"—";
+        if (temp > -100.0) vt = [NSString stringWithFormat:@"%.0f°", PZFahrenheit() ? temp * 9.0 / 5.0 + 32.0 : temp];
+        [parts addObject:[NSString stringWithFormat:@"SEN %@", vt]];
+    }
+    if ((mask & (1u << 5)) != 0u) {
+        [parts addObject:[NSString stringWithFormat:@"GPU %@", PZBool(gpu, @"available") ? PZFormatPercent(PZNum(gpu, @"device_util")) : @"—"]];
+    }
+    if ((mask & (1u << 6)) != 0u) {
+        [parts addObject:[NSString stringWithFormat:@"BAT %@", PZBool(batt, @"present") ? PZFormatPercent(PZNum(batt, @"percent")) : @"—"]];
+    }
+    if ((mask & (1u << 7)) != 0u) {
+        [parts addObject:[NSString stringWithFormat:@"PWR %@", PZBool(power, @"available") ? PZFormatWatts(PZNum(power, @"chip_mw")) : @"—"]];
+    }
+    return parts.count > 0 ? [parts componentsJoinedByString:@"  "] : @"Prism";
+}
+
 - (void)updateStatusItem {
     if (!_statusItem || !_snapshot) return;
     NSDictionary *app = PZDict(_snapshot, @"app");
@@ -6359,13 +6862,19 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     double usage = PZNum(cpu, @"usage"), memPct = PZNum(mem, @"percent");
     NSStatusBarButton *button = _statusItem.button;
     BOOL dark = [self statusIsDark];
-    NSString *newTitle = @"";
-    button.image = [self statusItemImageForSnapshot:_snapshot dark:dark summary:&newTitle];
-    button.title = @"";
-    _statusDark = dark;
+    NSString *newTitle = [self menuBarSummaryForSnapshot:_snapshot];
+    _statusTick += 1;
+    BOOL titleChanged = ![newTitle isEqualToString:_lastStatusTitle];
+    BOOL pausedChanged = _statusPausedShown != _paused;
+    BOOL graphs = [self menuBarGraphsEnabled];
+    if (button.image == nil || titleChanged || pausedChanged || dark != _statusDark || (graphs && (_statusTick % 4) == 0)) {
+        NSString *imageSummary = nil;
+        button.image = [self statusItemImageForSnapshot:_snapshot dark:dark summary:&imageSummary];
+        button.title = @"";
+        _statusDark = dark;
+    }
     _lastStatusTitle = [newTitle copy];
     _statusPausedShown = _paused;
-    _statusTick += 1;
     button.accessibilityLabel = [NSString stringWithFormat:@"Prism, %@", newTitle];
     NSMutableString *tip = [NSMutableString stringWithFormat:@"Prism — %@\nCPU %.1f%% · Memory %.1f%% (%@ / %@)",
                             PZStr(app, @"hostname"), usage, memPct,
@@ -6435,10 +6944,18 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
         m[@"battery"] = batt;
         snap = [m copy];
     }
+    if (getenv("PRISM_RENDER_MASK_IP") != NULL) {
+        NSMutableDictionary *m = [snap mutableCopy];
+        NSMutableDictionary *network = [PZDict(snap, @"network") mutableCopy];
+        network[@"public_ip"] = @"███.███.███.███";
+        m[@"network"] = network;
+        snap = [m copy];
+    }
     _snapshot = snap;
     _hasSnapshot = YES;
     NSDictionary *app = PZDict(snap, @"app");
     _paused = PZBool(app, @"paused");
+    if (_renderDir.length == 0) [self handleUpdateFromSnapshot:PZDict(snap, @"update")];
     [self deliverAlertsFromSnapshot:snap];
     [self updateStatusItem];
     if (_popoverShown || _renderDir.length > 0) {
@@ -6540,6 +7057,17 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
             [png writeToFile:file atomically:YES];
         }
     }
+    if (getenv("PRISM_RENDER_UPDATE") != NULL) {
+        PZUpdateWindow *preview = [[PZUpdateWindow alloc] init];
+        [preview showKicker:PZLoc(@"update.kicker") title:@"Prism 1.1.0" subtitle:PZLocFormat(@"update.available.sub.fmt", @"1.0.0")
+                       body:PZEmbeddedChangelog() primaryTitle:PZLoc(@"update.download")
+                 primaryURL:@"https://github.com/rbalage/prism/releases" secondaryTitle:PZLoc(@"update.later")];
+        NSData *darkPng = [preview previewPNGDark:YES];
+        [darkPng writeToFile:[_renderDir stringByAppendingPathComponent:@"update-dark.png"] atomically:YES];
+        NSData *lightPng = [preview previewPNGDark:NO];
+        [lightPng writeToFile:[_renderDir stringByAppendingPathComponent:@"update-light.png"] atomically:YES];
+        [preview close];
+    }
     [self showPage:previousTab];
 }
 
@@ -6620,9 +7148,10 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     NSMenu *statusMenu = [self buildStatusMenu];
     check(@"status menu builds", statusMenu.numberOfItems >= 7);
     NSMenu *settings = [self buildSettingsMenu];
-    NSMenu *rulesSub = settings.itemArray[4].submenu;
+    NSMenu *rulesSub = settings.itemArray[5].submenu;
     NSMenu *detailSub = settings.itemArray[1].submenu;
-    check(@"settings menu has appearance, detail, temperature, weather, rules, menu bar, pages, login, alerts, support", settings.numberOfItems == 12 && settings.itemArray[0].submenu != nil && [settings.itemArray[1].title isEqualToString:PZLoc(@"detail.mode")] && detailSub.numberOfItems == 2 && settings.itemArray[2].submenu != nil && settings.itemArray[3].submenu != nil && rulesSub != nil && rulesSub.numberOfItems == 11 && [rulesSub.itemArray[0].title isEqualToString:PZLoc(@"rule.cpu")] && settings.itemArray[5].submenu != nil && settings.itemArray[6].submenu != nil && [settings.itemArray[6].title isEqualToString:PZLoc(@"pages")] && [settings.itemArray[9].title isEqualToString:PZLoc(@"alerts.enable")] && [settings.itemArray[11].title isEqualToString:PZLoc(@"support.menu")] && settings.itemArray[11].target == self && settings.itemArray[11].action == @selector(supportClicked:));
+    NSMenu *updatesSub = settings.itemArray[2].submenu;
+    check(@"settings menu has appearance, detail, updates, temperature, weather, rules, menu bar, pages, login, alerts, support", settings.numberOfItems == 13 && settings.itemArray[0].submenu != nil && [settings.itemArray[1].title isEqualToString:PZLoc(@"detail.mode")] && detailSub.numberOfItems == 2 && [settings.itemArray[2].title isEqualToString:PZLoc(@"updates.menu")] && updatesSub.numberOfItems == 4 && updatesSub.itemArray[0].action == @selector(checkForUpdates:) && updatesSub.itemArray[1].action == @selector(toggleAutoUpdates:) && updatesSub.itemArray[3].action == @selector(showChangelog:) && settings.itemArray[3].submenu != nil && settings.itemArray[4].submenu != nil && rulesSub != nil && rulesSub.numberOfItems == 11 && [rulesSub.itemArray[0].title isEqualToString:PZLoc(@"rule.cpu")] && settings.itemArray[6].submenu != nil && settings.itemArray[7].submenu != nil && [settings.itemArray[7].title isEqualToString:PZLoc(@"pages")] && [settings.itemArray[10].title isEqualToString:PZLoc(@"alerts.enable")] && [settings.itemArray[12].title isEqualToString:PZLoc(@"support.menu")] && settings.itemArray[12].target == self && settings.itemArray[12].action == @selector(supportClicked:));
 
     [self refreshNow:nil];
     check(@"refresh action code", _pendingAction == (int)((1u << 8) | 7u));
@@ -6782,7 +7311,7 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
         [ud removeObjectForKey:@"PZMenuBarMode"];
         [self updateStatusItem];
         NSMenu *settingsNow = [self buildSettingsMenu];
-        NSMenu *menubarSub = settingsNow.itemArray[5].submenu;
+        NSMenu *menubarSub = settingsNow.itemArray[6].submenu;
         BOOL defaultOK = [self menuBarModuleMask] == 3u && [_lastStatusTitle containsString:@"CPU"] &&
             [_lastStatusTitle containsString:@"MEM"] && menubarSub != nil && menubarSub.numberOfItems == 14;
         [self menuBarShowAll:nil];
@@ -6865,6 +7394,20 @@ static void PZSignalHandler(int sig) { (void)sig; pz_terminate_requested = 1; }
     }
     check(@"all thirteen pages render from snapshot", !pageFailure);
     [self showPage:0];
+
+    check(@"version compare detects newer releases", PZVersionIsNewer(@"1.2.0", @"1.1.0") && !PZVersionIsNewer(@"1.1.0", @"1.1.0") && !PZVersionIsNewer(@"1.0.9", @"1.1.0") && PZVersionIsNewer(@"v1.10.0", @"1.9.0"));
+    {
+        PZUpdateWindow *uw = [[PZUpdateWindow alloc] init];
+        [uw showKicker:@"UPDATE AVAILABLE" title:@"Prism 1.2.0" subtitle:@"Installed 1.1.0" body:PZEmbeddedChangelog() primaryTitle:@"Download" primaryURL:@"https://github.com/rbalage/prism/releases" secondaryTitle:@"Later"];
+        BOOL winOK = uw != nil;
+        [uw close];
+        [self checkForUpdates:nil];
+        BOOL codeOK = _pendingAction == (int)((1u << 8) | 10u);
+        _pendingAction = 0;
+        if (_updateWindow) { _updateWindow.onDismiss = nil; [_updateWindow close]; }
+        _manualUpdateCheck = NO;
+        check(@"update window and manual check action work", winOK && codeOK);
+    }
 
     printf("SELFTEST RESULT pass=%d fail=%d\n", pass, fail);
     fflush(stdout);
@@ -7039,6 +7582,19 @@ int prism_hidden_pages_mask(void) {
 
 int prism_low_power_mode(void) {
     return NSProcessInfo.processInfo.isLowPowerModeEnabled ? 1 : 0;
+}
+
+int prism_updates_auto_enabled(void) {
+    id value = [[NSUserDefaults standardUserDefaults] objectForKey:@"PZAutoUpdateCheck"];
+    return value == nil ? 1 : ([value boolValue] ? 1 : 0);
+}
+
+long prism_updates_last_check(void) {
+    return (long)[[NSUserDefaults standardUserDefaults] doubleForKey:@"PZUpdateLastCheck"];
+}
+
+void prism_updates_mark_checked(long ts) {
+    [[NSUserDefaults standardUserDefaults] setDouble:(double)ts forKey:@"PZUpdateLastCheck"];
 }
 
 int prism_rule_settings(char *out, size_t cap) {

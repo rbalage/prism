@@ -203,6 +203,7 @@ pub struct UiSnapshot {
     pub weather: WeatherData,
     pub rules: Vec<RuleStatus>,
     pub fired: Vec<FiredAlert>,
+    pub update: UpdateData,
 }
 
 /// Ring buffers for the live graphs. One sample per collection tick (1 s).
@@ -285,7 +286,7 @@ pub fn build_snapshot(
     power_status_key: str, weather: WeatherData, smart_key: str, bt: Vec<BtDevice>,
     rules: Vec<RuleStatus>, fired: Vec<RuleEvent>,
     net_public_ip: str, net_ping_ms: f64, net_status_key: str,
-    h: Histories, paused: bool,
+    h: Histories, paused: bool, update: UpdateData,
 ) -> UiSnapshot {
     let temps: Vec<TempSnapshot> = []
     let gpu_temp: f64 = -1.0
@@ -428,6 +429,7 @@ pub fn build_snapshot(
         weather: weather.clone(),
         rules: rules.clone(),
         fired: fired_rows,
+        update: update.clone(),
     }
 }
 
@@ -459,6 +461,7 @@ test "snapshot encodes to json with every section" {
         "".clone(), SmcThermal {}, SmcPower {}, [], false,
         "fan.unsupported".clone(), false, "macmon.missing".clone(),
         WeatherData {}, "smart.verified".clone(), [], [], [], "203.0.113.5".clone(), 12.5, "net.online".clone(), h, false,
+        UpdateData {},
     )
     let text: str = std.json.encode(snap)
     assert text.contains("\"hostname\":\"mac\"")

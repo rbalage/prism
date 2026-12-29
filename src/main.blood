@@ -79,6 +79,8 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
         let weather_probe: WeatherProbe = WeatherProbe.new()
         let smart_probe: SmartProbe = SmartProbe.new()
         let net_probe: NetProbe = NetProbe.new()
+        let update_probe: UpdateProbe = UpdateProbe.new()
+        let update_seen_ns: u64 = 0u64
         let rule_engine: RuleEngine = RuleEngine.new()
         let rule_rows: Vec<RuleStatus> = []
         let fired_alerts: Vec<RuleEvent> = []
@@ -104,6 +106,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
         let fan_can_control: bool = smc != 0u32 && fans.len() > 0u64
         let smc_thermal: SmcThermal = smc_read_thermal(smc)
         let smc_power: SmcPower = smc_read_power(smc)
+        let smc_last_ns: u64 = 0u64
         let power: Option<PowerSample> = .None
         let fan_touched: bool = false
         let power_pushed_ns: u64 = 0u64
@@ -111,6 +114,14 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
 
         while state.running {
             let now: u64 = std.sys.Clock.now()
+            let now_unix: u64 = std.sys.Clock.wall().ns.to_u64() / 1_000_000_000u64
+            if HostStats.updates_auto_enabled() != 0i32 && !update_probe.pending && update_probe.last_done_ns == 0u64 {
+                let last_check: i64 = HostStats.updates_last_check()
+                if last_check <= 0i64 || now_unix.to_i64() - last_check >= 86400i64 {
+                    update_probe.start_job(now, now_unix)
+                    dirty = true
+                }
+            }
             if !state.paused {
                 if refresh_due(now, state.last_system_ns, SYSTEM_INTERVAL_NS) {
                     let next_sys: SystemData = collector.collect()
@@ -157,8 +168,11 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                     state.last_sensor_ns = now
                     gpu = next_gpu
                     hist.push_gpu(gpu.clone())
-                    smc_thermal = smc_read_thermal(smc)
-                    smc_power = smc_read_power(smc)
+                    if smc_last_ns == 0u64 || now >= smc_last_ns.saturating_add(10_000_000_000u64) {
+                        smc_last_ns = now
+                        smc_thermal = smc_read_thermal(smc)
+                        smc_power = smc_read_power(smc)
+                    }
                     dirty = true
                 }
                 if refresh_due(now, state.last_battery_ns, BATTERY_INTERVAL_NS) {
@@ -210,9 +224,15 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                 power = probe.sample.clone()
                 dirty = true
             }
-            weather_probe.poll(now, std.sys.Clock.wall().ns.to_u64() / 1_000_000_000u64)
+            weather_probe.poll(now, now_unix)
             smart_probe.poll(now)
             net_probe.poll(now)
+            update_probe.poll(now, now_unix)
+            if update_probe.last_done_ns != 0u64 && update_probe.last_done_ns != update_seen_ns {
+                update_seen_ns = update_probe.last_done_ns
+                HostStats.updates_mark_checked(now_unix.to_i64())
+                dirty = true
+            }
             if net_probe.last_ok_ns != net_seen_ns || net_probe.status_key != net_status_seen {
                 net_seen_ns = net_probe.last_ok_ns
                 net_status_seen = net_probe.status_key.clone()
@@ -241,7 +261,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                     probe.status_key.clone(), weather_probe.data.clone(), smart_key.clone(), bt.clone(),
                     rule_rows.clone(), fired_alerts.clone(),
                     net_probe.public_ip.clone(), net_probe.ping_ms, net_probe.status_key.clone(),
-                    hist.clone(), state.paused,
+                    hist.clone(), state.paused, update_probe.data.clone(),
                 )
                 let json: str = std.json.encode(snap)
                 let _ = UiSys.set_snapshot(bar, json)
@@ -271,6 +291,10 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
             }
             if action == ACTION_WEATHER_REFRESH {
                 weather_last_ns = 0u64
+                dirty = true
+            }
+            if action == ACTION_UPDATE_CHECK {
+                update_probe.start_job(now, now_unix)
                 dirty = true
             }
             match fan_preset_for_action(action) {
@@ -312,6 +336,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
         weather_probe.stop()
         smart_probe.stop()
         net_probe.stop()
+        update_probe.stop()
         let _ = UiSys.stop(bar)
         let _ = UiSys.close(bar)
         0u8

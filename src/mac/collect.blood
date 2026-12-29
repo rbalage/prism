@@ -78,6 +78,12 @@ pub shareable extern service HostStats {
     priv fn hidden_pages_mask() -> i32 = "prism_hidden_pages_mask";
     @target(os: "macos")
     priv fn low_power_mode() -> i32 = "prism_low_power_mode";
+    @target(os: "macos")
+    priv fn updates_auto_enabled() -> i32 = "prism_updates_auto_enabled";
+    @target(os: "macos")
+    priv fn updates_last_check() -> i64 = "prism_updates_last_check";
+    @target(os: "macos")
+    priv fn updates_mark_checked(ts: i64) -> () = "prism_updates_mark_checked";
 }
 
 /// Decodes a NUL-terminated UTF-8 string stored in a fixed byte array.

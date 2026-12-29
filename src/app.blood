@@ -16,6 +16,7 @@ pub const ACTION_FAN_MAX: u64 = 6u64
 pub const ACTION_REFRESH: u64 = 7u64
 pub const ACTION_PAUSE: u64 = 8u64
 pub const ACTION_WEATHER_REFRESH: u64 = 9u64
+pub const ACTION_UPDATE_CHECK: u64 = 10u64
 
 @derive(Copy, std.Eq)
 pub enum FanPreset { Auto, Quiet, Balanced, Max }
