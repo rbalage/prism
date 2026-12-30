@@ -52,6 +52,15 @@ pub fn SmartProbe.start_job(mut p: SmartProbe, now_ns: u64) needs { std.sys.Proc
     p.started_ns = now_ns
 }
 
+// Wait until the complete "SMART Status:" line has arrived; a pipe read can
+// otherwise split "Not Supported" / "Verified" mid-word.
+priv fn smart_status_line_complete(text: str) -> bool {
+    let at: u64 = try { text.find("SMART Status:")? } catch { std.NotFound { .. } => return false }
+    if at >= text.len() { return false }
+    let rest: str = text[at..].clone()
+    rest.contains("\n")
+}
+
 pub fn SmartProbe.poll(mut p: SmartProbe, now_ns: u64) needs { std.sys.Process } {
     if !p.pending { return }
     let held: Option<std.sys.IoChild> = std.mem.take(mut p.child)
@@ -61,7 +70,7 @@ pub fn SmartProbe.poll(mut p: SmartProbe, now_ns: u64) needs { std.sys.Process }
     if n > 0u64 { p.buf.push_bytes(chunk.view_of()) }
     let timed_out: bool = now_ns > p.started_ns.saturating_add(4_000_000_000u64)
     let text: str = std.text.from_utf8_lossy(p.buf.view_of())
-    let has_line: bool = text.contains("SMART Status:")
+    let has_line: bool = smart_status_line_complete(text)
     if has_line || timed_out {
         let key: str = if has_line { smart_status_key(text) } else { "smart.unavailable".clone() }
         p.status_key = key
@@ -88,4 +97,7 @@ test "smart status parser" {
     assert smart_status_key("   SMART Status: Not Supported\n") == "smart.not_supported"
     assert smart_status_key("   SMART Status: Failing\n") == "smart.failing"
     assert smart_status_key("nothing") == "smart.unknown"
+    assert !smart_status_line_complete("   SMART Status: Not Sup")
+    assert smart_status_line_complete("   SMART Status: Not Supported\n")
+    assert !smart_status_line_complete("no status yet\n")
 }

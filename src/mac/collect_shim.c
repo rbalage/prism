@@ -164,6 +164,52 @@ static int prism_net_ignored(const char *name) {
 static char *prism_net_buf = NULL;
 static size_t prism_net_cap = 0;
 
+// if_indextoname() costs ~0.15 ms per call; NET_RT_IFLIST2 has no names, so
+// cache index -> name for up-to interfaces. Entries not seen in a scan are
+// dropped so index reuse always resolves to a fresh name.
+typedef struct {
+    unsigned int index;
+    char name[IFNAMSIZ];
+    int seen;
+} PrismIfNameEntry;
+static PrismIfNameEntry prism_if_names[64];
+static int prism_if_name_n = 0;
+
+static const char *prism_if_name_lookup(unsigned int index) {
+    for (int i = 0; i < prism_if_name_n; i++) {
+        if (prism_if_names[i].index == index) {
+            prism_if_names[i].seen = 1;
+            return prism_if_names[i].name;
+        }
+    }
+    char name[IFNAMSIZ];
+    name[0] = '\0';
+    if (if_indextoname(index, name) == NULL) return NULL;
+    if (prism_if_name_n >= 64) {
+        memmove(&prism_if_names[0], &prism_if_names[1], (size_t)(63) * sizeof(prism_if_names[0]));
+        prism_if_name_n = 63;
+    }
+    PrismIfNameEntry *e = &prism_if_names[prism_if_name_n++];
+    e->index = index;
+    memset(e->name, 0, sizeof(e->name));
+    strncpy(e->name, name, sizeof(e->name) - 1);
+    e->seen = 1;
+    return e->name;
+}
+
+static void prism_if_name_sweep(void) {
+    int keep = 0;
+    for (int i = 0; i < prism_if_name_n; i++) {
+        if (prism_if_names[i].seen) {
+            if (keep != i) prism_if_names[keep] = prism_if_names[i];
+            keep++;
+        } else {
+            prism_if_names[i].seen = 0;
+        }
+    }
+    prism_if_name_n = keep;
+}
+
 int prism_net_totals(PrismNetTotals *out) {
     if (out == NULL) return -1;
     memset(out, 0, sizeof(*out));
@@ -186,6 +232,7 @@ int prism_net_totals(PrismNetTotals *out) {
         len = need;
         if (sysctl(mib, 6, prism_net_buf, &len, NULL, 0) != 0) return -1;
     }
+    for (int i = 0; i < prism_if_name_n; i++) prism_if_names[i].seen = 0;
     char *p = prism_net_buf;
     char *end = prism_net_buf + len;
     while (p + sizeof(struct if_msghdr) <= end) {
@@ -194,9 +241,8 @@ int prism_net_totals(PrismNetTotals *out) {
         if (ifm->ifm_type == RTM_IFINFO2 && p + sizeof(struct if_msghdr2) <= end) {
             struct if_msghdr2 *ifm2 = (struct if_msghdr2 *)p;
             if ((ifm2->ifm_flags & IFF_UP) && !(ifm2->ifm_flags & IFF_LOOPBACK)) {
-                char name[IFNAMSIZ];
-                name[0] = '\0';
-                if (if_indextoname(ifm2->ifm_index, name) != NULL && !prism_net_ignored(name)) {
+                const char *name = prism_if_name_lookup(ifm2->ifm_index);
+                if (name != NULL && !prism_net_ignored(name)) {
                     out->rx_bytes += ifm2->ifm_data.ifi_ibytes;
                     out->tx_bytes += ifm2->ifm_data.ifi_obytes;
                     out->interface_count += 1;
@@ -205,6 +251,7 @@ int prism_net_totals(PrismNetTotals *out) {
         }
         p += ifm->ifm_msglen;
     }
+    prism_if_name_sweep();
     return 0;
 }
 
@@ -311,13 +358,40 @@ static void prism_net_iface_put(char *dst, size_t cap, const char *src) {
     if (src != NULL) strncpy(dst, src, cap - 1);
 }
 
-int32_t prism_net_interfaces(char *names, char *bsds, int32_t *kinds, char *ipv4s, char *ipv6s, int32_t max) {
-    if (names == NULL || bsds == NULL || kinds == NULL || ipv4s == NULL || ipv6s == NULL || max <= 0) return -1;
-    if (max > 16) max = 16;
-    PrismNetIfaceMeta metas[64];
-    int meta_n = 0;
-    PrismNetVpnName vpns[8];
-    int vpn_n = 0;
+static PrismNetIfaceMeta prism_iface_meta_cache[64];
+static int prism_iface_meta_n = 0;
+static PrismNetVpnName prism_vpn_cache[8];
+static int prism_vpn_n = 0;
+static double prism_iface_meta_at = 0.0;
+// Interfaces SystemConfiguration does not name (e.g. virtual adapters) are
+// remembered so they do not trigger a metadata refresh on every poll.
+static char prism_iface_unknown_bsd[64][16];
+static int prism_iface_unknown_n = 0;
+static char prism_iface_tunnel_seen[8][16];
+static int prism_iface_tunnel_n = 0;
+
+static double prism_monotonic_seconds(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0) {
+        return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
+    }
+    return 0.0;
+}
+
+static int prism_net_iface_is_tunnel(const char *bsd) {
+    return strncmp(bsd, "utun", 4) == 0 || strncmp(bsd, "ppp", 3) == 0 ||
+           strncmp(bsd, "ipsec", 5) == 0 || strncmp(bsd, "tun", 3) == 0;
+}
+
+// SystemConfiguration lookups (SCPreferences / SCNetworkServiceCopyAll) cost
+// ~35-45 ms on macOS 27. Interface names/types change rarely, so cache the
+// metadata and refresh it at most every 5 minutes or when an active interface
+// is missing from the cache. getifaddrs + ioctl stay fresh every call.
+static void prism_net_iface_refresh_meta(void) {
+    prism_iface_meta_n = 0;
+    prism_vpn_n = 0;
+    prism_iface_unknown_n = 0;
+    prism_iface_tunnel_n = 0;
     SCPreferencesRef prefs = SCPreferencesCreate(kCFAllocatorDefault, CFSTR("com.rbalage.prism"), NULL);
     CFArrayRef services = prefs != NULL ? SCNetworkServiceCopyAll(prefs) : NULL;
     if (services != NULL) {
@@ -335,17 +409,17 @@ int32_t prism_net_interfaces(char *names, char *bsds, int32_t *kinds, char *ipv4
             prism_copy_cfstring(bsd, bsd_buf, sizeof(bsd_buf));
             int kind = prism_net_iface_kind(type);
             if (bsd_buf[0] != '\0') {
-                if (meta_n < 64) {
-                    memset(&metas[meta_n], 0, sizeof(metas[meta_n]));
-                    strncpy(metas[meta_n].bsd, bsd_buf, sizeof(metas[meta_n].bsd) - 1);
-                    strncpy(metas[meta_n].name, name_buf, sizeof(metas[meta_n].name) - 1);
-                    metas[meta_n].kind = kind;
-                    ++meta_n;
+                if (prism_iface_meta_n < 64) {
+                    PrismNetIfaceMeta *m = &prism_iface_meta_cache[prism_iface_meta_n++];
+                    memset(m, 0, sizeof(*m));
+                    strncpy(m->bsd, bsd_buf, sizeof(m->bsd) - 1);
+                    strncpy(m->name, name_buf, sizeof(m->name) - 1);
+                    m->kind = kind;
                 }
-            } else if (kind == 2 && SCNetworkServiceGetEnabled(svc) && vpn_n < 8 && name_buf[0] != '\0') {
-                memset(&vpns[vpn_n], 0, sizeof(vpns[vpn_n]));
-                strncpy(vpns[vpn_n].name, name_buf, sizeof(vpns[vpn_n].name) - 1);
-                ++vpn_n;
+            } else if (kind == 2 && SCNetworkServiceGetEnabled(svc) && prism_vpn_n < 8 && name_buf[0] != '\0') {
+                PrismNetVpnName *v = &prism_vpn_cache[prism_vpn_n++];
+                memset(v, 0, sizeof(*v));
+                strncpy(v->name, name_buf, sizeof(v->name) - 1);
             }
         }
         CFRelease(services);
@@ -361,23 +435,29 @@ int32_t prism_net_interfaces(char *names, char *bsds, int32_t *kinds, char *ipv4
             prism_copy_cfstring(SCNetworkInterfaceGetLocalizedDisplayName(iface), name_buf, sizeof(name_buf));
             if (bsd_buf[0] == '\0') continue;
             int found = 0;
-            for (int j = 0; j < meta_n; j++) {
-                if (strcmp(metas[j].bsd, bsd_buf) == 0) {
+            for (int j = 0; j < prism_iface_meta_n; j++) {
+                if (strcmp(prism_iface_meta_cache[j].bsd, bsd_buf) == 0) {
                     found = 1;
-                    if (metas[j].name[0] == '\0') strncpy(metas[j].name, name_buf, sizeof(metas[j].name) - 1);
+                    if (prism_iface_meta_cache[j].name[0] == '\0') strncpy(prism_iface_meta_cache[j].name, name_buf, sizeof(prism_iface_meta_cache[j].name) - 1);
                     break;
                 }
             }
-            if (!found && meta_n < 64) {
-                memset(&metas[meta_n], 0, sizeof(metas[meta_n]));
-                strncpy(metas[meta_n].bsd, bsd_buf, sizeof(metas[meta_n].bsd) - 1);
-                strncpy(metas[meta_n].name, name_buf, sizeof(metas[meta_n].name) - 1);
-                metas[meta_n].kind = prism_net_iface_kind(SCNetworkInterfaceGetInterfaceType(iface));
-                ++meta_n;
+            if (!found && prism_iface_meta_n < 64) {
+                PrismNetIfaceMeta *m = &prism_iface_meta_cache[prism_iface_meta_n++];
+                memset(m, 0, sizeof(*m));
+                strncpy(m->bsd, bsd_buf, sizeof(m->bsd) - 1);
+                strncpy(m->name, name_buf, sizeof(m->name) - 1);
+                m->kind = prism_net_iface_kind(SCNetworkInterfaceGetInterfaceType(iface));
             }
         }
         CFRelease(hardware);
     }
+    prism_iface_meta_at = prism_monotonic_seconds();
+}
+
+int32_t prism_net_interfaces(char *names, char *bsds, int32_t *kinds, char *ipv4s, char *ipv6s, int32_t max) {
+    if (names == NULL || bsds == NULL || kinds == NULL || ipv4s == NULL || ipv6s == NULL || max <= 0) return -1;
+    if (max > 16) max = 16;
 
     PrismNetIfaceEntry entries[64];
     int entry_n = 0;
@@ -411,23 +491,87 @@ int32_t prism_net_interfaces(char *names, char *bsds, int32_t *kinds, char *ipv4
         freeifaddrs(addrs);
     }
 
+    double now = prism_monotonic_seconds();
+    double age = (now > 0.0 && prism_iface_meta_at > 0.0) ? now - prism_iface_meta_at : 1e9;
+    int stale = age >= 300.0;
+    if (!stale) {
+        for (int i = 0; i < entry_n; i++) {
+            PrismNetIfaceEntry *e = &entries[i];
+            if (!(e->flags & IFF_UP) || (e->flags & IFF_LOOPBACK)) continue;
+            if (prism_net_iface_ignored(e->bsd)) continue;
+            if (prism_net_iface_is_tunnel(e->bsd)) {
+                // A newly appeared VPN tunnel should pick up its service name
+                // without waiting for the full 5-minute refresh; rate-limit the
+                // heuristic so a flapping tunnel cannot cause repeated scans.
+                if ((e->has_v4 || e->has_v6) && age >= 30.0) {
+                    int seen = 0;
+                    for (int j = 0; j < prism_iface_tunnel_n; j++) {
+                        if (strcmp(prism_iface_tunnel_seen[j], e->bsd) == 0) { seen = 1; break; }
+                    }
+                    if (!seen) stale = 1;
+                }
+                continue;
+            }
+            int known = 0;
+            for (int j = 0; j < prism_iface_meta_n; j++) {
+                if (strcmp(prism_iface_meta_cache[j].bsd, e->bsd) == 0) { known = 1; break; }
+            }
+            for (int j = 0; j < prism_iface_unknown_n && !known; j++) {
+                if (strcmp(prism_iface_unknown_bsd[j], e->bsd) == 0) known = 1;
+            }
+            if (!known) { stale = 1; break; }
+        }
+    }
+    if (stale) {
+        prism_net_iface_refresh_meta();
+        // Remember active interfaces the metadata pass could not name, and the
+        // active tunnels it already considered, until the next full refresh.
+        for (int i = 0; i < entry_n; i++) {
+            PrismNetIfaceEntry *e = &entries[i];
+            if (!(e->flags & IFF_UP) || (e->flags & IFF_LOOPBACK)) continue;
+            if (prism_net_iface_ignored(e->bsd)) continue;
+            if (prism_net_iface_is_tunnel(e->bsd)) {
+                if ((e->has_v4 || e->has_v6) && prism_iface_tunnel_n < 8) {
+                    int dup = 0;
+                    for (int j = 0; j < prism_iface_tunnel_n; j++) {
+                        if (strcmp(prism_iface_tunnel_seen[j], e->bsd) == 0) { dup = 1; break; }
+                    }
+                    if (!dup) {
+                        strncpy(prism_iface_tunnel_seen[prism_iface_tunnel_n], e->bsd, 15);
+                        prism_iface_tunnel_seen[prism_iface_tunnel_n][15] = '\0';
+                        prism_iface_tunnel_n++;
+                    }
+                }
+                continue;
+            }
+            int mapped = 0;
+            for (int j = 0; j < prism_iface_meta_n; j++) {
+                if (strcmp(prism_iface_meta_cache[j].bsd, e->bsd) == 0) { mapped = 1; break; }
+            }
+            if (!mapped && prism_iface_unknown_n < 64) {
+                strncpy(prism_iface_unknown_bsd[prism_iface_unknown_n], e->bsd, 15);
+                prism_iface_unknown_bsd[prism_iface_unknown_n][15] = '\0';
+                prism_iface_unknown_n++;
+            }
+        }
+    }
+
     int sock = socket(AF_INET, SOCK_DGRAM, 0);
     PrismNetIfaceEntry active[64];
     int active_n = 0;
     for (int i = 0; i < entry_n; i++) {
         PrismNetIfaceEntry *e = &entries[i];
         if (prism_net_iface_ignored(e->bsd)) continue;
-        int tunnel = strncmp(e->bsd, "utun", 4) == 0 || strncmp(e->bsd, "ppp", 3) == 0 ||
-                     strncmp(e->bsd, "ipsec", 5) == 0 || strncmp(e->bsd, "tun", 3) == 0;
+        int tunnel = prism_net_iface_is_tunnel(e->bsd);
         PrismNetIfaceEntry out = *e;
         out.kind = 0;
         out.name[0] = '\0';
         int mapped = 0;
-        for (int j = 0; j < meta_n; j++) {
-            if (strcmp(metas[j].bsd, e->bsd) == 0) {
+        for (int j = 0; j < prism_iface_meta_n; j++) {
+            if (strcmp(prism_iface_meta_cache[j].bsd, e->bsd) == 0) {
                 mapped = 1;
-                out.kind = metas[j].kind;
-                strncpy(out.name, metas[j].name, sizeof(out.name) - 1);
+                out.kind = prism_iface_meta_cache[j].kind;
+                strncpy(out.name, prism_iface_meta_cache[j].name, sizeof(out.name) - 1);
                 break;
             }
         }
@@ -439,18 +583,18 @@ int32_t prism_net_interfaces(char *names, char *bsds, int32_t *kinds, char *ipv4
                 int tailscale = prism_net_iface_is_tailscale_v4(out.ipv4) || prism_net_iface_is_tailscale_v6(out.ipv6);
                 int matched = 0;
                 if (tailscale) {
-                    for (int j = 0; j < vpn_n; j++) {
-                        if (prism_net_iface_lower_contains(vpns[j].name, "tailscale")) {
+                    for (int j = 0; j < prism_vpn_n; j++) {
+                        if (prism_net_iface_lower_contains(prism_vpn_cache[j].name, "tailscale")) {
                             memset(out.name, 0, sizeof(out.name));
-                            strncpy(out.name, vpns[j].name, sizeof(out.name) - 1);
+                            strncpy(out.name, prism_vpn_cache[j].name, sizeof(out.name) - 1);
                             matched = 1;
                             break;
                         }
                     }
                 }
-                if (!matched && vpn_n == 1) {
+                if (!matched && prism_vpn_n == 1) {
                     memset(out.name, 0, sizeof(out.name));
-                    strncpy(out.name, vpns[0].name, sizeof(out.name) - 1);
+                    strncpy(out.name, prism_vpn_cache[0].name, sizeof(out.name) - 1);
                 }
             }
         } else {

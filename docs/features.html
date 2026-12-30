@@ -4,20 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Features — Prism, the macOS menu-bar system monitor</title>
-  <meta name="description" content="Every Prism feature in one place: 13 instrument panels, grouped temperature sensors, battery report, UPS power, volumes, network interfaces, alerts, weather, clock and the Blood + AppKit architecture.">
+  <meta name="description" content="Every Prism feature in one place: 13 instrument panels, grouped temperature sensors, NVMe health, battery report, UPS power, volumes, network interfaces, alerts, weather, clock and the Blood + AppKit architecture.">
   <meta name="theme-color" content="#eef3f0">
   <link rel="canonical" href="https://rbalage.github.io/prism/features.html">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Prism features — everything Prism knows about your Mac">
   <meta property="og:description" content="13 instrument panels, grouped temperature sensors, battery report, UPS power, volumes, network interfaces, alerts, weather and clock.">
   <meta property="og:url" content="https://rbalage.github.io/prism/features.html">
-  <meta property="og:image" content="https://rbalage.github.io/prism/assets/og.png?v=8">
+  <meta property="og:image" content="https://rbalage.github.io/prism/assets/og.png?v=9">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
   <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-64.png">
   <link rel="apple-touch-icon" href="assets/prism-icon.png">
   <link rel="preload" href="fonts/instrument-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="site.css?v=8">
+  <link rel="stylesheet" href="site.css?v=9">
   <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
@@ -56,7 +56,7 @@
     <nav class="nav" aria-label="Main">
       <a class="brand" href="index.html">
         <img src="assets/prism-icon.png" width="30" height="30" alt="">
-        <span>Prism</span><em>1.5.0</em>
+        <span>Prism</span><em>1.6.0</em>
       </a>
       <div class="nav-links">
         <a href="index.html">Product</a>
@@ -73,7 +73,7 @@
         <a class="btn btn-glass btn-sm nav-github" href="https://github.com/rbalage/prism" target="_blank" rel="noopener noreferrer" aria-label="Prism on GitHub">
           <svg class="icon-fill" width="16" height="16" aria-hidden="true"><use href="#i-github"/></svg>
         </a>
-        <a class="btn btn-primary btn-sm" href="https://github.com/rbalage/prism/releases/download/v1.5.0/Prism-1.5.0.zip">
+        <a class="btn btn-primary btn-sm" href="https://github.com/rbalage/prism/releases/download/v1.6.0/Prism-1.6.0.zip">
           <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download</span>
         </a>
       </div>
@@ -87,7 +87,7 @@
         <h1 id="tour-title">Everything Prism knows about your Mac.</h1>
         <p class="lead">Thirteen panels, one quiet menu bar capsule and a core that stays out of the way. Here is the whole instrument, grouped the way you use it.</p>
         <div class="actions">
-          <a class="btn btn-primary" href="https://github.com/rbalage/prism/releases/download/v1.5.0/Prism-1.5.0.zip">
+          <a class="btn btn-primary" href="https://github.com/rbalage/prism/releases/download/v1.6.0/Prism-1.6.0.zip">
             <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download for macOS</span>
           </a>
           <a class="btn btn-glass" href="#panels">Jump to the panels <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
@@ -163,11 +163,11 @@
               <div class="menu-showcase-body">
                 <div class="menu-copy">
                   <h3 style="color:#f2f9f8;font-size:1.16rem;font-weight:640;letter-spacing:-0.02em;margin-bottom:8px">Hover statistics card</h3>
-                  <p style="color:var(--night-ink-2);font-size:0.9rem;line-height:1.62">Hovering for 150 ms shows a Liquid Glass card that stays live while open: CPU user/system history, load and uptime, memory pressure and composition rings, disk and network rates with sparklines, CPU/GPU temperatures and clocks, fans, chip power and the top CPU and memory processes. It never steals focus; moving away closes it after a short grace period.</p>
+                  <p style="color:var(--night-ink-2);font-size:0.9rem;line-height:1.62">Hovering for 150 ms shows a Liquid Glass card that stays live while open: CPU user/system history, load and uptime plus sleep time, memory pressure and composition rings, disk and network rates with sparklines, CPU/GPU temperatures and clocks, fans, chip power and the top CPU and memory processes. It moves on a cheap early-out timer, never steals focus and stays closed when the item is collapsed into menu bar overflow.</p>
                   <ul class="night-ticks">
                     <li><span class="tick" aria-hidden="true"><svg class="icon"><use href="#i-check"/></svg></span><span>Right-click for Refresh, Pause Monitoring, Settings, About and Quit.</span></li>
                     <li><span class="tick" aria-hidden="true"><svg class="icon"><use href="#i-check"/></svg></span><span>Network stacks download and upload on two lines; CPU, memory and GPU draw 10-bar sparklines.</span></li>
-                    <li><span class="tick" aria-hidden="true"><svg class="icon"><use href="#i-check"/></svg></span><span>Accessibility label carries the live summary; no native tooltip can linger under the pointer.</span></li>
+                    <li><span class="tick" aria-hidden="true"><svg class="icon"><use href="#i-check"/></svg></span><span>Accessibility label carries the live summary, updated only when it changes; no native tooltip can linger under the pointer.</span></li>
                   </ul>
                 </div>
                 <div class="hovercard-wrap">
@@ -273,7 +273,7 @@
             </article>
             <article class="panel-card" id="panel-disk" data-reveal>
               <div class="shot-scroll" tabindex="0" role="img" aria-label="Prism Disk panel — hover or focus to scroll the preview">
-                <img src="thumbs/disk-dark.png" alt="" width="480" height="907" loading="lazy">
+                <img src="thumbs/disk-dark.png" alt="" width="480" height="1015" loading="lazy">
               </div>
               <div class="panel-info">
                 <div class="panel-info-head"><span class="p-ico"><svg class="icon" aria-hidden="true"><use href="#i-storage"/></svg></span><h3>Disk</h3></div>
@@ -373,7 +373,7 @@
           <div class="showcase">
             <div class="showcase-copy" data-reveal>
               <ul class="feature-list">
-                <li><b>Grouped categories with icons:</b> CPU, GPU, Storage, Memory, Wi-Fi, Airflow, Battery and Other, each with a coloured SF Symbol.</li>
+                <li><b>Grouped categories with icons:</b> CPU, GPU, Storage, Memory, Wi-Fi, Airflow (falls back to Ta0p when no dedicated airflow sensor exists), Battery and Other, each with a coloured SF Symbol.</li>
                 <li><b>Averaged summary rows:</b> multi-sensor groups show sensor count, average temperature and a ring gauge; clicking expands indented rows and remembers the choice.</li>
                 <li><b>Per-core CPU rows:</b> follows the Mac’s logical P/E core counts, spreads shared sensors across cores, and keeps rows with their last good value when M4 sensors park briefly.</li>
                 <li><b>External SMART SSDs:</b> vendor-named rows for USB/Thunderbolt ATA SMART bridges and external NVMe, read in-process through public IOKit SMART interfaces — no smartctl.</li>
@@ -430,7 +430,7 @@
                 <li><b>Charge &amp; health:</b> charge now in mAh, full-charge and design capacity, cycle count, design cycle count, condition and health rating.</li>
                 <li><b>Electrical:</b> voltage, current, signed power, temperature, time remaining / to full, state, power source and energy mode.</li>
                 <li><b>Identity &amp; charger:</b> serial, manufacture date and age, battery controller, plus adapter name, wattage, output and connection state.</li>
-                <li><b>Power page:</b> chip, CPU, GPU, ANE, System, All and RAM power from bundled macmon 0.13.0 with P/E/GPU clocks and activity; SMC rails as fallback, no Homebrew needed.</li>
+                <li><b>Power page:</b> chip, CPU, GPU, ANE, System and RAM power from bundled macmon 0.13.0 with P/E/GPU clocks and activity; SMC rails as fallback, no Homebrew needed.</li>
                 <li><b>UPS card:</b> name, line voltage, charge bar, On AC / Charging / On battery state, runtime, current and the Mac’s DC-in and adapter readings.</li>
               </ul>
               <div class="pill-row">
@@ -465,7 +465,8 @@
               <ul class="feature-list">
                 <li><b>All mounted volumes at once:</b> up to 32 browsable volumes with drive icon, filesystem, Boot / External / Network type, used percentage, free-of-total space and a usage bar.</li>
                 <li><b>Read/write activity:</b> mirrored 60-sample graph summing all block storage, plus totals and peaks since launch.</li>
-                <li><b>S.M.A.R.T.:</b> boot-volume status checked every five minutes in the background; detailed rows cover capacity, used, available and read/write totals.</li>
+                <li><b>S.M.A.R.T. &amp; NVMe health:</b> boot-volume status checked every five minutes in the background; internal and external NVMe drives get an NVMe HEALTH card with life left, percentage used, TB written/read and spare/critical warnings.</li>
+                <li><b>Decimal sizing:</b> storage uses 1000-based units matching Finder and diskutil, with the boot-volume percentage labelled as its APFS container.</li>
                 <li><b>External SSD temperatures:</b> SMART values for ATA-bridged and NVMe external drives are read in-process and shown in the Sensors list without duplicating the internal Apple SSD.</li>
                 <li><b>Grows to fit:</b> the Disk page expands the panel so the whole volume list and cards sit together, scrolling only if the screen is too short.</li>
               </ul>
@@ -473,7 +474,7 @@
             <div class="showcase-visual" data-reveal>
               <div class="media-frame dark">
                 <div class="shot-scroll" style="--shot-h:430px" tabindex="0" role="img" aria-label="Prism Disk panel showing four mounted volumes — hover or focus to scroll">
-                  <img src="screenshots-hi/disk-dark.png" alt="" width="800" height="1512" loading="lazy">
+                  <img src="screenshots-hi/disk-dark.png" alt="" width="800" height="1692" loading="lazy">
                 </div>
                 <div class="media-cap"><span>Disk · every mounted volume</span><span class="mono">hover to scroll</span></div>
               </div>
@@ -499,7 +500,7 @@
             <div class="showcase-copy" data-reveal>
               <ul class="feature-list">
                 <li><b>Interface list:</b> Ethernet, Wi-Fi, USB LAN dongles, Thunderbolt Bridge and active VPN tunnels such as Tailscale, with friendly SystemConfiguration names, BSD name, type icon and primary IPv4/IPv6.</li>
-                <li><b>In-process discovery:</b> SystemConfiguration + getifaddrs + SIOCGIFMEDIA link state, refreshed every 10 s with no subprocess; loopback and Apple wireless helper interfaces stay hidden.</li>
+                <li><b>In-process discovery:</b> getifaddrs + SIOCGIFMEDIA link state refreshed every 10 s with cached SystemConfiguration names/VPN metadata (5 min or new adapter/tunnel) and cached index→name lookups — no subprocess and no 10-second CPU spike.</li>
                 <li><b>Bandwidth history:</b> mirrored 60-sample download/upload graph, peak rates and totals since boot.</li>
                 <li><b>Connection details:</b> local IP, public IP, latency, online state and active interface count, sampled every 5 minutes without blocking the UI.</li>
                 <li><b>Adaptive page:</b> the Network page grows to fit the interface list in both Detailed and Minimal detail levels.</li>
@@ -622,18 +623,18 @@
             <article class="craft-card" data-reveal>
               <div class="ico-badge"><svg class="icon" aria-hidden="true"><use href="#i-cpu"/></svg></div>
               <h3>Universal &amp; light</h3>
-              <p>One arm64 + x86_64 binary for macOS 15+, about 2% idle CPU and ~103 MB memory on an M4 Max, with macmon bundled for Apple Silicon.</p>
+              <p>One arm64 + x86_64 binary for macOS 15+, ~2.1% idle CPU and ~110 MB memory on an M4 Max, with cached network/process collection and macmon bundled for Apple Silicon.</p>
             </article>
             <article class="craft-card" data-reveal>
               <div class="ico-badge"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg></div>
               <h3>Verified every change</h3>
-              <p>45 Blood unit tests and 35 native self-check items run on both arm64 and x86_64, covering UI, collectors, pages, themes and update flow.</p>
+              <p>47 Blood unit tests and 39 native self-check items run on both arm64 and x86_64, covering UI, collectors, pages, themes and update flow.</p>
             </article>
           </div>
           <div class="verify-strip" data-reveal aria-label="Project facts">
-            <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>45 Blood tests</span>
-            <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>35 native self-checks × 2 slices</span>
-            <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>2.0% idle CPU</span>
+            <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>47 Blood tests</span>
+            <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>39 native self-checks × 2 slices</span>
+            <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>2.1% idle CPU</span>
             <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>1 Hz snapshot</span>
             <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>EN / HU</span>
             <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>MIT licensed</span>
@@ -643,10 +644,10 @@
         <section class="closing feature-cta" aria-labelledby="f-cta-title" data-reveal>
           <div>
             <h2 id="f-cta-title">Ready to look closer?</h2>
-            <p>Download Prism 1.5.0 for macOS 15 or later — universal, free and open source.</p>
+            <p>Download Prism 1.6.0 for macOS 15 or later — universal, free and open source.</p>
           </div>
           <div class="closing-actions">
-            <a class="btn btn-mint" href="https://github.com/rbalage/prism/releases/download/v1.5.0/Prism-1.5.0.zip">
+            <a class="btn btn-mint" href="https://github.com/rbalage/prism/releases/download/v1.6.0/Prism-1.6.0.zip">
               <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download for macOS</span>
             </a>
             <a class="btn btn-night-glass" href="index.html">Back to product page <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
@@ -685,11 +686,11 @@
       </div>
       <div class="footer-base">
         <p>Independent project. Inspired by the density of classic macOS system monitors; not affiliated with or endorsed by Bjango. Instrument Sans and JetBrains Mono are used under the SIL Open Font License. macmon is bundled under the MIT license.</p>
-        <span class="mono">Prism 1.5.0 · 2026</span>
+        <span class="mono">Prism 1.6.0 · 2026</span>
       </div>
     </div>
   </footer>
 
-  <script src="site.js?v=8" defer></script>
+  <script src="site.js?v=9" defer></script>
 </body>
 </html>

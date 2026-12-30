@@ -6054,6 +6054,12 @@ static CAMediaTimingFunction *PZEaseOutTiming(void) {
 
 static NSString *PZEmbeddedChangelog(void) {
     if (PZIsHungarian()) {
+        return @"## Prism 1.6.0\n"
+               "- Gyorsabb mag, 10 másodperces fagyás nélkül: egyetlen KERN_PROC_ALL folyamatlista + PID-enkénti taskinfo (~0,4 ms a ~20 ms helyett), gyorsítótárazott top-5 folyamat sorok, gyorsítótárazott SystemConfiguration interfész/VPN metaadatok (5 percenként vagy új adapter/VPN megjelenésekor frissülnek) és gyorsítótárazott interfész index→név térkép. Az alapjárati CPU az M4 Max tesztgépen ~2,1%-os átlagra csökken.\n"
+               "- NVMe SSD állapot a Lemez oldalon: hátralévő élettartam, használat %, TB írás/olvasás, valamint tartalék/kritikus figyelmeztetés a tooltipben belső és külső NVMe meghajtókhoz.\n"
+               "- A tároló méretek decimális egységben (Finder/diskutil szerint), a rendszerkötet százaléka APFS konténerként jelölve; az Energia oldalról eltűnt a duplikált All sor, helyette RAM/Chip power; a Légáram Mac mini típusokon Ta0p-ra esik vissza, ha nincs külön légáram-érzékelő.\n"
+               "- Alvási idő az üzemidő mellett a hover kártyán, Overview, Dashboard és About nézetben; a hover kártya zárva marad, ha a menüsáv-elem a túlcsordulásba kerül.\n"
+               "- Javítások: a frissítésellenőrzés a teljes GitHub válaszra vár és hiba után újrapróbál; a SMART állapot a teljes sorra vár; könnyebb hover időzítő és állapotsáv akadálymentességi frissítés.\n\n";
         return @"## Prism 1.5.0\n"
                "- Csoportos, összecsukható hőmérséklet-lista: a Részletes Érzékelők oldalon a sorok CPU, GPU, Tároló, Memória, Wi-Fi, Légáram, Akkumulátor és Egyéb kategóriákba rendeződnek színes SF Symbol ikonokkal. A többérzékelős csoportok (pl. 16 CPU-mag vagy Apple SSD + külső SSD-k) alapból egyetlen összegző sorrá csukódnak össze darabszámmal, átlaghőmérséklettel és ring-mérővel; a fejlécre kattintva nyithatók/csukhatók a behúzott sorok, a választás megjegyződik, a panel pedig élőben átméreteződik.\n"
                "- Külső SMART SSD-k hőmérséklete: a lista külön sort ad minden külső, SMART-képes SSD-hez (USB/Thunderbolt ATA SMART-híd, pl. Samsung T5 és külső NVMe) közvetlen IOKit ATA/NVMe olvasással, `smartctl` és segédfolyamat nélkül.\n"
@@ -6093,6 +6099,12 @@ static NSString *PZEmbeddedChangelog(void) {
                "## Prism 1.0.0\n"
                "- Első nyilvános kiadás: 13 oldal, valós előzménygrafikonok, iStat-stílusú hover kártya, Liquid Glass panel és univerzális arm64 + x86_64 build.\n";
     }
+        return @"## Prism 1.6.0\n"
+               "- Faster core, no 10-second stalls: one KERN_PROC_ALL process scan plus per-PID taskinfo (~0.4 ms instead of ~20 ms), cached top-5 process rows, cached SystemConfiguration interface/VPN metadata (refreshed every 5 minutes or when a new adapter/VPN appears) and a cached interface index→name map. Idle CPU drops to ~2.1% average on the M4 Max test machine.\n"
+               "- NVMe SSD health on the Disk page: life left, percentage used, TB written/read and spare/critical warning details in the tooltip for internal and external NVMe drives.\n"
+               "- Disk storage in decimal units (matching Finder/diskutil), with the boot volume percentage labelled APFS container; the Power page drops the duplicate All row and shows RAM/Chip power; Airflow falls back to Ta0p on Macs without dedicated airflow keys.\n"
+               "- Sleep time next to uptime in the hover card, Overview, Dashboard and About; the hover card stays closed when the menu bar item is collapsed into overflow.\n"
+               "- Fixes: update checks wait for a complete GitHub response and retry after failures; SMART status waits for a complete line; lighter hover timer and status-item accessibility updates.\n\n";
     return @"## Prism 1.5.0\n"
            "- Grouped, collapsible temperature list: Detailed Sensors groups rows into CPU, GPU, Storage, Memory, Wi-Fi, Airflow, Battery and Other categories with coloured SF Symbol icons. Multi-sensor groups (e.g. 16 CPU cores or Apple SSD + external SSDs) collapse by default into one summary row with sensor count, average temperature and ring gauge; clicking a header expands or collapses the indented rows, the choice is persisted, and the panel resizes live.\n"
            "- External SMART SSD temperatures: each external SMART-capable SSD (USB/Thunderbolt ATA SMART bridges such as the Samsung T5 and external NVMe) gets a row, read in-process through the public IOKit ATA/NVMe SMART interfaces with no smartctl or subprocess.\n"
@@ -6865,6 +6877,7 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
     BOOL _statusDark;
     NSInteger _statusTheme;
     NSInteger _statusTick;
+    NSString *_lastA11yLabel;
     BOOL _autoOpened;
     BOOL _selfTested;
     NSTimer *_hoverTimer;
@@ -8095,6 +8108,14 @@ static BOOL PZStatusWindowVisible(NSWindow *window) {
         _hoverCloseDeadline = 0;
         return;
     }
+    NSPoint mouse = [NSEvent mouseLocation];
+    // Cheap early-out for the common case where the pointer is nowhere near a
+    // menu bar and no hover card is open. This keeps the 60 ms timer's steady
+    // cost to one mouseLocation lookup instead of window/frame queries.
+    if (!_hoverCardShown && _hoverOpenDeadline <= 0.0 && [self menuBarScreenForPoint:mouse] == nil) {
+        if (_hoverSuppress) _hoverSuppress = NO;
+        return;
+    }
     NSRect buttonRect = [self statusButtonScreenRect];
     if (NSIsEmptyRect(buttonRect)) {
         _hoverOpenDeadline = 0;
@@ -8103,7 +8124,7 @@ static BOOL PZStatusWindowVisible(NSWindow *window) {
         return;
     }
     NSRect cardRect = (_hoverCardShown && _hoverPanel) ? _hoverPanel.frame : NSZeroRect;
-    [self hoverEvaluateMouse:[NSEvent mouseLocation] atTime:[NSDate timeIntervalSinceReferenceDate] buttonRect:buttonRect cardRect:cardRect];
+    [self hoverEvaluateMouse:mouse atTime:[NSDate timeIntervalSinceReferenceDate] buttonRect:buttonRect cardRect:cardRect];
 }
 
 - (void)hoverEvaluateMouse:(NSPoint)mouse atTime:(NSTimeInterval)now buttonRect:(NSRect)buttonRect cardRect:(NSRect)cardRect {
@@ -8589,7 +8610,7 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     (void)sender;
     NSAlert *alert = [[NSAlert alloc] init];
     alert.messageText = @"Prism";
-    NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.5.0";
+    NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.6.0";
     NSString *aboutText = PZLocFormat(@"about.body", version);
     if (_snapshot) {
         NSDictionary *appInfo = PZDict(_snapshot, @"app");
@@ -8985,10 +9006,15 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     _statusPausedShown = _paused;
     // No native tooltip: reassigning it every tick made macOS keep a tooltip
     // window glued to the pointer. The hover card is the detailed readout and
-    // accessibilityLabel still carries the live summary.
-    button.accessibilityLabel = _paused
+    // accessibilityLabel still carries the live summary; only touch it when it
+    // actually changes so AppKit does not refresh status-item replicants every second.
+    NSString *newA11y = _paused
         ? [NSString stringWithFormat:@"Prism, %@, %@", newTitle, PZLoc(@"paused")]
         : [NSString stringWithFormat:@"Prism, %@", newTitle];
+    if (![newA11y isEqualToString:_lastA11yLabel]) {
+        button.accessibilityLabel = newA11y;
+        _lastA11yLabel = [newA11y copy];
+    }
 }
 
 - (void)applyHeader:(NSDictionary *)snap {
@@ -9738,6 +9764,22 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
         [self rebuildPagesForDensity];
         [self showPage:0];
         check(@"power page drops duplicate All row and keeps RAM row", !hasAll && hasRam && !hasAllMin && hasRamMin);
+    }
+
+    // Fast process table: the compact KERN_PROC_ALL + taskinfo decoder still
+    // feeds top CPU / memory process rows.
+    {
+        NSDictionary *savedSnap = _snapshot ?: @{};
+        NSArray *ctop = PZArr(PZDict(savedSnap, @"cpu"), @"top");
+        NSArray *mtop = PZArr(PZDict(savedSnap, @"memory"), @"top");
+        BOOL procOK = ctop.count > 0 && mtop.count > 0;
+        for (id item in ctop) {
+            if (![item isKindOfClass:NSDictionary.class] || PZStr(item, @"name").length == 0) procOK = NO;
+        }
+        for (id item in mtop) {
+            if (![item isKindOfClass:NSDictionary.class] || PZStr(item, @"name").length == 0) procOK = NO;
+        }
+        check(@"compact process table returns top CPU and memory rows", procOK);
     }
 
     // #2 / #7: hidden status-item windows are rejected and sleep time formats

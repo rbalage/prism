@@ -9,7 +9,7 @@
   Written in <strong>Blood</strong> and <strong>AppKit</strong>, with real Liquid Glass on macOS 26+.
 </p>
 <p align="center">
-  <a href="https://github.com/rbalage/prism/releases/download/v1.5.0/Prism-1.5.0.zip"><img src="https://img.shields.io/badge/Download-Prism%201.5.0%20for%20macOS-0b1b20?style=for-the-badge&logo=apple&logoColor=white" alt="Download Prism 1.5.0 for macOS" height="42"></a>
+  <a href="https://github.com/rbalage/prism/releases/download/v1.6.0/Prism-1.6.0.zip"><img src="https://img.shields.io/badge/Download-Prism%201.6.0%20for%20macOS-0b1b20?style=for-the-badge&logo=apple&logoColor=white" alt="Download Prism 1.6.0 for macOS" height="42"></a>
   <a href="https://rbalage.github.io/prism/features.html"><img src="https://img.shields.io/badge/Feature_tour-Explore-087a63?style=for-the-badge" alt="Explore the feature tour" height="42"></a>
   <a href="https://rbalage.github.io/prism/"><img src="https://img.shields.io/badge/Product_page-Visit-0b1b20?style=for-the-badge" alt="Visit the product page" height="42"></a>
 </p>
@@ -18,14 +18,14 @@
   <img src="https://img.shields.io/badge/universal-arm64%20%2B%20x86__64-0b1b20?style=flat-square" alt="Universal binary: arm64 + x86_64">
   <a href="https://github.com/rbalage/prism/releases"><img src="https://img.shields.io/github/v/release/rbalage/prism?style=flat-square&color=087a63" alt="Latest release"></a>
   <a href="https://github.com/rbalage/prism/releases"><img src="https://img.shields.io/github/downloads/rbalage/prism/total?style=flat-square&color=2fa58a" alt="Downloads"></a>
-  <img src="https://img.shields.io/badge/tests-45%20Blood%20%2B%2035%20native-087a63?style=flat-square" alt="45 Blood tests and 35 native self-checks">
+  <img src="https://img.shields.io/badge/tests-47%20Blood%20%2B%2039%20native-087a63?style=flat-square" alt="47 Blood tests and 39 native self-checks">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0b1b20?style=flat-square" alt="MIT license"></a>
 </p>
 
 ![Prism dashboard in Liquid Glass](docs/assets/og.png)
 
 > [!NOTE]
-> **New in 1.5.0** — grouped, collapsible temperature sensors · live battery report window · external SMART SSD temperatures · network interfaces card · UPS support · adaptive panel height · faster motion. [Read the release notes →](https://github.com/rbalage/prism/releases/tag/v1.5.0)
+> **New in 1.6.0** — a faster core with no 10-second CPU stalls (~2.1% idle), NVMe SSD health card, sleep time next to uptime, decimal storage sizes, Power page cleanup and update-check fixes. [Read the release notes →](https://github.com/rbalage/prism/releases/tag/v1.6.0)
 
 ## Everything at a glance
 
@@ -34,11 +34,11 @@
 | **🌡️ Grouped temperatures** | CPU, GPU, Storage, Memory, Wi-Fi, Airflow and Battery with coloured icons. Multi-sensor groups collapse into one average row — count, average and ring gauge — and expand on click. |
 | **🔋 Battery report** | Click the battery card for a live report: charge and health, capacity, cycles, condition, voltage, current, temperature, serial, age, controller and adapter. |
 | **⚡ Power & UPS** | Chip, CPU, GPU, ANE, System and RAM power with bundled macmon; a USB/HID UPS card shows line voltage, charge bar, state, runtime and current. |
-| **💾 Storage & network** | Every mounted volume in one list, SMART status, external SSD temperatures, active network interfaces with friendly names and addresses, public IP and latency. |
+| **💾 Storage & network** | Every mounted volume in one list with decimal sizes, SMART status, NVMe health (life left, TB written/read), external SSD temperatures, active network interfaces with friendly names and addresses, public IP and latency. |
 | **🧭 13 panels** | Overview, Dashboard, CPU, Memory, Disk, Network, GPU, Battery, Sensors, Power, Weather, Clock and Rules — all sharing real 60-sample history. |
 | **🔔 Patient alerts** | Five threshold rules with hold times and cooldown, live state and an individual toggle per rule; thresholds and cooldown are adjustable. |
 | **✨ Liquid Glass, refined** | Native NSPanel with NSGlassEffectView on macOS 26+ and a visual-effect fallback; four menu-bar themes: Glass, OLED, Graphite and Bare. |
-| **⚡ Fast & local-first** | ~2.0% idle CPU and ~103 MB on an M4 Max, zero helper processes on the hot path, no telemetry, universal arm64 + x86_64. |
+| **⚡ Fast & local-first** | ~2.1% idle CPU and ~110 MB on an M4 Max, cached process/network collection with no 10-second stalls, zero helper processes on the hot path, no telemetry, universal arm64 + x86_64. |
 
 [**Explore every feature in the interactive feature tour →**](https://rbalage.github.io/prism/features.html)
 
@@ -56,7 +56,7 @@ More in [`docs/screenshots/`](docs/screenshots/) — all 13 pages in light and d
 
 ### Download
 
-[**Download Prism 1.5.0 for macOS →**](https://github.com/rbalage/prism/releases/download/v1.5.0/Prism-1.5.0.zip) — direct zip, 2.8 MB.
+[**Download Prism 1.6.0 for macOS →**](https://github.com/rbalage/prism/releases/download/v1.6.0/Prism-1.6.0.zip) — direct zip, 2.9 MB.
 
 - **Universal:** Apple Silicon and Intel (`arm64` + `x86_64`), minimum **macOS 15.0**.
 - **Ad-hoc signed:** if Gatekeeper asks on first open, right-click `Prism.app` in Finder and choose **Open**.
@@ -73,7 +73,7 @@ cd prism
 open ~/Applications/Prism.app
 ```
 
-Needs Xcode Command Line Tools and the Blood 0.0.25 toolchain. The script looks in `~/.blood` and accepts `BLOOD=/path/to/blood`. It runs 45 Blood tests, builds both slices and installs an arm64-only copy for local use.
+Needs Xcode Command Line Tools and the Blood 0.0.25 toolchain. The script looks in `~/.blood` and accepts `BLOOD=/path/to/blood`. It runs 47 Blood tests, builds both slices and installs an arm64-only copy for local use.
 
 </details>
 
@@ -84,8 +84,8 @@ Needs Xcode Command Line Tools and the Blood 0.0.25 toolchain. The script looks 
 | **Core** | Blood 0.0.25 — collectors, history, scheduling, rules, fan limits and snapshot encoding; thin Objective-C (ARC) AppKit shell and C23 shims. |
 | **Bridge** | One JSON snapshot per second via `UiSys.set_snapshot`; the native side answers with a single integer action code via `UiSys.pump`. No callbacks. |
 | **Probes** | SMC, IOKit, sysctl, IOPowerSources and SystemConfiguration in-process; bundled macmon, `curl` and `diskutil` only as timed, non-blocking probes. |
-| **Measured** | **2.0%** idle CPU with the panel closed (M4 Max, macOS 27.4) · **~103 MB** resident memory · **0** helper processes on the hot path. |
-| **Verified** | **45** Blood unit tests · **35** native self-check items on both `arm64` and `x86_64` slices. |
+| **Measured** | **~2.1%** idle CPU with the panel closed (M4 Max, macOS 27.4) · **~110 MB** resident memory · **0** helper processes on the hot path. |
+| **Verified** | **47** Blood unit tests · **39** native self-check items on both `arm64` and `x86_64` slices. |
 
 [Technical reference — architecture, full feature details, compatibility notes and known limitations →](docs/REFERENCE.md)
 

@@ -461,8 +461,8 @@ pub fn build_snapshot(
     let cpu_usage_pct: f64 = (sys.cpu.global.to_f64() * 10.0 + 0.5).to_u64().to_f64() / 10.0
     let cpu_user_pct: f64 = (sys.cpu.user.to_f64() * 10.0 + 0.5).to_u64().to_f64() / 10.0
     let cpu_system_pct: f64 = (sys.cpu.system.to_f64() * 10.0 + 0.5).to_u64().to_f64() / 10.0
-    let cpu_top: Vec<ProcSnapshot> = proc_list(sys.top_by_cpu(5u64), 5u64)
-    let mem_top: Vec<ProcSnapshot> = proc_list(sys.top_by_memory(5u64), 5u64)
+    let cpu_top: Vec<ProcSnapshot> = proc_list(sys.top_cpu.clone(), 5u64)
+    let mem_top: Vec<ProcSnapshot> = proc_list(sys.top_mem.clone(), 5u64)
     let iface_rows: Vec<NetInterfaceSnapshot> = []
     for it in ifaces.clone() {
         iface_rows.push(NetInterfaceSnapshot {

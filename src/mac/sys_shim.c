@@ -8,10 +8,13 @@
 #include <mach/vm_statistics.h>
 #include <sys/sysctl.h>
 #include <sys/time.h>
+#include <libproc.h>
+#include <sys/proc_info.h>
 #include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <stddef.h>
 
 // Per-logical-CPU tick counters: out[4*i+0]=user, +1=system, +2=idle, +3=nice.
 // Returns the number of CPUs written, or -1 when the kernel call fails.
@@ -82,6 +85,92 @@ uint64_t prism_uptime(void) {
     time_t now = time(NULL);
     if (now < boot.tv_sec) return 0;
     return (uint64_t)(now - boot.tv_sec);
+}
+
+// Compact process table for the Blood collector: one KERN_PROC_ALL sysctl plus
+// one proc_pidinfo(PROC_PIDTASKINFO) per process (instead of a sysctl per PID)
+// is ~10x faster than per-process KERN_PROC_PID lookups. Records are 96 bytes,
+// little-endian:
+//   0 pid u32 | 4 ppid u32 | 8 euid u32 | 12 ruid u32 | 16 state u32 |
+//   20 threads u32 | 24 vsz u64 | 32 rss u64 | 40 cpu ticks u64 |
+//   48 start_sec i64 | 56 start_usec u32 | 64 name[32]
+_Static_assert(sizeof(struct kinfo_proc) == 648, "Unexpected Darwin kinfo_proc size");
+// Keep the C struct layout and the Blood-side kinfo_proc offsets in sync.
+_Static_assert(offsetof(struct kinfo_proc, kp_proc.p_un.__p_starttime.tv_sec) == 0, "kinfo start_sec offset");
+_Static_assert(offsetof(struct kinfo_proc, kp_proc.p_un.__p_starttime.tv_usec) == 8, "kinfo start_usec offset");
+_Static_assert(offsetof(struct kinfo_proc, kp_proc.p_stat) == 36, "kinfo p_stat offset");
+_Static_assert(offsetof(struct kinfo_proc, kp_proc.p_pid) == 40, "kinfo p_pid offset");
+_Static_assert(offsetof(struct kinfo_proc, kp_proc.p_comm) == 243, "kinfo p_comm offset");
+_Static_assert(offsetof(struct kinfo_proc, kp_eproc.e_pcred.p_ruid) == 392, "kinfo ruid offset");
+_Static_assert(offsetof(struct kinfo_proc, kp_eproc.e_ucred.cr_uid) == 420, "kinfo euid offset");
+_Static_assert(offsetof(struct kinfo_proc, kp_eproc.e_ppid) == 560, "kinfo ppid offset");
+#define PRISM_PROC_RECORD_SIZE 96
+static void prism_put_u32(char *p, uint32_t v) {
+    p[0] = (char)(v & 0xFFu); p[1] = (char)((v >> 8) & 0xFFu);
+    p[2] = (char)((v >> 16) & 0xFFu); p[3] = (char)((v >> 24) & 0xFFu);
+}
+static void prism_put_u64(char *p, uint64_t v) {
+    prism_put_u32(p, (uint32_t)(v & 0xFFFFFFFFu));
+    prism_put_u32(p + 4, (uint32_t)(v >> 32));
+}
+int32_t prism_proc_table(char *out, int32_t max_records) {
+    if (out == NULL || max_records <= 0) return -1;
+    int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0 };
+    size_t need = 0;
+    if (sysctl(mib, 4, NULL, &need, NULL, 0) != 0 || need < sizeof(struct kinfo_proc)) return -1;
+    size_t alloc = need + need / 4u + 4096u;
+    static char *buf = NULL;
+    static size_t cap = 0;
+    if (alloc > cap) {
+        char *grown = (char *)realloc(buf, alloc);
+        if (grown == NULL) return -1;
+        buf = grown; cap = alloc;
+    }
+    size_t len = cap;
+    if (buf == NULL || cap < sizeof(struct kinfo_proc)) return -1;
+    if (sysctl(mib, 4, buf, &len, NULL, 0) != 0 || len < sizeof(struct kinfo_proc)) return -1;
+    const size_t rec = sizeof(struct kinfo_proc);
+    int32_t count = 0;
+    for (size_t off = 0; off + rec <= len && count < max_records; off += rec) {
+        const struct kinfo_proc *kp = (const struct kinfo_proc *)(buf + off);
+        uint32_t pid = (uint32_t)kp->kp_proc.p_pid;
+        uint32_t ppid = (uint32_t)kp->kp_eproc.e_ppid;
+        uint32_t ruid = (uint32_t)kp->kp_eproc.e_pcred.p_ruid;
+        uint32_t euid = (uint32_t)kp->kp_eproc.e_ucred.cr_uid;
+        uint32_t usec = (uint32_t)kp->kp_proc.p_un.__p_starttime.tv_usec;
+        int64_t start_sec = (int64_t)kp->kp_proc.p_un.__p_starttime.tv_sec;
+        uint8_t stat = (uint8_t)kp->kp_proc.p_stat;
+        struct proc_taskinfo ti;
+        int got = proc_pidinfo((int)pid, PROC_PIDTASKINFO, 0, &ti, sizeof(ti)) == (int)sizeof(ti);
+        uint32_t state = (uint32_t)stat;
+        uint32_t threads = 0;
+        uint64_t vsz = 0, rss = 0, ticks = 0;
+        if (got) {
+            vsz = (uint64_t)ti.pti_virtual_size;
+            rss = (uint64_t)ti.pti_resident_size;
+            threads = (uint32_t)ti.pti_threadnum;
+            ticks = (uint64_t)ti.pti_total_user + (uint64_t)ti.pti_total_system;
+            if (state == 2u && ti.pti_numrunning == 0) state = 3u;
+        } else if (state == 2u) {
+            state = 0u;
+        }
+        char *r = out + (size_t)count * PRISM_PROC_RECORD_SIZE;
+        memset(r, 0, PRISM_PROC_RECORD_SIZE);
+        prism_put_u32(r + 0, pid);
+        prism_put_u32(r + 4, ppid);
+        prism_put_u32(r + 8, euid);
+        prism_put_u32(r + 12, ruid);
+        prism_put_u32(r + 16, state);
+        prism_put_u32(r + 20, threads);
+        prism_put_u64(r + 24, vsz);
+        prism_put_u64(r + 32, rss);
+        prism_put_u64(r + 40, ticks);
+        prism_put_u64(r + 48, (uint64_t)start_sec);
+        prism_put_u32(r + 56, usec);
+        memcpy(r + 64, kp->kp_proc.p_comm, 17);
+        ++count;
+    }
+    return count;
 }
 
 // sysctlbyname into a text buffer; returns the byte count or -1.

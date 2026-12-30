@@ -256,7 +256,11 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
             update_probe.poll(now, now_unix)
             if update_probe.last_done_ns != 0u64 && update_probe.last_done_ns != update_seen_ns {
                 update_seen_ns = update_probe.last_done_ns
-                HostStats.updates_mark_checked(now_unix.to_i64())
+                // Only a successful check counts toward the daily interval, so a
+                // transient network/API failure is retried on the next launch.
+                if update_probe.data.status_key == "update.ok".clone() {
+                    HostStats.updates_mark_checked(now_unix.to_i64())
+                }
                 dirty = true
             }
             if net_probe.last_ok_ns != net_seen_ns || net_probe.status_key != net_status_seen {

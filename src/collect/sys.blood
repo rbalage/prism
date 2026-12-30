@@ -88,6 +88,8 @@ pub struct SystemData {
     pub net_if_count: i32 = 0i32,
     pub net_ip: str = "",
     pub processes: Vec<ProcRow> = [],
+    pub top_cpu: Vec<ProcRow> = [],
+    pub top_mem: Vec<ProcRow> = [],
     pub temperatures: Vec<Temperature> = [],
 }
 
@@ -128,7 +130,8 @@ pub struct SystemCollector {
     processes_enabled: bool,
     last_proc_ns: u64,
     proc_interval_ns: u64,
-    cached_processes: Vec<ProcRow>,
+    cached_top_cpu: Vec<ProcRow>,
+    cached_top_mem: Vec<ProcRow>,
     io_last_ns: u64,
     io_rx: u64,
     io_tx: u64,
@@ -169,7 +172,7 @@ pub fn SystemCollector.new(hide_root: bool) -> SystemCollector needs { MacSys, s
         cpu_prev, cpu_cur, vm, mem_pressure: 1u8,
         procs_prev: .None, users: Map.new(), users_loaded: false,
         with_args: false, processes_enabled: false, last_proc_ns: 0u64,
-        proc_interval_ns: 3_000_000_000u64, cached_processes: [],
+        proc_interval_ns: 3_000_000_000u64, cached_top_cpu: [], cached_top_mem: [],
         io_last_ns: 0u64, io_rx: 0u64, io_tx: 0u64, io_read: 0u64, io_write: 0u64,
         net_rx_bps: 0.0, net_tx_bps: 0.0, disk_read_bps: 0.0, disk_write_bps: 0.0,
         disk_total: 0u64, disk_available: 0u64, net_if_count: 0i32, net_ip: "",
@@ -251,11 +254,16 @@ pub fn SystemCollector.collect(mut c: SystemCollector) -> SystemData needs { Mac
     c.net_if_count = net.2
 
     // Processes: opt-in and throttled to a low cadence (CPU/Memory detail views).
+    // Only the top 5 CPU and memory rows are kept between refreshes, so the
+    // 1 Hz snapshot path never clones or sorts the whole process table.
     if c.processes_enabled && (c.last_proc_ns == 0u64 || now >= c.last_proc_ns.saturating_add(c.proc_interval_ns)) {
-        c.cached_processes = c.collect_processes()
+        let tops: (Vec<ProcRow>, Vec<ProcRow>) = c.collect_processes()
+        c.cached_top_cpu = tops.0
+        c.cached_top_mem = tops.1
         c.last_proc_ns = now
     }
-    let processes: Vec<ProcRow> = c.cached_processes.clone()
+    let top_cpu: Vec<ProcRow> = c.cached_top_cpu.clone()
+    let top_mem: Vec<ProcRow> = c.cached_top_mem.clone()
 
     SystemData {
         host, cpu: CpuInfo { global, user: cpu_user, system: cpu_system, frequency_mhz: 0u64 }, cores, mem,
@@ -265,7 +273,7 @@ pub fn SystemCollector.collect(mut c: SystemCollector) -> SystemData needs { Mac
         volumes,
         net_rx_bps: c.net_rx_bps, net_tx_bps: c.net_tx_bps,
         net_rx_total: c.io_rx, net_tx_total: c.io_tx, net_if_count: c.net_if_count,
-        net_ip: c.net_ip.clone(), processes, temperatures: [],
+        net_ip: c.net_ip.clone(), processes: [], top_cpu, top_mem, temperatures: [],
     }
 }
 
@@ -290,20 +298,33 @@ priv fn SystemCollector.mem_info(c: SystemCollector) -> MemInfo needs { MacSys }
     }
 }
 
-priv fn SystemCollector.collect_processes(mut c: SystemCollector) -> Vec<ProcRow> needs { procs.Procs } {
+priv fn SystemCollector.collect_processes(mut c: SystemCollector) -> (Vec<ProcRow>, Vec<ProcRow>) needs { procs.Procs } {
     if !c.users_loaded {
         c.users = procs.Procs.users()
         c.users_loaded = true
     }
     let cur: procs.Reading = try {
         if c.with_args { procs.Procs.read()? } else { procs.Procs.read_light()? }
-    } catch { std.sys.IoError { .. } => return [] }
+    } catch { std.sys.IoError { .. } => return ([], []) }
     let rows: Vec<procs.Row> = match c.procs_prev {
         .Some(prev) => procs.rows_of(prev.clone(), cur.clone(), c.users.clone()),
         .None => procs.rows_of(cur.clone(), cur.clone(), c.users.clone()),
     }
     c.procs_prev = .Some(cur)
-    proc_rows(rows, c.hide_root)
+    let all: Vec<ProcRow> = proc_rows(rows, c.hide_root)
+    let n: u64 = all.len()
+    let idx: Vec<u64> = Vec.with_capacity(n)
+    for i in 0..n { idx.push(i) }
+    idx.sort_by(|a: u64, b: u64| -> std.Ordering { cmp_f32_desc(all[a].cpu, all[b].cpu) })
+    let top_cpu: Vec<ProcRow> = Vec.with_capacity(5u64)
+    let take: u64 = if n < 5u64 { n } else { 5u64 }
+    for i in 0..take { top_cpu.push(all[idx[i]].clone()) }
+    let idx_mem: Vec<u64> = Vec.with_capacity(n)
+    for i in 0..n { idx_mem.push(i) }
+    idx_mem.sort_by(|a: u64, b: u64| -> std.Ordering { cmp_f32_desc(all[a].mem_pct, all[b].mem_pct) })
+    let top_mem: Vec<ProcRow> = Vec.with_capacity(5u64)
+    for i in 0..take { top_mem.push(all[idx_mem[i]].clone()) }
+    (top_cpu, top_mem)
 }
 
 /// Maps the process rows to the monitor's row shape.
