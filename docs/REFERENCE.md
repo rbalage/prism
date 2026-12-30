@@ -1,6 +1,6 @@
 # Prism — technical reference
 
-Full feature details, architecture, performance measurements, compatibility notes, build/test/render commands and known limitations for **Prism 1.7.1**.
+Full feature details, architecture, performance measurements, compatibility notes, build/test/render commands and known limitations for **Prism 1.7.2**.
 
 [← Back to README](../README.md) · [Product page](https://rbalage.github.io/prism/) · [Feature tour](https://rbalage.github.io/prism/features.html) · [Changelog](../CHANGELOG.md)
 
@@ -90,6 +90,8 @@ Measured on a Mac Studio (Apple M4 Max), macOS 27.4, with fresh app defaults (de
 | Prism 1.6.0, panel open | 1.91% | 0.53% | **2.44%** | 2.50% | 14.91% | 23.9 | 57.1 MB | 112.6 MB |
 | **Prism 1.7.1, panel open** | **1.58%** | **0.00%** | **1.58%** | **2.4%** | **3.5%** | **6.6** | **57.1 MB** | **122.5 MB** |
 
+Prism 1.7.2 fixes only the GPU temperature/SMC sentinel and external USB-SATA SSD detection paths; idle-path code is unchanged from 1.7.1, so the 1.7.1 measurements below remain the current performance figures.
+
 The 1.7.1 idle numbers are four 30 s rounds (range 1.33–1.49% combined CPU, 7.6–8.1 wakeups/s) on a host that was also running unrelated background system load; a same-session rerun of 1.5.0/1.6.0 fluctuated between 3.2% and 7.4% with their periodic SMC/old-helper spikes, while 1.7.1 stayed stable at ~1.4%. The 1.6.0 clean baseline comes from the earlier 60 s run on the same machine, so both the clean and loaded comparisons are shown. With the panel open, 1.7.1 also halves wakeups versus 1.6.0.
 
 The remaining idle cost is mostly AppKit's menu-bar status item refresh plus the 1 Hz CPU/memory/network/system collection; the menu bar still updates every second, graph history remains continuous, detailed pages/collectors refresh immediately on open, and only `curl`/`diskutil` run as timed external probes. The 15 s IOReport sample costs ~8.4 ms (~0.06% CPU), the cached SMC temperature summary ~6 ms every 10 s, and the 10 s process scan ~0.4 ms.
@@ -109,7 +111,7 @@ The remaining idle cost is mostly AppKit's menu-bar status item refresh plus the
 ## Build, test, run
 
 ```sh
-./scripts/build.sh                      # check + 48 tests + universal build -> build/Prism.app
+./scripts/build.sh                      # check + 50 tests + universal build -> build/Prism.app
 ./scripts/build.sh --install            # + arm64-only ~/Applications/Prism.app (recommended on Apple Silicon)
 ./scripts/build.sh --install-universal  # + universal ~/Applications/Prism.app (also for Intel Macs)
 BLOOD=/path/to/blood ./scripts/build.sh
@@ -121,7 +123,7 @@ Manual run / verification:
 ```sh
 BLOOD=~/.blood/toolchains/v0.0.25/blood
 $BLOOD check
-$BLOOD test                     # 48 tests (formatting, rules, weather + geocoding, update parser, process record decode, power decode/fallback, compact status snapshot, surface state, SMART parser, moon, CPU breakdown, fan clamp, battery history, …)
+$BLOOD test                     # 50 tests (formatting, rules, weather + geocoding, update parser, process record decode, power decode/fallback, compact status snapshot, surface state, SMART parser, moon, CPU breakdown, fan clamp, battery history, …)
 PRISM_SELFTEST=1 ~/Applications/Prism.app/Contents/MacOS/prism
 # -> SELFTEST RESULT pass=41 fail=0 (panel toggle, surface state, hover card open/close, 13 pages, menus, custom location, hidden pages, rule toggles, menu bar themes, detail level, NVMe/disk/power fixes, hidden-window/sleep, compact process table, compact status snapshot, settings)
 ```

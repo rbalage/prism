@@ -6058,7 +6058,11 @@ static CAMediaTimingFunction *PZEaseOutTiming(void) {
 
 static NSString *PZEmbeddedChangelog(void) {
     if (PZIsHungarian()) {
-        return @"## Prism 1.7.1\n"
+        return @"## Prism 1.7.2\n"
+               "- Javítva: a GPU hőmérséklet a natív IOReport-váltás után -1,0 °C-ot mutatott. A közvetlen SMC GPU-átlag mostantól betölti a GPU hőmérséklet mezőt, a hiányzó vagy parkolt sentinel értékeket (-1, negatív, 0) pedig minden snapshot- és UI-útvonal elutasítja, így elérhetetlen érzékelőnél „—” látszik.\n"
+               "- Javítva: az USB-SATA külső SSD-k eltűntek az Érzékelők listájáról, ha a USB-híd nem adott Medium Type értéket. A külső SMART-képes (ATA vagy NVMe) meghajtók üres Medium Type mellett is bekerülnek, a meglévő ATA 194/190 és NVMe SMART olvasással.\n"
+               "- Tesztek: 50 Blood egységteszt és 41 natív önellenőrzés arm64 és x86_64 futtatáson.\n\n"
+        @"## Prism 1.7.1\n"
                "- Bughunt és további optimalizálás: a menüsáv címke/grafikon kapcsolói azonnal újrarajzolják a kapszulát; a hover kártya, a panel és az akkumulátor-jelentés nyitása/zárása azonnal értesíti a magot és frissíti az adatokat; az SMC hőmérséklet-átlag súlyozva követi az összes élő érzékelőt; az alkalmazás változásnaplója minden verziót mutat; az SMC-alapú energiaelőzmény nem nullázódik; a Névjegy és az üres Energia oldal állapotszövege pontos.\n"
                "- Teljesítmény: 1 s alapértelmezett hover-fallback (60 ms a státuszelem közelében), gyorsítótárazott szövegszélességek a menüsáv képéhez, az ismételt induló SMC-olvasás eltávolítva.\n"
                "- Benchmark (M4 Max, macOS 27.4): 1,44% átlagos CPU zárt panellel (1.6.0: 2,49%), 7,8 wakeup/s (1.6.0: 22,7), ~55 MB footprint, 0 gyermekfolyamat.\n"
@@ -6113,7 +6117,11 @@ static NSString *PZEmbeddedChangelog(void) {
                "## Prism 1.0.0\n"
                "- Első nyilvános kiadás: 13 oldal, valós előzménygrafikonok, iStat-stílusú hover kártya, Liquid Glass panel és univerzális arm64 + x86_64 build.\n";
     }
-        return @"## Prism 1.7.1\n"
+        return @"## Prism 1.7.2\n"
+               "- Fixed: the GPU temperature showed -1.0 °C after the native IOReport migration. The direct SMC GPU average now populates the GPU temperature field, and missing or parked sentinel readings (-1, negative, 0) are rejected by every snapshot and UI path so unavailable sensors show “—”.\n"
+               "- Fixed: external USB-SATA SSDs disappeared from the Sensors list when a USB bridge omitted Medium Type. External SMART-capable drives (ATA or NVMe) are now accepted with an empty Medium Type and read through the existing ATA 194/190 fallback and NVMe SMART interfaces.\n"
+               "- Tests: 50 Blood unit tests and 41 native self-checks on arm64 and x86_64.\n\n"
+        @"## Prism 1.7.1\n"
                "- Bug hunt and further optimization: menu bar label/graph toggles repaint the capsule immediately; opening and closing the hover card, panel and battery report notifies the core at once and refreshes data; the SMC temperature average is weighted across all live sensors; the in-app changelog lists every release; the SMC-only power history no longer flatlines; About and the empty Power page show correct status text.\n"
                "- Performance: 1 s idle hover fallback (60 ms near the status item), cached text widths for the menu bar image and removal of a redundant startup SMC read.\n"
                "- Benchmark (M4 Max, macOS 27.4): 1.44% average CPU with the panel closed (1.6.0: 2.49%), 7.8 wakeups/s (1.6.0: 22.7), ~55 MB footprint, 0 child processes.\n"
@@ -8643,7 +8651,7 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
 
 - (void)showChangelog:(id)sender {
     (void)sender;
-    NSString *ver = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.1";
+    NSString *ver = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.2";
     PZUpdateWindow *w = [self updateWindow];
     w.onDismiss = nil;
     [w showKicker:PZLoc(@"update.kicker.changelog") title:PZLoc(@"changelog.title")
@@ -8661,7 +8669,7 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     unsigned long long checked = PZU64(update, @"checked_at");
     if (checked == 0ULL || checked == _lastUpdateCheckedAt) return;
     _lastUpdateCheckedAt = checked;
-    NSString *current = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.1";
+    NSString *current = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.2";
     NSString *latest = PZStr(update, @"latest_version");
     NSString *changelog = PZStr(update, @"changelog");
     NSString *release = PZStr(update, @"release_url");
@@ -8709,7 +8717,7 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     (void)sender;
     NSAlert *alert = [[NSAlert alloc] init];
     alert.messageText = @"Prism";
-    NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.1";
+    NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.2";
     NSString *aboutText = PZLocFormat(@"about.body", version);
     NSDictionary *latestSnap = _statusSnapshot ?: _snapshot;
     if (latestSnap) {

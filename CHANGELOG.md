@@ -1,5 +1,11 @@
 # Changelog
 
+## Prism 1.7.2 — 2026-12-30
+
+- **Fixed GPU temperature after the IOReport migration (issue #8):** the GPU page and related readouts could show **-1.0 °C** because `GpuSnapshot.temp_c` was only filled from the (now empty) IOReport temperature list. Direct SMC GPU averages now populate `gpu.temp_c`, and missing or parked sentinel readings (`-1`, negative, `0`) are rejected in `smc_temp_valid`, snapshot building, SMC temperature rows and every native UI temperature path, so an unavailable GPU sensor shows “—” instead of -1.0 °C (e.g. MacBook Air M3 with parked `Tg*` keys).
+- **Fixed external USB-SATA SSD temperature rows (issue #9):** `prism_disk_temps` no longer requires `Medium Type = Solid State` when a USB bridge omits that key. External drives with `SMART Capable` or `NVMe SMART Capable` are now accepted with an empty (or Solid State) Medium Type and read through the existing ATA SMART attribute 194 / 190 fallback or NVMe SMART reader. The same tolerance applies to external NVMe health rows.
+- **Tests:** 50 Blood unit tests (including SMC sentinel validity and GPU temperature propagation from direct SMC) and 41 native self-checks pass on arm64, x86_64, legacy UI, EN/HU and SMC-fallback runs. Idle-path code is unchanged from 1.7.1, so the 1.44% idle CPU / 7.8 wakeups/s benchmark remains unchanged.
+
 ## Prism 1.7.1 — 2026-12-30
 
 - **Full bug hunt and further idle optimization:** a sweep across the Blood core, AppKit bridge and C shims fixed several edge cases and trimmed the remaining idle cost without changing the UX:
