@@ -1,5 +1,11 @@
 # Changelog
 
+## Prism 1.7.3 — 2026-12-30
+
+- **Precise, foolproof fan slider:** each fan card on the Sensors page now includes a percentage slider (20–100%, rounded to 1% steps and written once on release) alongside the existing Auto / Quiet / Balanced / Max buttons. The displayed percentage reflects the target within the hardware fan range, matching Quiet = 20%, Balanced = 50% and Max = 100%. The safety floor is enforced in three layers: the slider clamps to 20%, `fan_target_percent` in Blood clamps to the same floor, and `prism_smc_clamp_for_key` in the SMC shim / privileged helper never writes a positive manual target below 20% of the range above the hardware minimum. The helper version is bumped to 3 so the updated clamp is installed on next fan control use. Auto mode shows “Auto” in the value slot; manual mode shows the exact percentage.
+- **Open Temperature page back to 1 Hz:** while any surface is open (panel, hover card or battery report), SMC temperatures, detailed sensor rows and fan readings now refresh every second again instead of every 10 s / 3 s. The closed-panel idle path keeps the 10 s SMC cadence and 1 Hz menu-bar snapshots. Cached SMC key metadata cuts the per-refresh key-info round-trips; the live open-panel reading costs roughly 2.5% CPU on the test M4 Max.
+- **Tests:** 51 Blood unit tests (including fan slider action decoding, 20% safety clamp and unknown-range refusal) and 41 native self-checks pass on arm64, x86_64, legacy UI, EN/HU and SMC-fallback modes. Idle benchmark is unchanged from 1.7.1/1.7.2 (closed-panel code path unchanged).
+
 ## Prism 1.7.2 — 2026-12-30
 
 - **Fixed GPU temperature after the IOReport migration (issue #8):** the GPU page and related readouts could show **-1.0 °C** because `GpuSnapshot.temp_c` was only filled from the (now empty) IOReport temperature list. Direct SMC GPU averages now populate `gpu.temp_c`, and missing or parked sentinel readings (`-1`, negative, `0`) are rejected in `smc_temp_valid`, snapshot building, SMC temperature rows and every native UI temperature path, so an unavailable GPU sensor shows “—” instead of -1.0 °C (e.g. MacBook Air M3 with parked `Tg*` keys).

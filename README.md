@@ -9,7 +9,7 @@
   Written in <strong>Blood</strong> and <strong>AppKit</strong>, with real Liquid Glass on macOS 26+.
 </p>
 <p align="center">
-  <a href="https://github.com/rbalage/prism/releases/download/v1.7.2/Prism-1.7.2.zip"><img src="https://img.shields.io/badge/Download-Prism%201.7.2%20for%20macOS-0b1b20?style=for-the-badge&logo=apple&logoColor=white" alt="Download Prism 1.7.2 for macOS" height="42"></a>
+  <a href="https://github.com/rbalage/prism/releases/download/v1.7.3/Prism-1.7.3.zip"><img src="https://img.shields.io/badge/Download-Prism%201.7.3%20for%20macOS-0b1b20?style=for-the-badge&logo=apple&logoColor=white" alt="Download Prism 1.7.3 for macOS" height="42"></a>
   <a href="https://rbalage.github.io/prism/features.html"><img src="https://img.shields.io/badge/Feature_tour-Explore-087a63?style=for-the-badge" alt="Explore the feature tour" height="42"></a>
   <a href="https://rbalage.github.io/prism/"><img src="https://img.shields.io/badge/Product_page-Visit-0b1b20?style=for-the-badge" alt="Visit the product page" height="42"></a>
 </p>
@@ -18,20 +18,21 @@
   <img src="https://img.shields.io/badge/universal-arm64%20%2B%20x86__64-0b1b20?style=flat-square" alt="Universal binary: arm64 + x86_64">
   <a href="https://github.com/rbalage/prism/releases"><img src="https://img.shields.io/github/v/release/rbalage/prism?style=flat-square&color=087a63" alt="Latest release"></a>
   <a href="https://github.com/rbalage/prism/releases"><img src="https://img.shields.io/github/downloads/rbalage/prism/total?style=flat-square&color=2fa58a" alt="Downloads"></a>
-  <img src="https://img.shields.io/badge/tests-50%20Blood%20%2B%2041%20native-087a63?style=flat-square" alt="50 Blood tests and 41 native self-checks">
+  <img src="https://img.shields.io/badge/tests-51%20Blood%20%2B%2041%20native-087a63?style=flat-square" alt="51 Blood tests and 41 native self-checks">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0b1b20?style=flat-square" alt="MIT license"></a>
 </p>
 
 ![Prism dashboard in Liquid Glass](docs/assets/og.png)
 
 > [!NOTE]
-> **New in 1.7.2** — GPU temperature now shows the real SMC reading (or “—” when parked) instead of -1.0 °C, and external USB-SATA SSDs without a reported Medium Type appear in Sensors; native in-process IOReport power, **1.44% combined idle CPU** (was 2.49% in 1.6.0) and **7.8 wakeups/s** (was 22.7) are unchanged. [Read the release notes →](https://github.com/rbalage/prism/releases/tag/v1.7.2)
+> **New in 1.7.3** — a precise, foolproof 20–100% fan slider next to the Auto / Quiet / Balanced / Max buttons (safe floor enforced in UI, Blood and SMC/helper), and the open Temperature page refreshes at 1 Hz again while the closed-panel path stays lean. [Read the release notes →](https://github.com/rbalage/prism/releases/tag/v1.7.3)
 
 ## Everything at a glance
 
 | | |
 |:--|:--|
-| **🌡️ Grouped temperatures** | CPU, GPU, Storage, Memory, Wi-Fi, Airflow and Battery with coloured icons. Multi-sensor groups collapse into one average row — count, average and ring gauge — and expand on click. |
+| **🌡️ Grouped temperatures** | CPU, GPU, Storage, Memory, Wi-Fi, Airflow and Battery with coloured icons. Multi-sensor groups collapse into one average row — count, average and ring gauge — and expand on click. Open surfaces refresh at 1 Hz. |
+| **🎛️ Fan control** | Per-fan 20–100% precision slider with a hard 20% safety floor (UI + Blood + SMC/helper clamp), alongside Auto / Quiet / Balanced / Max presets; restores automatic control on quit. |
 | **🔋 Battery report** | Click the battery card for a live report: charge and health, capacity, cycles, condition, voltage, current, temperature, serial, age, controller and adapter. |
 | **⚡ Power & UPS** | Native in-process chip, CPU, GPU, ANE, System and RAM power, P/E/GPU clocks and activity via IOReport (SMC fallback, no subprocess); a USB/HID UPS card shows line voltage, charge bar, state, runtime and current. |
 | **💾 Storage & network** | Every mounted volume in one list with decimal sizes, SMART status, NVMe health (life left, TB written/read), external SSD temperatures, active network interfaces with friendly names and addresses, public IP and latency. |
@@ -56,7 +57,7 @@ More in [`docs/screenshots/`](docs/screenshots/) — all 13 pages in light and d
 
 ### Download
 
-[**Download Prism 1.7.2 for macOS →**](https://github.com/rbalage/prism/releases/download/v1.7.2/Prism-1.7.2.zip) — direct zip, 1.9 MB.
+[**Download Prism 1.7.3 for macOS →**](https://github.com/rbalage/prism/releases/download/v1.7.3/Prism-1.7.3.zip) — direct zip, 1.9 MB.
 
 - **Universal:** Apple Silicon and Intel (`arm64` + `x86_64`), minimum **macOS 15.0**.
 - **Ad-hoc signed:** if Gatekeeper asks on first open, right-click `Prism.app` in Finder and choose **Open**.
@@ -73,7 +74,7 @@ cd prism
 open ~/Applications/Prism.app
 ```
 
-Needs Xcode Command Line Tools and the Blood 0.0.25 toolchain. The script looks in `~/.blood` and accepts `BLOOD=/path/to/blood`. It runs 50 Blood tests, builds both slices and installs an arm64-only copy for local use.
+Needs Xcode Command Line Tools and the Blood 0.0.25 toolchain. The script looks in `~/.blood` and accepts `BLOOD=/path/to/blood`. It runs 51 Blood tests, builds both slices and installs an arm64-only copy for local use.
 
 </details>
 
@@ -85,7 +86,7 @@ Needs Xcode Command Line Tools and the Blood 0.0.25 toolchain. The script looks 
 | **Bridge** | A compact status JSON every second via `UiSys.set_status` while closed; a full snapshot via `UiSys.set_snapshot` when the panel, hover card or battery report opens. The native side answers with a single integer action code via `UiSys.pump`. No callbacks. |
 | **Probes** | SMC, IOReport (Energy Model / macOS 27 CLPC), IOKit, sysctl, IOPowerSources and SystemConfiguration in-process; only `curl` and `diskutil` run as timed, non-blocking probes. |
 | **Measured** | **1.44%** combined idle CPU with the panel closed (M4 Max, macOS 27.4; 1.6.0 was 2.49%, 1.5.0 ~3.3%) · **7.8** wakeups/s (was 22.7) · **~55 MB** physical footprint (~114 MB RSS) · **0** child processes on the hot path. |
-| **Verified** | **50** Blood unit tests · **41** native self-check items on both `arm64` and `x86_64` slices. |
+| **Verified** | **51** Blood unit tests · **41** native self-check items on both `arm64` and `x86_64` slices. |
 
 [Technical reference — architecture, full feature details, compatibility notes and known limitations →](docs/REFERENCE.md)
 

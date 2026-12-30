@@ -72,6 +72,23 @@ _Static_assert(sizeof(PrismSmcKeyData) == 80, "Unexpected SMC KeyData layout");
 _Static_assert(offsetof(PrismSmcKeyData, data32) == 44, "Unexpected SMC data32 offset");
 _Static_assert(offsetof(PrismSmcKeyData, bytes) == 48, "Unexpected SMC bytes offset");
 
+// Key-info cache for curated temperature/airflow/memory keys. The open-panel
+// 1 Hz temperature refresh reads the same ~80 keys every second; caching the
+// immutable key metadata halves the SMC round-trips without stale values.
+#define PRISM_SMC_INFO_CACHE_SIZE 128
+static struct {
+    uint32_t handle;
+    uint32_t key_id;
+    PrismSmcKeyInfo info;
+    int valid;
+} prism_smc_info_cache[PRISM_SMC_INFO_CACHE_SIZE];
+static int prism_smc_info_cache_next = 0;
+
+static void prism_smc_info_cache_reset(void) {
+    memset(prism_smc_info_cache, 0, sizeof(prism_smc_info_cache));
+    prism_smc_info_cache_next = 0;
+}
+
 static uint32_t prism_smc_key_id(const char key[5]) {
     return ((uint32_t)(uint8_t)key[0] << 24) |
            ((uint32_t)(uint8_t)key[1] << 16) |
@@ -146,6 +163,41 @@ static int prism_smc_read_float(io_connect_t connection, const char key[5], floa
     PrismSmcKeyData output;
     rc = prism_smc_read_value(connection, prism_smc_key_id(key), info, &output);
     if (rc != 0) return rc;
+    uint32_t bits = (uint32_t)output.bytes[0] |
+                    ((uint32_t)output.bytes[1] << 8) |
+                    ((uint32_t)output.bytes[2] << 16) |
+                    ((uint32_t)output.bytes[3] << 24);
+    memcpy(value, &bits, sizeof(bits));
+    if (!isfinite(*value) || *value < 0.0f) return PRISM_SMC_ERR_TYPE;
+    return 0;
+}
+
+static int prism_smc_read_float_cached(io_connect_t connection, const char key[5], float *value) {
+    if (value == NULL) return PRISM_SMC_ERR_INVALID;
+    *value = 0.0f;
+    uint32_t key_id = prism_smc_key_id(key);
+    PrismSmcKeyInfo info;
+    int found = 0;
+    for (int i = 0; i < PRISM_SMC_INFO_CACHE_SIZE; ++i) {
+        if (prism_smc_info_cache[i].valid && prism_smc_info_cache[i].handle == (uint32_t)connection &&
+            prism_smc_info_cache[i].key_id == key_id) {
+            info = prism_smc_info_cache[i].info;
+            found = 1;
+            break;
+        }
+    }
+    if (!found) {
+        if (prism_smc_read_key_info(connection, key_id, &info) != 0) return PRISM_SMC_ERR_KEY;
+        int slot = prism_smc_info_cache_next;
+        prism_smc_info_cache_next = (prism_smc_info_cache_next + 1) % PRISM_SMC_INFO_CACHE_SIZE;
+        prism_smc_info_cache[slot].handle = (uint32_t)connection;
+        prism_smc_info_cache[slot].key_id = key_id;
+        prism_smc_info_cache[slot].info = info;
+        prism_smc_info_cache[slot].valid = 1;
+    }
+    if (info.data_size != 4 || info.data_type != PRISM_SMC_FLOAT_TYPE) return PRISM_SMC_ERR_TYPE;
+    PrismSmcKeyData output;
+    if (prism_smc_read_value(connection, key_id, info, &output) != 0) return PRISM_SMC_ERR_KEY;
     uint32_t bits = (uint32_t)output.bytes[0] |
                     ((uint32_t)output.bytes[1] << 8) |
                     ((uint32_t)output.bytes[2] << 16) |
@@ -474,7 +526,7 @@ int32_t prism_smc_read_thermal(uint32_t handle, float *summary, float *values,
 
 static int prism_smc_read_temp_candidate(io_connect_t connection, const char key[5], float *value) {
     float v = 0.0f;
-    if (prism_smc_read_float(connection, key, &v) != 0) return 0;
+    if (prism_smc_read_float_cached(connection, key, &v) != 0) return 0;
     if (!isfinite(v) || v < 10.0f || v > 125.0f) return 0;
     *value = v;
     return 1;
@@ -554,7 +606,7 @@ int32_t prism_smc_read_temp_rows(uint32_t handle, int32_t family, float gpu_avg,
     int air_n = 0;
     for (size_t i = 0; i < sizeof(airflow_keys) / sizeof(airflow_keys[0]); ++i) {
         float v = 0.0f;
-        if (prism_smc_read_float(connection, airflow_keys[i], &v) == 0 && isfinite(v) && v >= 5.0f && v <= 125.0f) {
+        if (prism_smc_read_float_cached(connection, airflow_keys[i], &v) == 0 && isfinite(v) && v >= 5.0f && v <= 125.0f) {
             air_sum += v;
             ++air_n;
         }
@@ -565,7 +617,7 @@ int32_t prism_smc_read_temp_rows(uint32_t handle, int32_t family, float gpu_avg,
     // sensors keep their average unchanged.
     if (air_n == 0) {
         float v = 0.0f;
-        if (prism_smc_read_float(connection, "Ta0p", &v) == 0 && isfinite(v) && v >= 5.0f && v <= 125.0f) {
+        if (prism_smc_read_float_cached(connection, "Ta0p", &v) == 0 && isfinite(v) && v >= 5.0f && v <= 125.0f) {
             air_sum = v;
             air_n = 1;
         }
@@ -764,6 +816,10 @@ uint32_t prism_smc_open(void) {
     prism_smc_cache_count = -1;
     prism_smc_temp_handle = 0;
     prism_smc_temp_count = -1;
+    prism_smc_live_handle = 0;
+    prism_smc_live_n = 0;
+    prism_smc_hot_n = 0;
+    prism_smc_info_cache_reset();
     // Intel Macs expose the writable AppleSMC user client directly. A candidate
     // is only accepted after a key-count read succeeds, so opening a service
     // that does not speak the keys-endpoint protocol falls through instead of
@@ -874,11 +930,18 @@ int32_t prism_smc_read_fans(uint32_t handle, float *actual, float *target,
         PrismSmcKeyInfo mode_info;
         char probed_mode_key[5];
         int has_mode = prism_smc_mode_key((io_connect_t)handle, keys[i], probed_mode_key, &mode_info);
+        int manual_active = has_mode ? 0 : 1;
+        if (has_mode) {
+            uint8_t mode = 0;
+            if (prism_smc_read_byte_value((io_connect_t)handle, probed_mode_key, mode_info, &mode) == 0) {
+                manual_active = mode == 1 ? 1 : 0;
+            }
+        }
         actual[written] = a;
         target[written] = t;
         max[written] = m;
         min[written] = mn;
-        manual[written] = has_mode ? 1 : 0;
+        manual[written] = manual_active;
         ++written;
     }
     return written;
@@ -891,7 +954,14 @@ static float prism_smc_clamp_for_key(io_connect_t connection, const char actual_
     if (prism_smc_read_float(connection, key, &minimum) != 0) minimum = 0.0f;
     prism_smc_aux_key(actual_key, (char[2]){ 'M', 'x' }, key);
     if (prism_smc_read_float(connection, key, &maximum) != 0) maximum = 0.0f;
-    if (minimum > 0.0f && rpm < minimum) rpm = minimum;
+    // Hard safety floor: manual writes never go below 20% of the usable range
+    // above the hardware minimum (the same floor as the Quiet preset). This
+    // also protects the privileged helper and any future caller.
+    float safe_minimum = minimum;
+    if (maximum > minimum && maximum > 0.0f) {
+        safe_minimum = minimum + (maximum - minimum) * 0.20f;
+    }
+    if (safe_minimum > 0.0f && rpm < safe_minimum) rpm = safe_minimum;
     if (maximum > 0.0f && rpm > maximum) rpm = maximum;
     return rpm;
 }

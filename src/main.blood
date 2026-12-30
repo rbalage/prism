@@ -217,7 +217,11 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                     hist.push_gpu(gpu.clone())
                     let smc_retry: bool = full_mode && smc_missing_core_temps(smc_temp_rows.clone(), sys.host.p_cores, sys.host.e_cores) &&
                         now >= smc_last_ns.saturating_add(1_000_000_000u64)
-                    if smc_last_ns == 0u64 || now >= smc_last_ns.saturating_add(10_000_000_000u64) || smc_retry {
+                    // The open panel/hover card refreshes SMC temperatures and
+                    // rows at the normal 1 Hz; while closed keep the 10 s cadence
+                    // to protect idle CPU.
+                    let smc_interval: u64 = if full_mode { 1_000_000_000u64 } else { 10_000_000_000u64 }
+                    if smc_last_ns == 0u64 || now >= smc_last_ns.saturating_add(smc_interval) || smc_retry {
                         smc_last_ns = now
                         smc_thermal = smc_read_thermal(smc)
                         smc_power = smc_read_power(smc)
@@ -404,33 +408,44 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
             if action == ACTION_STATE_CHANGED {
                 dirty = true
             }
-            match fan_preset_for_action(action) {
-                .Some(preset) => {
-                    if widget < fans.len() {
-                        let fan: FanReading = fans[widget].clone()
-                        let rpm: f32 = fan_target_rpm(preset, fan.clone())
-                        if smc == 0u32 {
-                            fan_key = "fan.unsupported".clone()
-                        } else if rpm == -2.0 {
-                            fan_key = "fan.range_unknown".clone()
-                        } else {
-                            let direct_result: i32 = SmcSys.set_target(smc, fan.index.to_i32(), rpm)
-                            let write_result: i32 = if direct_result == 0 { 0 } else { HostStats.fan_write(fan.index.to_i32(), rpm) }
-                            if write_result == 0 {
-                                fan_key = "fan.updated".clone()
-                                fan_can_control = true
-                                if rpm >= 0.0 { fan_touched = true }
-                            } else {
-                                fan_key = "fan.auth_needed".clone()
-                                fan_can_control = true
-                            }
+            let fan_action_rpm: f32 = -999.0f32
+            if action == ACTION_FAN_PERCENT {
+                if widget < fans.len() {
+                    let fan_pct: u64 = decode_fan_percent(raw)
+                    fan_action_rpm = fan_target_percent(fan_pct, fans[widget].clone())
+                }
+            } else {
+                match fan_preset_for_action(action) {
+                    .Some(preset) => {
+                        if widget < fans.len() {
+                            fan_action_rpm = fan_target_rpm(preset, fans[widget].clone())
                         }
-                        fans = read_fans(smc)
-                        state.last_fan_ns = std.sys.Clock.now()
-                        dirty = true
+                    }
+                    .None => (),
+                }
+            }
+            if fan_action_rpm != -999.0f32 && widget < fans.len() {
+                let fan: FanReading = fans[widget].clone()
+                let rpm: f32 = fan_action_rpm
+                if smc == 0u32 {
+                    fan_key = "fan.unsupported".clone()
+                } else if rpm == -2.0 {
+                    fan_key = "fan.range_unknown".clone()
+                } else {
+                    let direct_result: i32 = SmcSys.set_target(smc, fan.index.to_i32(), rpm)
+                    let write_result: i32 = if direct_result == 0 { 0 } else { HostStats.fan_write(fan.index.to_i32(), rpm) }
+                    if write_result == 0 {
+                        fan_key = "fan.updated".clone()
+                        fan_can_control = true
+                        if rpm >= 0.0 { fan_touched = true }
+                    } else {
+                        fan_key = "fan.auth_needed".clone()
+                        fan_can_control = true
                     }
                 }
-                .None => (),
+                fans = read_fans(smc)
+                state.last_fan_ns = std.sys.Clock.now()
+                dirty = true
             }
         }
 

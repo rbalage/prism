@@ -1,6 +1,6 @@
 # Prism — technical reference
 
-Full feature details, architecture, performance measurements, compatibility notes, build/test/render commands and known limitations for **Prism 1.7.2**.
+Full feature details, architecture, performance measurements, compatibility notes, build/test/render commands and known limitations for **Prism 1.7.3**.
 
 [← Back to README](../README.md) · [Product page](https://rbalage.github.io/prism/) · [Feature tour](https://rbalage.github.io/prism/features.html) · [Changelog](../CHANGELOG.md)
 
@@ -74,7 +74,7 @@ src/
 - **Real history:** every graph reads the last 60 samples from Blood ring buffers.
 - **Flexible height:** the panel’s window height follows the current page and content (mounted volumes, sensor rows, UPS card) up to the screen’s visible frame, anchored to the menu bar top; content taller than that scrolls in the panel. Keep the base Detailed/Minimal heights (632/476 pt content) as the minimum layout grid for fixed pages.
 - **Non-blocking external work:** `curl` for Open-Meteo (10 min while open), `curl` for public IP (5 min while open) and `diskutil` for SMART (5 min while open) are short-lived child processes read without blocking the main loop, with timeouts and cancellation. Disk, network, GPU, battery/UPS, Bluetooth, temperatures, fans, IOReport power/clock/activity and SMC power rails are collected in-process.
-- **Efficiency:** while the panel, hover card and battery report are closed only core CPU/memory/disk/network and cheap menu-bar sources refresh at 1 Hz; page-only collectors (detailed SMC rows, fans, UPS, interfaces, external drive temperatures, NVMe health) and weather/SMART/public-IP/Bluetooth probes refresh immediately when a surface opens and stay live while it is open. The pump waits at 1 Hz (60 s while paused) and is woken immediately by a private event when a surface opens or closes or a hover starts; hover detection uses a 1 s idle fallback timer and switches to 60 ms via a status-item tracking area near the pointer; the menu bar image is pre-rendered into a bitmap once per update with cached text widths; the SMC temperature summary reads a cached live key subset (~6 ms per 10 s instead of ~35 ms); IOReport power/frequency/activity samples every 15 s (~8 ms per sample); processes every 10 s (one `KERN_PROC_ALL` scan + per-PID taskinfo, ~0.4 ms), battery every 10 s, fans 3 s while a surface is open, Bluetooth 30 s while a surface is open.
+- **Efficiency:** while the panel, hover card and battery report are closed only core CPU/memory/disk/network and cheap menu-bar sources refresh at 1 Hz; page-only collectors (detailed SMC rows, fans, UPS, interfaces, external drive temperatures, NVMe health) and weather/SMART/public-IP/Bluetooth probes refresh immediately when a surface opens and stay live while it is open. The pump waits at 1 Hz (60 s while paused) and is woken immediately by a private event when a surface opens or closes or a hover starts; hover detection uses a 1 s idle fallback timer and switches to 60 ms via a status-item tracking area near the pointer; the menu bar image is pre-rendered into a bitmap once per update with cached text widths; while the panel/hover card/battery report is closed SMC temperatures refresh every 10 s (~6 ms per cached live-key subset); while a surface is open SMC temperatures, detailed sensor rows and fans refresh at 1 Hz (cached SMC key metadata); IOReport power/frequency/activity samples every 15 s (~8 ms per sample); processes every 10 s (one `KERN_PROC_ALL` scan + per-PID taskinfo, ~0.4 ms), battery every 10 s, Bluetooth 30 s while a surface is open.
 - **Memory management:** the Objective-C bridge is built with ARC (`c_flags: ["-fobjc-arc"]`); native collectors use static IOKit-handle and sysctl-buffer caches.
 
 ## Performance
@@ -86,11 +86,11 @@ Measured on a Mac Studio (Apple M4 Max), macOS 27.4, with fresh app defaults (de
 | Prism 1.5.0 (old helper child included) | 2.3–2.8% | 0.7–0.8% | **~3.3%** | 6.2–7.1% | 11.7–15.4% | 22–24 | 53.5 MB | 107.7 MB |
 | Prism 1.6.0 (clean 60 s baseline) | 1.65% | 0.85% | **2.49%** | 12.94% | 15.43% | 22.7 | 55.2 MB | 109.6 MB |
 | Prism 1.7.0 (native IOReport, no child) | 1.48% | 0.00% | **1.48%** | 2.36% | 2.61% | 11.2 | 55.2 MB | 114.7 MB |
-| **Prism 1.7.1 (current)** | **1.44%** | **0.00%** | **1.44%** | **2.3%** | **3.0%** | **7.8** | **54.9 MB** | **114.4 MB** |
+| Prism 1.7.1 / 1.7.3 idle (measured; unchanged) | 1.44% | **0.00%** | **1.44%** | **2.3%** | **3.0%** | **7.8** | **54.9 MB** | **114.4 MB** |
 | Prism 1.6.0, panel open | 1.91% | 0.53% | **2.44%** | 2.50% | 14.91% | 23.9 | 57.1 MB | 112.6 MB |
 | **Prism 1.7.1, panel open** | **1.58%** | **0.00%** | **1.58%** | **2.4%** | **3.5%** | **6.6** | **57.1 MB** | **122.5 MB** |
 
-Prism 1.7.2 fixes only the GPU temperature/SMC sentinel and external USB-SATA SSD detection paths; idle-path code is unchanged from 1.7.1, so the 1.7.1 measurements below remain the current performance figures.
+Prism 1.7.2 fixed the GPU temperature/SMC sentinel and external USB-SATA SSD detection paths; Prism 1.7.3 adds the fan slider and restores 1 Hz SMC temperature/sensor refresh while a surface is open (closed-panel idle remains on the 10 s SMC cadence). Idle numbers below remain the reference; a fresh 20 s open-panel check on 1.7.3 measured ~2.47% CPU, p95 4.1%, max 4.6% and 5.7 wakeups/s because SMC temperatures now refresh every second.
 
 The 1.7.1 idle numbers are four 30 s rounds (range 1.33–1.49% combined CPU, 7.6–8.1 wakeups/s) on a host that was also running unrelated background system load; a same-session rerun of 1.5.0/1.6.0 fluctuated between 3.2% and 7.4% with their periodic SMC/old-helper spikes, while 1.7.1 stayed stable at ~1.4%. The 1.6.0 clean baseline comes from the earlier 60 s run on the same machine, so both the clean and loaded comparisons are shown. With the panel open, 1.7.1 also halves wakeups versus 1.6.0.
 
@@ -111,7 +111,7 @@ The remaining idle cost is mostly AppKit's menu-bar status item refresh plus the
 ## Build, test, run
 
 ```sh
-./scripts/build.sh                      # check + 50 tests + universal build -> build/Prism.app
+./scripts/build.sh                      # check + 51 tests + universal build -> build/Prism.app
 ./scripts/build.sh --install            # + arm64-only ~/Applications/Prism.app (recommended on Apple Silicon)
 ./scripts/build.sh --install-universal  # + universal ~/Applications/Prism.app (also for Intel Macs)
 BLOOD=/path/to/blood ./scripts/build.sh
@@ -123,7 +123,7 @@ Manual run / verification:
 ```sh
 BLOOD=~/.blood/toolchains/v0.0.25/blood
 $BLOOD check
-$BLOOD test                     # 50 tests (formatting, rules, weather + geocoding, update parser, process record decode, power decode/fallback, compact status snapshot, surface state, SMART parser, moon, CPU breakdown, fan clamp, battery history, …)
+$BLOOD test                     # 51 tests (formatting, rules, weather + geocoding, update parser, process record decode, power decode/fallback, compact status snapshot, surface state, SMART parser, moon, CPU breakdown, fan clamp, battery history, …)
 PRISM_SELFTEST=1 ~/Applications/Prism.app/Contents/MacOS/prism
 # -> SELFTEST RESULT pass=41 fail=0 (panel toggle, surface state, hover card open/close, 13 pages, menus, custom location, hidden pages, rule toggles, menu bar themes, detail level, NVMe/disk/power fixes, hidden-window/sleep, compact process table, compact status snapshot, settings)
 ```

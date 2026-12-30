@@ -6,7 +6,7 @@ pub const SYSTEM_INTERVAL_NS: u64 = 1_000_000_000u64
 pub const SENSOR_INTERVAL_NS: u64 = 1_000_000_000u64
 pub const POWER_INTERVAL_NS: u64 = 15_000_000_000u64
 pub const BATTERY_INTERVAL_NS: u64 = 10_000_000_000u64
-pub const FAN_INTERVAL_NS: u64 = 3_000_000_000u64
+pub const FAN_INTERVAL_NS: u64 = 1_000_000_000u64
 
 pub const ACTION_QUIT: u64 = 2u64
 pub const ACTION_FAN_AUTO: u64 = 3u64
@@ -18,6 +18,11 @@ pub const ACTION_PAUSE: u64 = 8u64
 pub const ACTION_WEATHER_REFRESH: u64 = 9u64
 pub const ACTION_UPDATE_CHECK: u64 = 10u64
 pub const ACTION_STATE_CHANGED: u64 = 11u64
+pub const ACTION_FAN_PERCENT: u64 = 12u64
+
+/// Manual fan slider floor as a percentage of the fan range above hardware min.
+/// Matches the Quiet preset (20%) so the slider can never command a lower speed.
+pub const FAN_MIN_PERCENT: u64 = 20u64
 
 /// Bit layout of `UiSys.state(handle)` (native side knows the live surfaces).
 pub const UI_STATE_PANEL: u32 = 1u32
@@ -68,9 +73,23 @@ pub fn refresh_due(now: u64, last: u64, interval: u64) -> bool {
 pub fn decode_action(raw: i32) -> (u64, u64) {
     if raw <= 0 { return (0u64, 0u64) }
     let value: u64 = raw.to_u64()
-    let hi: u64 = (value >> 8u64) & 0xffffu64
+    // Bits 8..15 hold widget+1; bits 16..23 carry the fan slider percent for
+    // ACTION_FAN_PERCENT. Other actions leave those bits zero.
+    let hi: u64 = (value >> 8u64) & 0xffu64
     let widget: u64 = if hi > 0u64 { hi - 1u64 } else { 0u64 }
     (widget, value & 255u64)
+}
+
+/// Decodes the clamped percentage from a fan-slider action word. Returns 0 for
+/// any other action; valid slider events are clamped to [FAN_MIN_PERCENT, 100].
+pub fn decode_fan_percent(raw: i32) -> u64 {
+    if raw <= 0 { return 0u64 }
+    let value: u64 = raw.to_u64()
+    if (value & 0xffu64) != ACTION_FAN_PERCENT { return 0u64 }
+    let pct: u64 = (value >> 16u64) & 0xffu64
+    if pct < FAN_MIN_PERCENT { FAN_MIN_PERCENT }
+    else if pct > 100u64 { 100u64 }
+    else { pct }
 }
 
 pub fn fan_preset_for_action(action: u64) -> Option<FanPreset> {
@@ -99,6 +118,19 @@ pub fn fan_target_rpm(preset: FanPreset, fan: FanReading) -> f32 {
     }
 }
 
+
+/// Target RPM for a manual percentage of the usable fan range. The percentage
+/// is clamped to [FAN_MIN_PERCENT, 100] (never below the Quiet floor) so a
+/// stray or malicious UI value cannot dangerously slow the fan. Returns -2
+/// when the hardware min/max range is unknown, so nothing is written.
+pub fn fan_target_percent(percent: u64, fan: FanReading) -> f32 {
+    if fan.max <= 0.0 || fan.max <= fan.min { return -2.0 }
+    let pct: u64 = if percent < FAN_MIN_PERCENT { FAN_MIN_PERCENT }
+        else if percent > 100u64 { 100u64 } else { percent }
+    let frac: f32 = pct.to_f32() / 100.0
+    let rpm: f32 = fan.min + (fan.max - fan.min) * frac
+    if rpm < fan.min { fan.min } else if rpm > fan.max { fan.max } else { rpm }
+}
 test "refresh schedules are independent" {
     assert refresh_due(0u64, 0u64, SYSTEM_INTERVAL_NS)
     assert !refresh_due(500_000_000u64, 100_000_000u64, SYSTEM_INTERVAL_NS)
@@ -129,6 +161,23 @@ test "decodes native action codes" {
     assert decode_action(258) == (0u64, 2u64)
     assert decode_action(((2u64 << 8u64) | 5u64).to_i32()) == (1u64, 5u64)
     assert decode_action(((3u64 << 8u64) | 4u64).to_i32()) == (2u64, 4u64)
+    assert decode_action(((55u64 << 16u64) | (2u64 << 8u64) | ACTION_FAN_PERCENT).to_i32()) == (1u64, 12u64)
+    assert decode_fan_percent(((55u64 << 16u64) | (2u64 << 8u64) | ACTION_FAN_PERCENT).to_i32()) == 55u64
+    assert decode_fan_percent(((5u64 << 16u64) | (1u64 << 8u64) | ACTION_FAN_PERCENT).to_i32()) == FAN_MIN_PERCENT
+    assert decode_fan_percent(((250u64 << 16u64) | (1u64 << 8u64) | ACTION_FAN_PERCENT).to_i32()) == 100u64
+    assert decode_fan_percent(((55u64 << 16u64) | (1u64 << 8u64) | ACTION_FAN_MAX).to_i32()) == 0u64
+}
+
+test "manual fan percent is clamped to the safe floor" {
+    let fan: FanReading = FanReading { index: 0u32, actual: 1500.0, target: 1500.0, min: 1200.0, max: 4200.0, manual: true }
+    assert (fan_target_percent(0u64, fan.clone()) - 1800.0).abs() < 0.01
+    assert (fan_target_percent(19u64, fan.clone()) - 1800.0).abs() < 0.01
+    assert (fan_target_percent(20u64, fan.clone()) - 1800.0).abs() < 0.01
+    assert (fan_target_percent(50u64, fan.clone()) - 2700.0).abs() < 0.01
+    assert fan_target_percent(100u64, fan.clone()) == 4200.0
+    assert fan_target_percent(500u64, fan.clone()) == 4200.0
+    let unknown: FanReading = FanReading { index: 0u32, actual: 1500.0, target: 1500.0, min: 0.0, max: 0.0, manual: false }
+    assert fan_target_percent(50u64, unknown.clone()) == -2.0
 }
 
 test "surface state selects full collection or compact menu bar" {

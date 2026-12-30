@@ -117,6 +117,7 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"fan.range": @"Range %d–%d RPM", @"fan.auto": @"Auto", @"fan.quiet": @"Quiet",
             @"fan.balanced": @"Balanced", @"fan.max": @"Max",
             @"fan.ready": @"Fan control is ready", @"fan.updated": @"Fan target updated",
+            @"fan.speed": @"Fan speed", @"fan.safe.hint": @"Manual fan speed — minimum 20% for safety",
             @"fan.write_failed": @"Fan control is not supported on this Mac",
             @"fan.unsupported": @"SMC is not available", @"fan.no_sensor": @"No fan sensors found",
             @"fan.auth_needed": @"Administrator permission is needed to change fans",
@@ -333,6 +334,7 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"fan.range": @"Tartomány %d–%d RPM", @"fan.auto": @"Auto", @"fan.quiet": @"Halk",
             @"fan.balanced": @"Közepes", @"fan.max": @"Max",
             @"fan.ready": @"A ventilátorvezérlés kész", @"fan.updated": @"A ventilátor célértéke frissítve",
+            @"fan.speed": @"Ventilátorsebesség", @"fan.safe.hint": @"Kézi ventilátorsebesség — biztonsági minimum 20%",
             @"fan.write_failed": @"Ezen a Macen a ventilátorvezérlés nem támogatott",
             @"fan.unsupported": @"Az SMC nem érhető el", @"fan.no_sensor": @"Nem találhatók ventilátorok",
             @"fan.auth_needed": @"A ventilátorok módosításához rendszergazdai engedély kell",
@@ -661,6 +663,15 @@ static NSString *PZFormatTemp(double celsius, BOOL withUnit) {
 static BOOL PZValidHardwareTemp(double celsius) {
     return isfinite(celsius) && celsius > 0.0 && celsius <= 125.0;
 }
+
+static double PZFanSliderPercent(double target, double mn, double mx) {
+    if (!isfinite(target) || !isfinite(mn) || !isfinite(mx) || !(mx > mn)) return 20.0;
+    double pct = round((target - mn) / (mx - mn) * 100.0);
+    if (!isfinite(pct) || pct < 20.0) return 20.0;
+    if (pct > 100.0) return 100.0;
+    return pct;
+}
+
 
 static NSString *PZFormatRPM(double rpm) {
     if (!isfinite(rpm) || rpm <= 0.0) return @"— RPM";
@@ -3635,30 +3646,48 @@ static PZPageView *PZBuildSensors(id target, PZApplyBlock *outApply) {
     NSMutableArray<NSView *> *fanMaxLabels = [NSMutableArray array];
     NSMutableArray<PZRangeBarView *> *fanBars = [NSMutableArray array];
     NSMutableArray<NSSegmentedControl *> *fanControls = [NSMutableArray array];
+    NSMutableArray<NSSlider *> *fanSliders = [NSMutableArray array];
+    NSMutableArray<NSTextField *> *fanPctLabels = [NSMutableArray array];
     for (int i = 0; i < 2; i++) {
         PZCardView *card = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 104 + i * 126, 368, 118)];
         card.hidden = YES;
         [page addSubview:card];
         NSTextField *cap = PZCaptionLabel(PZLocFormat(@"fans", i + 1), nil);
-        cap.frame = NSMakeRect(14, 8, 300, 14);
+        cap.frame = NSMakeRect(14, 6, 110, 12);
         [card addSubview:cap];
-        NSTextField *actual = PZAddLabel(card, NSMakeRect(14, 22, 220, 26), @"—", PZDigits(21.0, NSFontWeightSemibold), NSColor.labelColor);
-        NSTextField *sub = PZAddLabel(card, NSMakeRect(14, 48, 340, 16), @"", PZDigits(10.0, NSFontWeightRegular), PZSecondaryText());
-        PZRangeBarView *bar = [[PZRangeBarView alloc] initWithFrame:NSMakeRect(14, 66, 340, 10)];
+        NSTextField *sub = PZAddRightLabel(card, NSMakeRect(118, 6, 236, 12), @"", PZDigits(9.0, NSFontWeightRegular), PZSecondaryText());
+        [card addSubview:sub];
+        NSTextField *actual = PZAddLabel(card, NSMakeRect(14, 19, 200, 24), @"—", PZDigits(19.0, NSFontWeightSemibold), NSColor.labelColor);
+        [card addSubview:actual];
+        PZRangeBarView *bar = [[PZRangeBarView alloc] initWithFrame:NSMakeRect(14, 44, 340, 8)];
         bar.accent = PZAccent(PZAccentCPU);
         [card addSubview:bar];
-        NSTextField *minL = PZAddLabel(card, NSMakeRect(14, 78, 160, 13), @"", PZDigits(9.0, NSFontWeightRegular), PZTertiaryText());
-        NSTextField *maxL = PZAddRightLabel(card, NSMakeRect(194, 78, 160, 13), @"", PZDigits(9.0, NSFontWeightRegular), PZTertiaryText());
+        NSSlider *slider = [[NSSlider alloc] initWithFrame:NSMakeRect(14, 55, 280, 18)];
+        slider.minValue = 20.0; slider.maxValue = 100.0; slider.doubleValue = 20.0;
+        slider.continuous = YES;
+        slider.controlSize = NSControlSizeSmall;
+        slider.tag = i;
+        slider.target = target;
+        slider.action = @selector(fanSliderChanged:);
+        slider.toolTip = PZLoc(@"fan.safe.hint");
+        slider.accessibilityLabel = [NSString stringWithFormat:@"%@ — %@", PZLocFormat(@"fans", i + 1), PZLoc(@"fan.speed")];
+        [card addSubview:slider];
+        NSTextField *pct = PZAddRightLabel(card, NSMakeRect(300, 57, 54, 15), @"20%", PZDigits(10.5, NSFontWeightSemibold), NSColor.labelColor);
+        pct.tag = 1200 + i;
+        [card addSubview:pct];
+        NSTextField *minL = PZAddLabel(card, NSMakeRect(14, 76, 160, 11), @"", PZDigits(8.5, NSFontWeightRegular), PZTertiaryText());
+        NSTextField *maxL = PZAddRightLabel(card, NSMakeRect(194, 76, 160, 11), @"", PZDigits(8.5, NSFontWeightRegular), PZTertiaryText());
         NSSegmentedControl *seg = [NSSegmentedControl segmentedControlWithLabels:@[PZLoc(@"fan.auto"), PZLoc(@"fan.quiet"), PZLoc(@"fan.balanced"), PZLoc(@"fan.max")] trackingMode:NSSegmentSwitchTrackingSelectOne target:target action:@selector(fanPresetClicked:)];
-        seg.frame = NSMakeRect(14, 94, 300, 20);
+        seg.frame = NSMakeRect(14, 90, 340, 20);
         seg.tag = i;
         seg.selectedSegment = -1;
-        seg.font = PZText(10.5, NSFontWeightMedium);
+        seg.font = PZText(10.0, NSFontWeightMedium);
         seg.accessibilityLabel = PZLocFormat(@"fans", i + 1);
         [card addSubview:seg];
         [fanCards addObject:card]; [fanCapLabels addObject:cap]; [fanActualLabels addObject:actual];
         [fanSubLabels addObject:sub]; [fanBars addObject:bar]; [fanControls addObject:seg];
         [fanMinLabels addObject:minL]; [fanMaxLabels addObject:maxL];
+        [fanSliders addObject:slider]; [fanPctLabels addObject:pct];
     }
 
     // Compact extra sensor grid: clocks, activity and total board power.
@@ -3723,8 +3752,18 @@ static PZPageView *PZBuildSensors(id target, PZApplyBlock *outApply) {
                 ((NSTextField *)fanMinLabels[i]).stringValue = PZFormatRPM(mn);
                 ((NSTextField *)fanMaxLabels[i]).stringValue = PZFormatRPM(mx);
                 NSSegmentedControl *seg = fanControls[i];
-                seg.enabled = canControl;
-                seg.alphaValue = canControl ? 1.0 : 0.55;
+                BOOL usable = canControl && mx > mn && mx > 0.0;
+                seg.enabled = usable;
+                seg.alphaValue = usable ? 1.0 : 0.55;
+                NSSlider *slider = fanSliders[i];
+                double pct = PZFanSliderPercent(target, mn, mx);
+                slider.minValue = 20.0; slider.maxValue = 100.0; slider.doubleValue = pct;
+                slider.enabled = usable;
+                slider.alphaValue = usable ? 1.0 : 0.55;
+                NSTextField *pctLabel = fanPctLabels[i];
+                BOOL manual = PZBool(f, @"manual");
+                pctLabel.stringValue = usable ? (manual ? [NSString stringWithFormat:@"%.0f%%", pct] : PZLoc(@"fan.auto")) : @"—";
+                pctLabel.textColor = usable ? NSColor.labelColor : PZTertiaryText();
             } else {
                 card.hidden = YES;
             }
@@ -5393,7 +5432,7 @@ static CGFloat PZSensorsPageHeightForSnapshot(NSDictionary *snap) {
         : 64.0;
     NSInteger fans = (NSInteger)PZArr(PZDict(snap, @"sensors"), @"fans").count;
     if (fans > 2) fans = 2;
-    CGFloat y = tempH + 10.0 + (CGFloat)fans * 96.0;
+    CGFloat y = tempH + 10.0 + (CGFloat)fans * 126.0;
     return MAX(260.0, y + 32.0);
 }
 
@@ -5469,8 +5508,10 @@ static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
     NSMutableArray<NSTextField *> *fanSubLabels = [NSMutableArray array];
     NSMutableArray<PZRangeBarView *> *fanBars = [NSMutableArray array];
     NSMutableArray<NSSegmentedControl *> *fanControls = [NSMutableArray array];
+    NSMutableArray<NSSlider *> *fanSliders = [NSMutableArray array];
+    NSMutableArray<NSTextField *> *fanPctLabels = [NSMutableArray array];
     for (int i = 0; i < 2; i++) {
-        PZCardView *card = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 88)];
+        PZCardView *card = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 118)];
         card.hidden = YES;
         [page addSubview:card];
         NSTextField *cap = PZCaptionLabel(PZLocFormat(@"fans", i + 1), nil);
@@ -5480,17 +5521,31 @@ static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
         [card addSubview:sub];
         NSTextField *actual = PZAddLabel(card, NSMakeRect(12, 19, 220, 24), @"—", PZDigits(19.0, NSFontWeightSemibold), NSColor.labelColor);
         [card addSubview:actual];
-        PZRangeBarView *bar = [[PZRangeBarView alloc] initWithFrame:NSMakeRect(12, 46, 344, 8)];
+        NSSlider *slider = [[NSSlider alloc] initWithFrame:NSMakeRect(12, 48, 286, 18)];
+        slider.minValue = 20.0; slider.maxValue = 100.0; slider.doubleValue = 20.0;
+        slider.continuous = YES;
+        slider.controlSize = NSControlSizeSmall;
+        slider.tag = i;
+        slider.target = target;
+        slider.action = @selector(fanSliderChanged:);
+        slider.toolTip = PZLoc(@"fan.safe.hint");
+        slider.accessibilityLabel = [NSString stringWithFormat:@"%@ — %@", PZLocFormat(@"fans", i + 1), PZLoc(@"fan.speed")];
+        [card addSubview:slider];
+        NSTextField *pct = PZAddRightLabel(card, NSMakeRect(304, 50, 52, 15), @"20%", PZDigits(10.5, NSFontWeightSemibold), NSColor.labelColor);
+        pct.tag = 1200 + i;
+        [card addSubview:pct];
+        PZRangeBarView *bar = [[PZRangeBarView alloc] initWithFrame:NSMakeRect(12, 74, 344, 8)];
         bar.accent = PZAccent(PZAccentCPU);
         [card addSubview:bar];
         NSSegmentedControl *seg = [NSSegmentedControl segmentedControlWithLabels:@[PZLoc(@"fan.auto"), PZLoc(@"fan.quiet"), PZLoc(@"fan.balanced"), PZLoc(@"fan.max")]
             trackingMode:NSSegmentSwitchTrackingSelectOne target:target action:@selector(fanPresetClicked:)];
-        seg.frame = NSMakeRect(12, 61, 344, 21);
+        seg.frame = NSMakeRect(12, 88, 344, 21);
         seg.tag = i; seg.selectedSegment = -1; seg.font = PZText(10.0, NSFontWeightMedium);
         seg.accessibilityLabel = PZLocFormat(@"fans", i + 1);
         [card addSubview:seg];
         [fanCards addObject:card]; [fanActualLabels addObject:actual]; [fanSubLabels addObject:sub];
         [fanBars addObject:bar]; [fanControls addObject:seg];
+        [fanSliders addObject:slider]; [fanPctLabels addObject:pct];
     }
     NSTextField *fanStatusLabel = PZAddLabel(page, NSMakeRect(12, 600, 344, 14), @"", PZText(9.5, NSFontWeightMedium), PZSecondaryText());
     fanStatusLabel.alignment = NSTextAlignmentCenter;
@@ -5592,8 +5647,8 @@ static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
             if (i < (int)fans.count && [fans[i] isKindOfClass:NSDictionary.class]) {
                 NSDictionary *f = fans[i];
                 card.hidden = NO;
-                card.frame = NSMakeRect(0, fy, 368, 88);
-                fy += 96.0;
+                card.frame = NSMakeRect(0, fy, 368, 118);
+                fy += 126.0;
                 double actual = PZNum(f, @"actual"), target = PZNum(f, @"target"), mn = PZNum(f, @"min"), mx = PZNum(f, @"max");
                 fanActualLabels[i].stringValue = PZFormatRPM(actual);
                 fanSubLabels[i].stringValue = [NSString stringWithFormat:@"%@ · %@", PZLocFormat(@"fan.target", (int)round(target)), PZLocFormat(@"fan.range", (int)round(mn), (int)round(mx))];
@@ -5603,8 +5658,18 @@ static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
                 bar.accessibilityValue = @(actual);
                 bar.needsDisplay = YES;
                 NSSegmentedControl *seg = fanControls[i];
-                seg.enabled = canControl;
-                seg.alphaValue = canControl ? 1.0 : 0.55;
+                BOOL usable = canControl && mx > mn && mx > 0.0;
+                seg.enabled = usable;
+                seg.alphaValue = usable ? 1.0 : 0.55;
+                NSSlider *slider = fanSliders[i];
+                double pct = PZFanSliderPercent(target, mn, mx);
+                slider.minValue = 20.0; slider.maxValue = 100.0; slider.doubleValue = pct;
+                slider.enabled = usable;
+                slider.alphaValue = usable ? 1.0 : 0.55;
+                NSTextField *pctLabel = fanPctLabels[i];
+                BOOL manual = PZBool(f, @"manual");
+                pctLabel.stringValue = usable ? (manual ? [NSString stringWithFormat:@"%.0f%%", pct] : PZLoc(@"fan.auto")) : @"—";
+                pctLabel.textColor = usable ? NSColor.labelColor : PZTertiaryText();
             } else {
                 card.hidden = YES;
             }
@@ -6058,7 +6123,11 @@ static CAMediaTimingFunction *PZEaseOutTiming(void) {
 
 static NSString *PZEmbeddedChangelog(void) {
     if (PZIsHungarian()) {
-        return @"## Prism 1.7.2\n"
+        return @"## Prism 1.7.3\n"
+               "- Precíz ventilátor-csúszka: a kézi fordulatszám 20–100% között, 1%-os pontossággal állítható minden ventilátorhoz, a megszokott Auto / Halk / Közepes / Max gombok megtartásával. A biztonsági alsó határ 20% (a Halk preset szintje), és három rétegben érvényesül: a csúszka, a Blood motor és az SMC/helper írási clamp.\n"
+               "- Javítva: nyitott panelen a hőmérséklet-oldal mostantól ismét 1 Hz-en frissül (SMC hőmérsékletek, sorok és ventilátorok); zárt panelen marad a 10 s-os kímélő ütem. A nyitott felületű SMC-frissítés gyorsítótárazott SMC-kulcsmetaadatokat használ.\n"
+               "- Tesztek: 51 Blood egységteszt és 41 natív önellenőrzés arm64 és x86_64 futtatáson.\n\n"
+        @"## Prism 1.7.2\n"
                "- Javítva: a GPU hőmérséklet a natív IOReport-váltás után -1,0 °C-ot mutatott. A közvetlen SMC GPU-átlag mostantól betölti a GPU hőmérséklet mezőt, a hiányzó vagy parkolt sentinel értékeket (-1, negatív, 0) pedig minden snapshot- és UI-útvonal elutasítja, így elérhetetlen érzékelőnél „—” látszik.\n"
                "- Javítva: az USB-SATA külső SSD-k eltűntek az Érzékelők listájáról, ha a USB-híd nem adott Medium Type értéket. A külső SMART-képes (ATA vagy NVMe) meghajtók üres Medium Type mellett is bekerülnek, a meglévő ATA 194/190 és NVMe SMART olvasással.\n"
                "- Tesztek: 50 Blood egységteszt és 41 natív önellenőrzés arm64 és x86_64 futtatáson.\n\n"
@@ -6117,7 +6186,11 @@ static NSString *PZEmbeddedChangelog(void) {
                "## Prism 1.0.0\n"
                "- Első nyilvános kiadás: 13 oldal, valós előzménygrafikonok, iStat-stílusú hover kártya, Liquid Glass panel és univerzális arm64 + x86_64 build.\n";
     }
-        return @"## Prism 1.7.2\n"
+        return @"## Prism 1.7.3\n"
+               "- Precise fan slider: manual fan speed is adjustable from 20–100% in 1% steps for each fan, keeping the existing Auto / Quiet / Balanced / Max buttons. The 20% safety floor (the Quiet preset level) is enforced in the slider, in the Blood core and in the SMC/helper write clamp.\n"
+               "- Fixed: the open Temperature page now refreshes at 1 Hz again (SMC temperatures, sensor rows and fans); while the panel is closed the gentle 10 s cadence stays. Open-surface SMC refresh uses cached SMC key metadata.\n"
+               "- Tests: 51 Blood unit tests and 41 native self-checks on arm64 and x86_64.\n\n"
+        @"## Prism 1.7.2\n"
                "- Fixed: the GPU temperature showed -1.0 °C after the native IOReport migration. The direct SMC GPU average now populates the GPU temperature field, and missing or parked sentinel readings (-1, negative, 0) are rejected by every snapshot and UI path so unavailable sensors show “—”.\n"
                "- Fixed: external USB-SATA SSDs disappeared from the Sensors list when a USB bridge omitted Medium Type. External SMART-capable drives (ATA or NVMe) are now accepted with an empty Medium Type and read through the existing ATA 194/190 fallback and NVMe SMART interfaces.\n"
                "- Tests: 50 Blood unit tests and 41 native self-checks on arm64 and x86_64.\n\n"
@@ -6862,6 +6935,7 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
 - (void)pauseToggle:(id)sender;
 - (void)quitClicked:(id)sender;
 - (void)fanPresetClicked:(NSSegmentedControl *)sender;
+- (void)fanSliderChanged:(NSSlider *)sender;
 - (void)statusItemClicked:(id)sender;
 - (void)buildHoverCard;
 - (void)buildHoverPanel;
@@ -8591,6 +8665,25 @@ static BOOL PZStatusWindowVisible(NSWindow *window) {
     _pendingAction = (int)(((widget + 1u) << 8u) | actions[seg]);
 }
 
+- (void)fanSliderChanged:(NSSlider *)sender {
+    NSInteger widget = MAX(0, sender.tag);
+    double pct = round(sender.doubleValue);
+    if (!isfinite(pct)) pct = 20.0;
+    pct = MAX(20.0, MIN(100.0, pct));
+    sender.doubleValue = pct;
+    NSTextField *label = nil;
+    for (NSView *v in sender.superview.subviews) {
+        if ([v isKindOfClass:NSTextField.class] && v.tag == 1200 + widget) { label = (NSTextField *)v; break; }
+    }
+    if (label != nil) {
+        label.stringValue = [NSString stringWithFormat:@"%.0f%%", pct];
+        label.accessibilityLabel = label.stringValue;
+    }
+    NSUInteger pctBits = ((NSUInteger)llround(pct)) & 0xffu;
+    NSUInteger widgetBits = (NSUInteger)widget & 0xffu;
+    _pendingAction = (int)((pctBits << 16u) | ((widgetBits + 1u) << 8u) | 12u);
+}
+
 static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     NSString *a = [latest hasPrefix:@"v"] || [latest hasPrefix:@"V"] ? [latest substringFromIndex:1] : latest;
     NSString *b = [current hasPrefix:@"v"] || [current hasPrefix:@"V"] ? [current substringFromIndex:1] : current;
@@ -8651,7 +8744,7 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
 
 - (void)showChangelog:(id)sender {
     (void)sender;
-    NSString *ver = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.2";
+    NSString *ver = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.3";
     PZUpdateWindow *w = [self updateWindow];
     w.onDismiss = nil;
     [w showKicker:PZLoc(@"update.kicker.changelog") title:PZLoc(@"changelog.title")
@@ -8669,7 +8762,7 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     unsigned long long checked = PZU64(update, @"checked_at");
     if (checked == 0ULL || checked == _lastUpdateCheckedAt) return;
     _lastUpdateCheckedAt = checked;
-    NSString *current = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.2";
+    NSString *current = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.3";
     NSString *latest = PZStr(update, @"latest_version");
     NSString *changelog = PZStr(update, @"changelog");
     NSString *release = PZStr(update, @"release_url");
@@ -8717,7 +8810,7 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     (void)sender;
     NSAlert *alert = [[NSAlert alloc] init];
     alert.messageText = @"Prism";
-    NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.2";
+    NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.3";
     NSString *aboutText = PZLocFormat(@"about.body", version);
     NSDictionary *latestSnap = _statusSnapshot ?: _snapshot;
     if (latestSnap) {
@@ -9592,8 +9685,17 @@ static CGFloat PZStatusTextWidth(NSString *text, NSDictionary<NSAttributedString
     seg.tag = 1;
     seg.selectedSegment = 2;
     [self fanPresetClicked:seg];
-    check(@"fan preset action encoding (fan 1, balanced)", _pendingAction == (int)(((1u + 1u) << 8u) | 5u));
+    BOOL presetEncodingOK = _pendingAction == (int)(((1u + 1u) << 8u) | 5u);
     _pendingAction = 0;
+    NSSlider *fanSlider = [[NSSlider alloc] initWithFrame:NSMakeRect(0, 0, 120, 20)];
+    fanSlider.minValue = 20.0; fanSlider.maxValue = 100.0; fanSlider.tag = 1; fanSlider.doubleValue = 190.0;
+    [self fanSliderChanged:fanSlider];
+    BOOL sliderEncodingOK = _pendingAction == (int)((100u << 16u) | ((1u + 1u) << 8u) | 12u) && fanSlider.doubleValue == 100.0;
+    fanSlider.doubleValue = 2.0;
+    [self fanSliderChanged:fanSlider];
+    sliderEncodingOK = sliderEncodingOK && _pendingAction == (int)((20u << 16u) | ((1u + 1u) << 8u) | 12u) && fanSlider.doubleValue == 20.0;
+    _pendingAction = 0;
+    check(@"fan preset and safe percentage slider action encoding", presetEncodingOK && sliderEncodingOK);
 
     NSInteger savedSite = [[NSUserDefaults standardUserDefaults] integerForKey:@"PZWeatherLocation"];
     NSMenuItem *mi = [[NSMenuItem alloc] init];
@@ -10472,7 +10574,7 @@ static NSString *PZFanHelperVersionPath(void) {
 }
 
 static NSString *PZFanHelperVersion(void) {
-    return @"2";
+    return @"3";
 }
 
 static NSString *PZFanSocketPath(void) {
