@@ -886,7 +886,8 @@ int32_t prism_nvme_health(char *names, int32_t *internal, int32_t *used_pct, int
             prism_drive_char(props, CFSTR("Device Characteristics"), CFSTR("Vendor Name"), vendor, sizeof(vendor));
             CFTypeRef nvme_ref = CFDictionaryGetValue(props, CFSTR("NVMe SMART Capable"));
             int nvme_capable = nvme_ref != NULL && CFGetTypeID(nvme_ref) == CFBooleanGetTypeID() && CFBooleanGetValue((CFBooleanRef)nvme_ref);
-            if (strcmp(medium, "Solid State") == 0 && nvme_capable) {
+            int nvme_medium_ok = strcmp(medium, "Solid State") == 0 || medium[0] == '\0';
+            if (nvme_medium_ok && nvme_capable) {
                 NVMeSMARTData data;
                 if (prism_smart_nvme_read(svc, &data)) {
                     PrismNvmeHealthRow *r = &rows[count];
@@ -951,7 +952,8 @@ int32_t prism_disk_temps(char *names, float *temps, int32_t max) {
             prism_drive_char(props, CFSTR("Protocol Characteristics"), CFSTR("Physical Interconnect Location"), location, sizeof(location));
             prism_drive_char(props, CFSTR("Device Characteristics"), CFSTR("Product Name"), product, sizeof(product));
             prism_drive_char(props, CFSTR("Device Characteristics"), CFSTR("Vendor Name"), vendor, sizeof(vendor));
-            if (strcmp(medium, "Solid State") == 0 && strcmp(location, "External") == 0) {
+            int medium_ok = strcmp(medium, "Solid State") == 0 || medium[0] == '\0';
+            if (strcmp(location, "External") == 0 && medium_ok) {
                 CFTypeRef ata_ref = CFDictionaryGetValue(props, CFSTR("SMART Capable"));
                 CFTypeRef nvme_ref = CFDictionaryGetValue(props, CFSTR("NVMe SMART Capable"));
                 int ata_capable = ata_ref != NULL && CFGetTypeID(ata_ref) == CFBooleanGetTypeID() && CFBooleanGetValue((CFBooleanRef)ata_ref);

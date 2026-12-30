@@ -617,7 +617,7 @@ int32_t prism_smc_read_temp_rows(uint32_t handle, int32_t family, float gpu_avg,
         prism_smc_emit_core_rows(&n, max_rows, 1, e_cores, e_vals, e_live, kinds, indices, values);
         prism_smc_emit_core_rows(&n, max_rows, 2, p_cores, p_vals, p_live, kinds, indices, values);
     }
-    if (gpu_avg > -100.0f && gpu_avg <= 125.0f && n < max_rows) {
+    if (gpu_avg > 0.0f && gpu_avg <= 125.0f && n < max_rows) {
         kinds[n] = 3; indices[n] = 0; values[n] = gpu_avg; ++n;
     }
 

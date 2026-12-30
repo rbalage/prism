@@ -34,6 +34,12 @@ pub struct SmcThermal {
     pub sensors: Vec<SmcSensor> = [],
 }
 
+/// Plausible SMC temperature: rejects the -1.0 missing sentinel and parked
+/// 0 / negative readings that some GPU keys report on Apple Silicon.
+pub fn smc_temp_valid(v: f32) -> bool {
+    v > 0.0f32 && v <= 125.0f32
+}
+
 /// System total, DC-in, adapter, memory-rail and heatpipe power from SMC keys.
 pub struct SmcPower {
     pub available: bool = false,
@@ -134,7 +140,7 @@ pub fn smc_read_temperature_rows(handle: u32, brand: str, cpu_avg: f32, gpu_avg:
         if k == 1i32 || k == 2i32 { has_cpu = true }
         rows.push(SmcTempRow { kind, index: idx_vec[i].to_u32(), celsius: val_vec[i] })
     }
-    if !has_cpu && cpu_avg > -100.0f32 {
+    if !has_cpu && smc_temp_valid(cpu_avg) {
         rows.push(SmcTempRow { kind: "cpu".clone(), index: 0u32, celsius: cpu_avg })
     }
     rows
@@ -200,4 +206,15 @@ test "missing core temps detects placeholders and gaps" {
     ]
     assert smc_missing_core_temps(parked, 1u64, 1u64)
     assert smc_missing_core_temps(good, 2u64, 1u64)
+}
+
+
+test "smc temperature validity rejects parked and missing sentinels" {
+    assert smc_temp_valid(47.5f32)
+    assert smc_temp_valid(10.0f32)
+    assert smc_temp_valid(125.0f32)
+    assert !smc_temp_valid(-1.0f32)
+    assert !smc_temp_valid(-2.85f32)
+    assert !smc_temp_valid(0.0f32)
+    assert !smc_temp_valid(126.0f32)
 }

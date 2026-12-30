@@ -656,6 +656,12 @@ static NSString *PZFormatTemp(double celsius, BOOL withUnit) {
     return [NSString stringWithFormat:@"%.1f°", shown];
 }
 
+/// Hardware temperature sanity gate: rejects missing (-1/-1000) and parked
+/// (0 / negative) SMC readings while keeping normal 5–125 °C sensors valid.
+static BOOL PZValidHardwareTemp(double celsius) {
+    return isfinite(celsius) && celsius > 0.0 && celsius <= 125.0;
+}
+
 static NSString *PZFormatRPM(double rpm) {
     if (!isfinite(rpm) || rpm <= 0.0) return @"— RPM";
     return [NSString stringWithFormat:@"%.0f RPM", rpm];
@@ -1800,14 +1806,17 @@ static NSLocale *PZLocale(void);
 static double PZDetailTemp(NSDictionary *snap, NSString *label) {
     for (id t in PZArr(PZDict(snap, @"sensors"), @"temps")) {
         if (![t isKindOfClass:NSDictionary.class]) continue;
-        if ([PZStr(t, @"label") isEqualToString:label]) return PZNum(t, @"celsius");
+        if ([PZStr(t, @"label") isEqualToString:label]) {
+            double c = PZNum(t, @"celsius");
+            return PZValidHardwareTemp(c) ? c : -1000.0;
+        }
     }
-    return -1.0;
+    return -1000.0;
 }
 
 static NSString *PZDetailTempText(NSDictionary *snap, NSString *label) {
     double t = PZDetailTemp(snap, label);
-    return t > -100.0 ? PZFormatTemp(t, YES) : @"—";
+    return PZValidHardwareTemp(t) ? PZFormatTemp(t, YES) : @"—";
 }
 
 static NSString *PZDetailFanText(NSDictionary *snap, NSUInteger index) {
@@ -1879,7 +1888,7 @@ static NSString *PZDetailBatteryTemp(NSDictionary *snap) {
     NSDictionary *b = PZDict(snap, @"battery");
     if (!PZBool(b, @"present")) return @"—";
     double c = PZNum(b, @"temperature_c");
-    return c > -100.0 ? PZFormatTemp(c, YES) : @"—";
+    return PZValidHardwareTemp(c) ? PZFormatTemp(c, YES) : @"—";
 }
 
 static NSArray<NSString *> *PZDetailFooterLabelKeys(NSInteger index) {
@@ -1985,7 +1994,7 @@ static NSArray<NSString *> *PZDetailFooterValues(NSInteger index, NSDictionary *
                      ok && cores > 0.0 ? [NSString stringWithFormat:@"%.0f", cores] : dash,
                      ok ? PZFormatPercent(PZNum(gpu, @"renderer_util")) : dash,
                      ok ? PZFormatPercent(PZNum(gpu, @"tiler_util")) : dash,
-                     ok ? PZFormatTemp(PZNum(gpu, @"temp_c"), YES) : dash,
+                     (ok && PZValidHardwareTemp(PZNum(gpu, @"temp_c"))) ? PZFormatTemp(PZNum(gpu, @"temp_c"), YES) : dash,
                      ok ? PZFormatFreq(PZNum(gpu, @"freq_mhz")) : dash,
                      ok ? PZFormatBytes(PZNum(gpu, @"mem_in_use"), NO) : dash];
         }
@@ -2292,7 +2301,7 @@ static PZPageView *PZBuildOverview(PZApplyBlock *outApply) {
             unsigned long long gpuCores = PZU64(gpu, @"cores");
             gpuCoresVal.stringValue = gpuCores > 0 ? [NSString stringWithFormat:@"%llu %@", gpuCores, PZLoc(@"unit.cores")] : @"";
             double t = PZNum(gpu, @"temp_c");
-            gpuTempVal.stringValue = t > 0.0 ? PZFormatTemp(t, NO) : @"—";
+            gpuTempVal.stringValue = PZValidHardwareTemp(t) ? PZFormatTemp(t, NO) : @"—";
             double f = PZNum(gpu, @"freq_mhz");
             gpuFreqVal.stringValue = f > 0.0 ? PZFormatFreq(f) : @"";
         } else {
@@ -2484,6 +2493,7 @@ static PZPageView *PZBuildDashboard(PZApplyBlock *outApply) {
             if (![t isKindOfClass:NSDictionary.class]) continue;
             NSString *label = PZStr(t, @"label");
             double v = PZNum(t, @"celsius");
+            if (!PZValidHardwareTemp(v)) continue;
             if ([label isEqualToString:@"cpu"]) cpuTemp = v;
             if ([label isEqualToString:@"gpu"]) gpuTemp = v;
         }
@@ -2494,7 +2504,7 @@ static PZPageView *PZBuildDashboard(PZApplyBlock *outApply) {
 
         NSMutableArray<NSString *> *metaParts = [NSMutableArray array];
         if (cpuMhz > 0.0) [metaParts addObject:PZFormatFreq(cpuMhz)];
-        if (cpuTemp > -100.0) [metaParts addObject:PZFormatTemp(cpuTemp, NO)];
+        if (PZValidHardwareTemp(cpuTemp)) [metaParts addObject:PZFormatTemp(cpuTemp, NO)];
         cpuMeta.stringValue = metaParts.count > 0 ? [metaParts componentsJoinedByString:@", "] : @"—";
         cpuMeta.accessibilityLabel = [NSString stringWithFormat:@"%@ %@", PZLoc(@"cpu"), cpuMeta.stringValue];
 
@@ -2537,13 +2547,13 @@ static PZPageView *PZBuildDashboard(PZApplyBlock *outApply) {
         [netChart updateValues:PZArr(net, @"tx_history") second:PZArr(net, @"rx_history")];
         netChart.accessibilityLabel = [NSString stringWithFormat:@"%@ — %@ %@, %@ %@", PZLoc(@"network"), PZLoc(@"upload"), PZFormatBytes(tx, YES), PZLoc(@"download"), PZFormatBytes(rx, YES)];
 
-        cpuMini.progress = cpuTemp > -100.0 ? MAX(0.0, MIN(1.0, cpuTemp / 100.0)) : 0.0;
-        cpuMini.valueText = cpuTemp > -100.0 ? PZFormatTemp(cpuTemp, NO) : @"—";
+        cpuMini.progress = PZValidHardwareTemp(cpuTemp) ? MAX(0.0, MIN(1.0, cpuTemp / 100.0)) : 0.0;
+        cpuMini.valueText = PZValidHardwareTemp(cpuTemp) ? PZFormatTemp(cpuTemp, NO) : @"—";
         cpuMini.captionText = cpuMhz > 0.0 ? PZFormatFreq(cpuMhz) : @"—";
         cpuMini.a11yTitle = [NSString stringWithFormat:@"%@ %@, %@", PZLoc(@"cpu"), cpuMini.valueText, cpuMini.captionText];
 
-        gpuMini.progress = gpuTemp > -100.0 ? MAX(0.0, MIN(1.0, gpuTemp / 100.0)) : 0.0;
-        gpuMini.valueText = gpuTemp > -100.0 ? PZFormatTemp(gpuTemp, NO) : @"—";
+        gpuMini.progress = PZValidHardwareTemp(gpuTemp) ? MAX(0.0, MIN(1.0, gpuTemp / 100.0)) : 0.0;
+        gpuMini.valueText = PZValidHardwareTemp(gpuTemp) ? PZFormatTemp(gpuTemp, NO) : @"—";
         gpuMini.captionText = gpuMhz > 0.0 ? PZFormatFreq(gpuMhz) : @"—";
         gpuMini.a11yTitle = [NSString stringWithFormat:@"%@ %@, %@", PZLoc(@"gpu"), gpuMini.valueText, gpuMini.captionText];
 
@@ -2774,6 +2784,7 @@ static PZPageView *PZBuildHoverCard(PZApplyBlock *outApply) {
             if (![t isKindOfClass:NSDictionary.class]) continue;
             NSString *label = PZStr(t, @"label");
             double v = PZNum(t, @"celsius");
+            if (!PZValidHardwareTemp(v)) continue;
             if ([label isEqualToString:@"cpu"]) cpuTemp = v;
             if ([label isEqualToString:@"gpu"]) gpuTemp = v;
         }
@@ -2784,7 +2795,7 @@ static PZPageView *PZBuildHoverCard(PZApplyBlock *outApply) {
 
         NSMutableArray<NSString *> *metaParts = [NSMutableArray array];
         if (cpuMhz > 0.0) [metaParts addObject:PZFormatFreq(cpuMhz)];
-        if (cpuTemp > -100.0) [metaParts addObject:PZFormatTemp(cpuTemp, NO)];
+        if (PZValidHardwareTemp(cpuTemp)) [metaParts addObject:PZFormatTemp(cpuTemp, NO)];
         cpuMeta.stringValue = metaParts.count > 0 ? [metaParts componentsJoinedByString:@", "] : @"—";
         cpuMeta.accessibilityLabel = [NSString stringWithFormat:@"%@ %@", PZLoc(@"cpu"), cpuMeta.stringValue];
         double user = PZNum(cpu, @"user"), system = PZNum(cpu, @"system");
@@ -2828,8 +2839,8 @@ static PZPageView *PZBuildHoverCard(PZApplyBlock *outApply) {
         if (fans.count > 0 && [fans[0] isKindOfClass:NSDictionary.class]) fanRPM = PZNum(fans[0], @"actual");
         BOOL pwrOK = PZBool(power, @"available");
         BOOL gpuOK = PZBool(gpu, @"available");
-        sensorVals[0].stringValue = cpuTemp > -100.0 ? PZFormatTemp(cpuTemp, YES) : @"—";
-        sensorVals[1].stringValue = gpuTemp > -100.0 ? PZFormatTemp(gpuTemp, YES) : @"—";
+        sensorVals[0].stringValue = PZValidHardwareTemp(cpuTemp) ? PZFormatTemp(cpuTemp, YES) : @"—";
+        sensorVals[1].stringValue = PZValidHardwareTemp(gpuTemp) ? PZFormatTemp(gpuTemp, YES) : @"—";
         sensorVals[2].stringValue = fanRPM > 0.0 ? PZFormatRPM(fanRPM) : @"—";
         sensorVals[3].stringValue = pwrOK ? PZFormatWatts(PZNum(power, @"chip_mw")) : @"—";
         sensorVals[4].stringValue = cpuMhz > 0.0 ? PZFormatFreq(cpuMhz) : @"—";
@@ -3264,7 +3275,7 @@ static PZPageView *PZBuildGPU(PZApplyBlock *outApply) {
         rows[0].valueLabel.stringValue = PZFormatPercent(PZNum(g, @"renderer_util"));
         rows[1].valueLabel.stringValue = PZFormatPercent(PZNum(g, @"tiler_util"));
         double temp = PZNum(g, @"temp_c");
-        rows[2].valueLabel.stringValue = temp > 0.0 ? PZFormatTemp(temp, YES) : @"—";
+        rows[2].valueLabel.stringValue = PZValidHardwareTemp(temp) ? PZFormatTemp(temp, YES) : @"—";
         double freq = PZNum(g, @"freq_mhz");
         rows[3].valueLabel.stringValue = freq > 0.0 ? PZFormatFreq(freq) : @"—";
         histVal.stringValue = PZFormatPercent(util);
@@ -3573,7 +3584,7 @@ static PZPageView *PZBuildBattery(id target, PZApplyBlock *outApply) {
             rows[3].valueLabel.textColor = powerMw != 0.0 ? stateColor : NSColor.labelColor;
             rows[4].valueLabel.stringValue = lowPower ? PZLoc(@"battery.energy.low") : PZLoc(@"battery.energy.auto");
             rows[4].valueLabel.textColor = lowPower ? PZAccent(PZAccentBattery) : NSColor.labelColor;
-            rows[5].valueLabel.stringValue = tempC > -100.0 ? PZFormatTemp(tempC, YES) : @"—";
+            rows[5].valueLabel.stringValue = PZValidHardwareTemp(tempC) ? PZFormatTemp(tempC, YES) : @"—";
             rows[5].valueLabel.textColor = NSColor.labelColor;
             rows[6].valueLabel.stringValue = health > 0.0 ? (condition.length > 0 ? [NSString stringWithFormat:@"%@ · %@", PZFormatPercent(health), condition] : PZFormatPercent(health)) : @"—";
             rows[6].valueLabel.textColor = health > 0.0 ? healthColor : NSColor.labelColor;
@@ -3681,16 +3692,17 @@ static PZPageView *PZBuildSensors(id target, PZApplyBlock *outApply) {
             if (![t isKindOfClass:NSDictionary.class]) continue;
             NSString *label = PZStr(t, @"label");
             double v = PZNum(t, @"celsius");
+            if (!PZValidHardwareTemp(v)) continue;
             if ([label isEqualToString:@"cpu"]) cpuT = v;
             if ([label isEqualToString:@"gpu"]) gpuT = v;
         }
-        BOOL haveTemps = cpuT > -100.0 || gpuT > -100.0;
+        BOOL haveTemps = PZValidHardwareTemp(cpuT) || PZValidHardwareTemp(gpuT);
         cpuTempTitle.hidden = !haveTemps; cpuTempVal.hidden = !haveTemps;
         gpuTempTitle.hidden = !haveTemps; gpuTempVal.hidden = !haveTemps;
         tempNote.hidden = haveTemps;
         if (haveTemps) {
-            cpuTempVal.stringValue = cpuT > -100.0 ? PZFormatTemp(cpuT, YES) : @"—";
-            gpuTempVal.stringValue = gpuT > -100.0 ? PZFormatTemp(gpuT, YES) : @"—";
+            cpuTempVal.stringValue = PZValidHardwareTemp(cpuT) ? PZFormatTemp(cpuT, YES) : @"—";
+            gpuTempVal.stringValue = PZValidHardwareTemp(gpuT) ? PZFormatTemp(gpuT, YES) : @"—";
         }
         NSArray *fans = PZArr(s, @"fans");
         BOOL canControl = PZBool(s, @"can_control");
@@ -4946,7 +4958,8 @@ static PZPageView *PZBuildDetailedGPU(PZApplyBlock *outApply) {
         metalVal.stringValue = ok && PZStr(gpu, @"metal").length > 0 ? PZStr(gpu, @"metal") : @"—";
         double cores = PZNum(gpu, @"cores");
         coresVal.stringValue = ok && cores > 0.0 ? [NSString stringWithFormat:@"%.0f %@", cores, PZLoc(@"unit.cores")] : @"—";
-        tempVal.stringValue = ok ? PZFormatTemp(PZNum(gpu, @"temp_c"), YES) : @"—";
+        double gtemp = PZNum(gpu, @"temp_c");
+        tempVal.stringValue = (ok && PZValidHardwareTemp(gtemp)) ? PZFormatTemp(gtemp, YES) : @"—";
         freqVal.stringValue = ok ? PZFormatFreq(PZNum(gpu, @"freq_mhz")) : @"—";
         noteVal.stringValue = ok ? [NSString stringWithFormat:@"%@ %@ · %@ %@", PZLoc(@"gpu.renderer"), PZFormatPercent(PZNum(gpu, @"renderer_util")), PZLoc(@"gpu.tiler"), PZFormatPercent(PZNum(gpu, @"tiler_util"))] : PZLoc(@"gpu.unavailable");
         histVal.stringValue = ok ? PZFormatPercent(util) : @"—";
@@ -5070,7 +5083,7 @@ static PZPageView *PZBuildDetailedBattery(id target, PZApplyBlock *outApply) {
             rows[3].valueLabel.stringValue = powerText; rows[3].valueLabel.textColor = powerMw != 0.0 ? stateColor : NSColor.labelColor;
             rows[4].valueLabel.stringValue = lowPower ? PZLoc(@"battery.energy.low") : PZLoc(@"battery.energy.auto");
             rows[4].valueLabel.textColor = lowPower ? PZAccent(PZAccentBattery) : NSColor.labelColor;
-            rows[5].valueLabel.stringValue = tempC > -100.0 ? PZFormatTemp(tempC, YES) : @"—"; rows[5].valueLabel.textColor = NSColor.labelColor;
+            rows[5].valueLabel.stringValue = PZValidHardwareTemp(tempC) ? PZFormatTemp(tempC, YES) : @"—"; rows[5].valueLabel.textColor = NSColor.labelColor;
             rows[6].valueLabel.stringValue = health > 0.0 ? (condition.length > 0 ? [NSString stringWithFormat:@"%@ · %@", PZFormatPercent(health), condition] : PZFormatPercent(health)) : @"—";
             rows[6].valueLabel.textColor = health > 0.0 ? healthColor : NSColor.labelColor;
             double cycles = PZNum(b, @"cycles");
@@ -5095,7 +5108,7 @@ static PZPageView *PZBuildDetailedBattery(id target, PZApplyBlock *outApply) {
 }
 
 static NSString *PZFormatTempShort(double celsius) {
-    if (!isfinite(celsius) || celsius <= -100.0) return @"—";
+    if (!PZValidHardwareTemp(celsius)) return @"—";
     double shown = PZFahrenheit() ? celsius * 9.0 / 5.0 + 32.0 : celsius;
     return [NSString stringWithFormat:@"%.0f°", shown];
 }
@@ -5187,7 +5200,7 @@ static NSColor *PZTempCategoryColor(NSInteger cat) {
 }
 
 static NSColor *PZTemperatureRingColor(double celsius) {
-    if (!isfinite(celsius) || celsius <= -100.0) return PZSensorCoolColor();
+    if (!PZValidHardwareTemp(celsius)) return PZSensorCoolColor();
     if (celsius >= 88.0) return PZAccent(PZAccentTemperature);
     if (celsius >= 78.0) return [NSColor systemOrangeColor];
     return PZSensorCoolColor();
@@ -5323,10 +5336,10 @@ static void PZTemperatureGroupStats(NSDictionary *snap, NSInteger *outHeaders, N
     _chevron.contentTintColor = PZTertiaryText();
     _icon.image = PZSymbol(symbol, 12.0, NSFontWeightMedium);
     _icon.contentTintColor = color ?: PZSecondaryText();
-    _ring.progress = avg > -100.0 ? MAX(0.03, MIN(1.0, avg / 100.0)) : 0.0;
+    _ring.progress = PZValidHardwareTemp(avg) ? MAX(0.03, MIN(1.0, avg / 100.0)) : 0.0;
     _ring.accent = PZTemperatureRingColor(avg);
     _ring.accessibilityLabel = title;
-    _ring.accessibilityValue = PZFormatTemp(avg, YES);
+    _ring.accessibilityValue = PZValidHardwareTemp(avg) ? PZFormatTemp(avg, YES) : @"—";
     self.toolTip = tooltip;
     self.accessibilityLabel = tooltip;
 }
@@ -5526,10 +5539,10 @@ static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
                 vl.hidden = NO; vl.frame = NSMakeRect(262, y, 60, 16); vl.stringValue = PZFormatTempShort(celsius);
                 PZTinyRingView *ring = rowRings[(NSUInteger)rowIdx];
                 ring.hidden = NO; ring.frame = NSMakeRect(340, y + 1.5, 14, 14);
-                ring.progress = celsius > -100.0 ? MAX(0.03, MIN(1.0, celsius / 100.0)) : 0.0;
+                ring.progress = PZValidHardwareTemp(celsius) ? MAX(0.03, MIN(1.0, celsius / 100.0)) : 0.0;
                 ring.accent = PZTemperatureRingColor(celsius);
                 ring.accessibilityLabel = name;
-                ring.accessibilityValue = PZFormatTemp(celsius, YES);
+                ring.accessibilityValue = PZValidHardwareTemp(celsius) ? PZFormatTemp(celsius, YES) : @"—";
                 rowIdx++; visibleRowCount++; y += rowH;
                 continue;
             }
@@ -5539,7 +5552,7 @@ static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
             NSInteger valid = 0;
             for (NSDictionary *t in group) {
                 double celsius = PZNum(t, @"celsius");
-                if (celsius > -100.0) { sum += celsius; ++valid; }
+                if (PZValidHardwareTemp(celsius)) { sum += celsius; ++valid; }
             }
             double avg = valid > 0 ? sum / (double)valid : -1000.0;
             PZTemperatureCategoryHeaderView *header = categoryHeaders[(NSUInteger)c];
@@ -5560,10 +5573,10 @@ static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
                 vl.hidden = NO; vl.frame = NSMakeRect(262, y, 60, 16); vl.stringValue = PZFormatTempShort(celsius);
                 PZTinyRingView *ring = rowRings[(NSUInteger)rowIdx];
                 ring.hidden = NO; ring.frame = NSMakeRect(340, y + 1.5, 14, 14);
-                ring.progress = celsius > -100.0 ? MAX(0.03, MIN(1.0, celsius / 100.0)) : 0.0;
+                ring.progress = PZValidHardwareTemp(celsius) ? MAX(0.03, MIN(1.0, celsius / 100.0)) : 0.0;
                 ring.accent = PZTemperatureRingColor(celsius);
                 ring.accessibilityLabel = name;
-                ring.accessibilityValue = PZFormatTemp(celsius, YES);
+                ring.accessibilityValue = PZValidHardwareTemp(celsius) ? PZFormatTemp(celsius, YES) : @"—";
                 rowIdx++; visibleRowCount++; y += rowH;
             }
         }
@@ -6678,7 +6691,7 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
     _gridVals[1].stringValue = amperageMa != 0.0 ? PZFormatBatteryCurrentSigned(amperageMa) : @"—";
     _gridVals[2].stringValue = powerMw != 0.0 ? PZFormatBatteryPower(powerMw) : @"—";
     _gridVals[2].textColor = powerMw != 0.0 ? stateColor : NSColor.labelColor;
-    _gridVals[3].stringValue = tempC > -100.0 ? PZFormatTemp(tempC, YES) : @"—";
+    _gridVals[3].stringValue = PZValidHardwareTemp(tempC) ? PZFormatTemp(tempC, YES) : @"—";
     _gridVals[4].stringValue = minutes >= 0 ? PZFormatMinutes(minutes) : @"—";
     _gridVals[5].stringValue = stateLabel;
     _gridVals[5].textColor = stateColor;
@@ -8889,13 +8902,13 @@ static CGFloat PZStatusTextWidth(NSString *text, NSDictionary<NSAttributedString
         for (NSDictionary *t in PZArr(sensors, @"temps")) {
             if (![t isKindOfClass:NSDictionary.class]) continue;
             double c = PZNum(t, @"celsius");
-            if (!isfinite(c)) continue;
+            if (!PZValidHardwareTemp(c)) continue;
             if ([PZStr(t, @"label") isEqualToString:@"cpu"]) cpuT = c;
             if (c > anyT) anyT = c;
         }
-        double temp = cpuT > -100.0 ? cpuT : anyT;
+        double temp = PZValidHardwareTemp(cpuT) ? cpuT : anyT;
         NSString *v = @"—";
-        if (temp > -100.0) {
+        if (PZValidHardwareTemp(temp)) {
             double shown = PZFahrenheit() ? temp * 9.0 / 5.0 + 32.0 : temp;
             v = [NSString stringWithFormat:@"%.0f°", shown];
         }
@@ -9077,13 +9090,13 @@ static CGFloat PZStatusTextWidth(NSString *text, NSDictionary<NSAttributedString
         for (NSDictionary *t in PZArr(sensors, @"temps")) {
             if (![t isKindOfClass:NSDictionary.class]) continue;
             double c = PZNum(t, @"celsius");
-            if (!isfinite(c)) continue;
+            if (!PZValidHardwareTemp(c)) continue;
             if ([PZStr(t, @"label") isEqualToString:@"cpu"]) cpuT = c;
             if (c > anyT) anyT = c;
         }
-        double temp = cpuT > -100.0 ? cpuT : anyT;
+        double temp = PZValidHardwareTemp(cpuT) ? cpuT : anyT;
         NSString *vt = @"—";
-        if (temp > -100.0) vt = [NSString stringWithFormat:@"%.0f°", PZFahrenheit() ? temp * 9.0 / 5.0 + 32.0 : temp];
+        if (PZValidHardwareTemp(temp)) vt = [NSString stringWithFormat:@"%.0f°", PZFahrenheit() ? temp * 9.0 / 5.0 + 32.0 : temp];
         [parts addObject:[NSString stringWithFormat:@"SEN %@", vt]];
     }
     if ((mask & (1u << 5)) != 0u) {

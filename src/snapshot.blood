@@ -390,8 +390,11 @@ pub fn build_snapshot(
             cpu_active = p.cpu_active_pct ?? 0.0
             gpu_active = p.gpu_active_pct ?? 0.0
             for t in p.temperatures.clone() {
-                temps.push(TempSnapshot { label: t.label.clone(), celsius: t.value })
-                if t.label == "gpu" { gpu_temp = t.value }
+                let tv: f32 = t.value.to_f32()
+                if smc_temp_valid(tv) {
+                    temps.push(TempSnapshot { label: t.label.clone(), celsius: t.value })
+                    if t.label == "gpu" { gpu_temp = t.value }
+                }
             }
         }
         .None => (),
@@ -399,11 +402,12 @@ pub fn build_snapshot(
     // Direct SMC temperatures take priority over IOReport temperature readings.
     if smc_thermal.available {
         let direct: Vec<TempSnapshot> = []
-        if smc_thermal.cpu_avg > -100.0f32 {
+        if smc_temp_valid(smc_thermal.cpu_avg) {
             direct.push(TempSnapshot { label: "cpu".clone(), celsius: smc_thermal.cpu_avg.to_f64() })
         }
-        if smc_thermal.gpu_avg > -100.0f32 {
+        if smc_temp_valid(smc_thermal.gpu_avg) {
             direct.push(TempSnapshot { label: "gpu".clone(), celsius: smc_thermal.gpu_avg.to_f64() })
+            gpu_temp = smc_thermal.gpu_avg.to_f64()
         }
         if direct.len() > 0u64 { temps = direct }
     }
@@ -651,17 +655,19 @@ pub fn build_status_snapshot(
 ) -> StatusSnapshot {
     let temps: Vec<TempSnapshot> = []
     if smc_thermal.available {
-        if smc_thermal.cpu_avg > -100.0f32 {
+        if smc_temp_valid(smc_thermal.cpu_avg) {
             temps.push(TempSnapshot { label: "cpu".clone(), celsius: smc_thermal.cpu_avg.to_f64(), kind: "cpu".clone(), index: 0u32 })
         }
-        if smc_thermal.gpu_avg > -100.0f32 {
+        if smc_temp_valid(smc_thermal.gpu_avg) {
             temps.push(TempSnapshot { label: "gpu".clone(), celsius: smc_thermal.gpu_avg.to_f64(), kind: "gpu".clone(), index: 0u32 })
         }
     } else {
         match power.clone() {
             .Some(p) => {
                 for t in p.temperatures.clone() {
-                    temps.push(TempSnapshot { label: t.label.clone(), celsius: t.value, kind: t.label.clone(), index: 0u32 })
+                    if smc_temp_valid(t.value.to_f32()) {
+                        temps.push(TempSnapshot { label: t.label.clone(), celsius: t.value, kind: t.label.clone(), index: 0u32 })
+                    }
                 }
             }
             .None => (),
@@ -800,4 +806,35 @@ test "snapshot encodes to json with every section" {
     assert snap.memory.percent == 60.0
     assert snap.sensors.can_control == false
     assert snap.power.available == false
+}
+
+
+test "gpu snapshot temperature comes from direct SMC and rejects sentinels" {
+    let sys: SystemData = SystemData {
+        host: HostInfo { uptime: 1u64, sleep_seconds: 0u64 },
+        cpu: CpuInfo { global: 1.0 },
+        mem: MemInfo { total: 100u64, used: 50u64 },
+        disk_total: 100u64, disk_available: 50u64,
+        net_rx_bps: 0.0, net_tx_bps: 0.0,
+    }
+    let h: Histories = Histories.new()
+    let gpu: GpuData = GpuData { available: true, device_util: 1.0 }
+    let smc: SmcThermal = SmcThermal { available: true, cpu_avg: 50.0f32, gpu_avg: 47.5f32 }
+    let snap: UiSnapshot = build_snapshot(
+        sys.clone(), gpu.clone(), .None, BatteryData { present: false, on_ac: true }, UpsData { present: false, on_ac: true },
+        "smc".clone(), smc, SmcPower {}, [], [], [], [], false, "fan.no_sensor".clone(), false,
+        "power.waiting".clone(), WeatherData {}, "smart.idle".clone(), [], [], [], "", 0.0, "net.idle".clone(), [],
+        h, false, UpdateData {},
+    )
+    assert snap.gpu.temp_c == 47.5
+    assert snap.sensors.temps.len() == 2u64
+    let parked: SmcThermal = SmcThermal { available: true, cpu_avg: -1.0f32, gpu_avg: -1.0f32 }
+    let snap2: UiSnapshot = build_snapshot(
+        sys, gpu, .None, BatteryData { present: false, on_ac: true }, UpsData { present: false, on_ac: true },
+        "smc".clone(), parked, SmcPower {}, [], [], [], [], false, "fan.no_sensor".clone(), false,
+        "power.waiting".clone(), WeatherData {}, "smart.idle".clone(), [], [], [], "", 0.0, "net.idle".clone(), [],
+        h, false, UpdateData {},
+    )
+    assert snap2.gpu.temp_c == -1.0
+    assert snap2.sensors.temps.len() == 0u64
 }

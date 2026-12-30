@@ -30,14 +30,14 @@ priv fn read_fans(handle: u32) -> Vec<FanReading> needs { SmcSys } {
 
 /// Fallback power sample from direct SMC readings when IOReport is unavailable.
 priv fn smc_fallback_power(thermal: SmcThermal, smc: SmcPower) -> Option<PowerSample> {
-    if !smc.available && thermal.cpu_avg <= -100.0f32 && thermal.gpu_avg <= -100.0f32 {
+    if !smc.available && !smc_temp_valid(thermal.cpu_avg) && !smc_temp_valid(thermal.gpu_avg) {
         return .None
     }
     let temps: Vec<TempReading> = []
-    if thermal.cpu_avg > -100.0f32 {
+    if smc_temp_valid(thermal.cpu_avg) {
         temps.push(TempReading { label: "cpu".clone(), value: thermal.cpu_avg.to_f64() })
     }
-    if thermal.gpu_avg > -100.0f32 {
+    if smc_temp_valid(thermal.gpu_avg) {
         temps.push(TempReading { label: "gpu".clone(), value: thermal.gpu_avg.to_f64() })
     }
     let system_mw: Option<f64> = if smc.available && smc.system_w > 0.0f32 { .Some(smc.system_w.to_f64() * 1000.0) } else { .None }
@@ -182,13 +182,14 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                     if battery.present { hist.push_battery(battery.clone()) }
                     // Threshold rules (CPU, memory pressure, disk space, battery, temperature).
                     let temp_c: f32 = -1.0
-                    if smc_thermal.max_temp > -100.0f32 {
+                    if smc_temp_valid(smc_thermal.max_temp) {
                         temp_c = smc_thermal.max_temp
                     } else {
                         match power.clone() {
                             .Some(p) => {
                                 for t in p.temperatures.clone() {
-                                    if t.value.to_f32() > temp_c { temp_c = t.value.to_f32() }
+                                    let tv: f32 = t.value.to_f32()
+                                    if smc_temp_valid(tv) && tv > temp_c { temp_c = tv }
                                 }
                             }
                             .None => (),
