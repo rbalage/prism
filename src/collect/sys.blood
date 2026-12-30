@@ -10,6 +10,7 @@ pub struct HostInfo {
     pub kernel: str = "",
     pub arch: str = "",
     pub uptime: u64 = 0u64,
+    pub sleep_seconds: u64 = 0u64,
     pub load1: f64 = 0.0,
     pub load5: f64 = 0.0,
     pub load15: f64 = 0.0,
@@ -214,7 +215,8 @@ pub fn SystemCollector.collect(mut c: SystemCollector) -> SystemData needs { Mac
     let _ = MacSys.loadavg(mut load)
     let host: HostInfo = HostInfo {
         hostname: c.host.hostname.clone(), os: c.host.os.clone(), kernel: c.host.kernel.clone(),
-        arch: c.host.arch.clone(), uptime: MacSys.uptime(), load1: load[0], load5: load[1], load15: load[2],
+        arch: c.host.arch.clone(), uptime: MacSys.uptime(), sleep_seconds: MacSys.sleep_seconds(),
+        load1: load[0], load5: load[1], load15: load[2],
         cpu_brand: c.host.cpu_brand.clone(), logical_cores: c.host.logical_cores,
         physical_cores: c.host.physical_cores, p_cores: c.host.p_cores, e_cores: c.host.e_cores,
     }

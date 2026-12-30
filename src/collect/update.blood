@@ -107,17 +107,40 @@ pub fn UpdateProbe.poll(mut p: UpdateProbe, now_ns: u64, now_unix: u64) needs { 
     if !p.pending { return }
     let held: Option<std.sys.IoChild> = std.mem.take(mut p.child)
     let .Some(c) = held else { p.pending = false; return }
-    let chunk: std.bytes.Bytes = std.bytes.Bytes.with_capacity(65536)
-    let n: u64 = try { c.read_stdout_within(mut chunk, 0u64)? } catch { std.sys.IoError { .. } => 0u64 }
-    if n > 0u64 { p.buf.push_bytes(chunk.view_of()) }
+    // Drain everything currently available from curl. The GitHub release JSON
+    // is larger than a single pipe read can deliver on a slow connection;
+    // parsing as soon as `tag_name` appears used to feed a truncated document
+    // to the parser and report a spurious update error.
+    let rounds: u64 = 0u64
+    let reading: bool = true
+    while reading && rounds < 8u64 {
+        let chunk: std.bytes.Bytes = std.bytes.Bytes.with_capacity(65536)
+        let n: u64 = try { c.read_stdout_within(mut chunk, 0u64)? } catch { std.sys.IoError { .. } => 0u64 }
+        if n > 0u64 { p.buf.push_bytes(chunk.view_of()) }
+        else { reading = false }
+        rounds += 1u64
+    }
     let text: str = std.text.from_utf8_lossy(p.buf.view_of())
     let timed_out: bool = now_ns > p.started_ns.saturating_add(10_000_000_000u64)
-    if text.contains("\"tag_name\"") || timed_out {
-        let parsed: Option<UpdateData> = update_parse(text, now_unix)
-        match parsed {
-            .Some(d) => { p.data = d }
-            .None => { p.data.status_key = "update.error".clone(); p.data.checked_at = now_unix }
+    // Only finish when the document decodes successfully; a failed decode is
+    // retried on the next poll until curl finishes or the timeout fires.
+    let parsed: Option<UpdateData> = update_parse(text, now_unix)
+    match parsed {
+        .Some(d) => {
+            p.data = d
+            p.pending = false
+            p.buf = std.bytes.Bytes.new()
+            p.last_done_ns = now_ns
+            c.abort()
+            return
         }
+        .None => (),
+    }
+    let trimmed: str = text.trim()
+    let error_doc: bool = trimmed.starts_with("{") && trimmed.ends_with("}") && trimmed.contains("\"message\"")
+    if error_doc || timed_out {
+        p.data.status_key = "update.error".clone()
+        p.data.checked_at = now_unix
         p.pending = false
         p.buf = std.bytes.Bytes.new()
         p.last_done_ns = now_ns
@@ -147,4 +170,17 @@ test "github release json parses" {
     }
     assert update_parse("{\"message\":\"Not Found\"}", 1u64) is .None
     assert update_parse("oops", 1u64) is .None
+    // A pipe read can end mid-document right after tag_name; that must not be
+    // mistaken for a valid release before the probe has drained the response.
+    assert update_parse("{\"tag_name\":\"v1.5.0\",\"assets\":[{\"name\":\"Prism-1.5.0.zip\",\"browser_download_url\":\"https://example.invalid/Prism-1.5.0.zip\"}", 1u64) is .None
+}
+
+test "release json with extra GitHub fields and unicode parses" {
+    let sample: str = "{\"url\":\"https://api.github.com/repos/rbalage/prism/releases/1\",\"assets_url\":\"https://x\",\"upload_url\":\"https://x{?name}\",\"html_url\":\"https://github.com/rbalage/prism/releases/tag/v1.5.0\",\"id\":503177028,\"author\":{\"login\":\"rbalage\",\"id\":221667631},\"node_id\":\"RE_kw\",\"tag_name\":\"v1.5.0\",\"target_commitish\":\"main\",\"name\":\"Prism 1.5.0\",\"draft\":false,\"prerelease\":false,\"created_at\":\"2026-12-29T23:35:14Z\",\"published_at\":\"2026-12-29T23:35:14Z\",\"assets\":[{\"url\":\"https://api.github.com/assets/1\",\"id\":1,\"node_id\":\"RA_x\",\"name\":\"Prism-1.5.0.zip\",\"label\":null,\"uploader\":{\"login\":\"rbalage\"},\"content_type\":\"application/octet-stream\",\"state\":\"uploaded\",\"size\":2887483,\"download_count\":20,\"created_at\":\"2026-12-29T23:35:00Z\",\"updated_at\":\"2026-12-29T23:35:00Z\",\"browser_download_url\":\"https://github.com/rbalage/prism/releases/download/v1.5.0/Prism-1.5.0.zip\"}],\"tarball_url\":\"https://x\",\"zipball_url\":\"https://x\",\"body\":\"# Changelog\\n\\n## Prism 1.5.0 — 2026-12-30\\n\\n- **Grouped** — “quotes” · dash\"}"
+    let parsed: Option<UpdateData> = update_parse(sample, 123u64)
+    assert parsed is .Some(_)
+    if parsed is .Some(d) {
+        assert d.latest_version == "1.5.0"
+        assert d.download_url == "https://github.com/rbalage/prism/releases/download/v1.5.0/Prism-1.5.0.zip"
+    }
 }

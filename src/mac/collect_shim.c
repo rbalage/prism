@@ -645,8 +645,9 @@ static int prism_smart_ata_temperature(io_object_t svc, double *out_c) {
     return ok;
 }
 
-// NVMe SMART temperature is reported in Kelvin (some bridges report Celsius).
-static int prism_smart_nvme_temperature(io_object_t svc, double *out_c) {
+// Reads the 512-byte NVMe SMART / health log through the public IOKit plugin.
+static int prism_smart_nvme_read(io_object_t svc, NVMeSMARTData *out) {
+    if (out == NULL) return 0;
     IOCFPlugInInterface **plugin = NULL;
     SInt32 score = 0;
     if (IOCreatePlugInInterfaceForService(svc, kIONVMeSMARTUserClientTypeID, kIOCFPlugInInterfaceID, &plugin, &score) != KERN_SUCCESS ||
@@ -655,18 +656,126 @@ static int prism_smart_nvme_temperature(io_object_t svc, double *out_c) {
     IONVMeSMARTInterface **smart = NULL;
     HRESULT hr = (*plugin)->QueryInterface(plugin, CFUUIDGetUUIDBytes(kIONVMeSMARTInterfaceID), (LPVOID *)&smart);
     if (hr == S_OK && smart != NULL) {
-        NVMeSMARTData data;
-        memset(&data, 0, sizeof(data));
-        if ((*smart)->SMARTReadData(smart, &data) == kIOReturnSuccess) {
-            double c = -1.0;
-            if (data.TEMPERATURE >= 273 && data.TEMPERATURE <= 400) c = (double)data.TEMPERATURE - 273.0;
-            else if (data.TEMPERATURE >= 5 && data.TEMPERATURE <= 100) c = (double)data.TEMPERATURE;
-            if (c >= 0.0 && c <= 125.0) { *out_c = c; ok = 1; }
-        }
+        memset(out, 0, sizeof(*out));
+        if ((*smart)->SMARTReadData(smart, out) == kIOReturnSuccess) ok = 1;
         (*smart)->Release(smart);
     }
     IODestroyPlugInInterface(plugin);
     return ok;
+}
+
+// NVMe SMART temperature is reported in Kelvin (some bridges report Celsius).
+static int prism_smart_nvme_temperature(io_object_t svc, double *out_c) {
+    NVMeSMARTData data;
+    if (!prism_smart_nvme_read(svc, &data)) return 0;
+    double c = -1.0;
+    if (data.TEMPERATURE >= 273 && data.TEMPERATURE <= 400) c = (double)data.TEMPERATURE - 273.0;
+    else if (data.TEMPERATURE >= 5 && data.TEMPERATURE <= 100) c = (double)data.TEMPERATURE;
+    if (c < 0.0 || c > 125.0) return 0;
+    *out_c = c;
+    return 1;
+}
+
+static void prism_drive_display_name(const char *vendor, const char *product, const char *fallback, char *out, size_t cap) {
+    if (out == NULL || cap == 0) return;
+    out[0] = '\0';
+    if (vendor != NULL && vendor[0] != '\0' && product != NULL && product[0] != '\0') {
+        size_t vl = strlen(vendor);
+        if (strncasecmp(product, vendor, vl) == 0) snprintf(out, cap, "%s", product);
+        else snprintf(out, cap, "%s %s", vendor, product);
+    } else if (product != NULL && product[0] != '\0') {
+        snprintf(out, cap, "%s", product);
+    } else if (vendor != NULL && vendor[0] != '\0') {
+        snprintf(out, cap, "%s", vendor);
+    } else {
+        snprintf(out, cap, "%s", fallback != NULL ? fallback : "SSD");
+    }
+}
+
+// NVMe Data Units Read/Written count 512-byte sectors in thousands.
+static uint64_t prism_nvme_units_to_bytes(const uint64_t units[2]) {
+    if (units[1] != 0) return UINT64_MAX;
+    __uint128_t bytes = (__uint128_t)units[0] * 512000ULL;
+    return bytes > UINT64_MAX ? UINT64_MAX : (uint64_t)bytes;
+}
+
+typedef struct {
+    char name[64];
+    int32_t internal;
+    int32_t used_pct;
+    int32_t spare;
+    int32_t spare_threshold;
+    int32_t critical;
+    uint64_t written;
+    uint64_t read_bytes;
+} PrismNvmeHealthRow;
+
+static int prism_nvme_health_cmp(const void *a, const void *b) {
+    const PrismNvmeHealthRow *x = (const PrismNvmeHealthRow *)a;
+    const PrismNvmeHealthRow *y = (const PrismNvmeHealthRow *)b;
+    if (x->internal != y->internal) return x->internal > y->internal ? -1 : 1;
+    return strcmp(x->name, y->name);
+}
+
+// NVMe wear/health (Percentage Used, Data Units Read/Written, Available Spare,
+// Critical Warning) for internal and external NVMe SSDs. Fixed strides: names
+// 64 bytes; one int32/u64 slot per drive. Returns the number of drives written.
+int32_t prism_nvme_health(char *names, int32_t *internal, int32_t *used_pct, int32_t *spare,
+                          int32_t *spare_threshold, int32_t *critical, uint64_t *written,
+                          uint64_t *read_bytes, int32_t max) {
+    if (names == NULL || internal == NULL || used_pct == NULL || spare == NULL ||
+        spare_threshold == NULL || critical == NULL || written == NULL || read_bytes == NULL || max <= 0) return -1;
+    if (max > 8) max = 8;
+    PrismNvmeHealthRow rows[8];
+    int count = 0;
+    io_iterator_t it = 0;
+    if (IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOBlockStorageDevice"), &it) != KERN_SUCCESS) return 0;
+    io_object_t svc;
+    while ((svc = IOIteratorNext(it)) != 0) {
+        if (count >= max) { IOObjectRelease(svc); continue; }
+        CFMutableDictionaryRef props = NULL;
+        if (IORegistryEntryCreateCFProperties(svc, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS && props != NULL) {
+            char medium[32], location[32], product[64], vendor[64];
+            prism_drive_char(props, CFSTR("Device Characteristics"), CFSTR("Medium Type"), medium, sizeof(medium));
+            prism_drive_char(props, CFSTR("Protocol Characteristics"), CFSTR("Physical Interconnect Location"), location, sizeof(location));
+            prism_drive_char(props, CFSTR("Device Characteristics"), CFSTR("Product Name"), product, sizeof(product));
+            prism_drive_char(props, CFSTR("Device Characteristics"), CFSTR("Vendor Name"), vendor, sizeof(vendor));
+            CFTypeRef nvme_ref = CFDictionaryGetValue(props, CFSTR("NVMe SMART Capable"));
+            int nvme_capable = nvme_ref != NULL && CFGetTypeID(nvme_ref) == CFBooleanGetTypeID() && CFBooleanGetValue((CFBooleanRef)nvme_ref);
+            if (strcmp(medium, "Solid State") == 0 && nvme_capable) {
+                NVMeSMARTData data;
+                if (prism_smart_nvme_read(svc, &data)) {
+                    PrismNvmeHealthRow *r = &rows[count];
+                    memset(r, 0, sizeof(*r));
+                    prism_drive_display_name(vendor, product, "NVMe SSD", r->name, sizeof(r->name));
+                    r->internal = strcmp(location, "Internal") == 0 ? 1 : 0;
+                    r->used_pct = (int32_t)data.PERCENTAGE_USED;
+                    r->spare = (int32_t)data.AVAILABLE_SPARE;
+                    r->spare_threshold = (int32_t)data.AVAILABLE_SPARE_THRESHOLD;
+                    r->critical = (int32_t)data.CRITICAL_WARNING;
+                    r->written = prism_nvme_units_to_bytes(data.DATA_UNITS_WRITTEN);
+                    r->read_bytes = prism_nvme_units_to_bytes(data.DATA_UNITS_READ);
+                    ++count;
+                }
+            }
+            CFRelease(props);
+        }
+        IOObjectRelease(svc);
+    }
+    IOObjectRelease(it);
+    qsort(rows, (size_t)count, sizeof(rows[0]), prism_nvme_health_cmp);
+    for (int i = 0; i < count; i++) {
+        memset(names + (size_t)i * 64u, 0, 64);
+        strncpy(names + (size_t)i * 64u, rows[i].name, 63);
+        internal[i] = rows[i].internal;
+        used_pct[i] = rows[i].used_pct;
+        spare[i] = rows[i].spare;
+        spare_threshold[i] = rows[i].spare_threshold;
+        critical[i] = rows[i].critical;
+        written[i] = rows[i].written;
+        read_bytes[i] = rows[i].read_bytes;
+    }
+    return (int32_t)count;
 }
 
 typedef struct {

@@ -3,6 +3,7 @@
 // vm_allocate'd array). Everything else is plain Blood FFI.
 #include <mach/mach.h>
 #include <mach/mach_host.h>
+#include <mach/mach_time.h>
 #include <mach/processor_info.h>
 #include <mach/vm_statistics.h>
 #include <sys/sysctl.h>
@@ -57,6 +58,19 @@ int prism_vm_stats(uint64_t *out) {
 // 1/5/15 minute load averages; returns the count filled (3) or -1.
 int prism_loadavg(double *out) {
     return getloadavg(out, 3);
+}
+
+// Seconds spent asleep since boot. mach_absolute_time() stops while the
+// system sleeps; mach_continuous_time() keeps counting, so their scaled
+// difference is the accumulated sleep time.
+uint64_t prism_sleep_seconds(void) {
+    uint64_t continuous = mach_continuous_time();
+    uint64_t absolute = mach_absolute_time();
+    if (continuous <= absolute) return 0;
+    mach_timebase_info_data_t tb;
+    if (mach_timebase_info(&tb) != KERN_SUCCESS || tb.denom == 0) return 0;
+    __uint128_t ns = ((__uint128_t)(continuous - absolute) * (__uint128_t)tb.numer) / (__uint128_t)tb.denom;
+    return (uint64_t)(ns / 1000000000ULL);
 }
 
 // Seconds since boot, or 0 when kern.boottime is unreadable.

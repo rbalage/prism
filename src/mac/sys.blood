@@ -12,6 +12,8 @@ pub shareable extern service MacSys {
     @target(os: "macos")
     priv fn uptime() -> u64 = "prism_uptime";
     @target(os: "macos")
+    priv fn sleep_seconds() -> u64 = "prism_sleep_seconds";
+    @target(os: "macos")
     priv fn sysctl_str(name: [u8], mut out: [u8]) -> i32 = "prism_sysctl_str";
     @target(os: "macos")
     priv fn sysctl_u64(name: [u8]) -> u64 = "prism_sysctl_u64";

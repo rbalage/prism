@@ -52,7 +52,13 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"pressure.warning": @"Warning", @"pressure.critical": @"Critical",
             @"capacity": @"CAPACITY", @"free.of": @"%@ free of %@", @"used.bytes": @"Used %@",
             @"free.bytes": @"Free %@", @"disk.activity": @"DISK ACTIVITY", @"read": @"Read", @"write": @"Write",
-            @"disk.volumes": @"VOLUMES", @"disk.kind.boot": @"Boot", @"disk.kind.external": @"External", @"disk.kind.network": @"Network",
+            @"disk.volumes": @"VOLUMES", @"disk.kind.boot": @"Boot", @"disk.kind.container": @"APFS container",
+            @"disk.kind.external": @"External", @"disk.kind.network": @"Network",
+            @"nvme.health": @"NVME HEALTH", @"nvme.internal": @"Internal", @"nvme.external": @"External",
+            @"nvme.used_fmt": @"%d%% used", @"nvme.life_fmt": @"%d%% life left",
+            @"nvme.written": @"Written", @"nvme.read": @"Read",
+            @"nvme.written_fmt": @"%@ written", @"nvme.read_fmt": @"%@ read",
+            @"nvme.spare_fmt": @"Spare %d%%", @"nvme.critical_fmt": @"Critical warning 0x%02X",
             @"disk.history": @"READ / WRITE — LAST 60 s", @"io.totals": @"I/O TOTALS",
             @"read.total": @"Read since launch", @"write.total": @"Written since launch",
             @"capacity.total": @"Capacity", @"available": @"Available",
@@ -136,6 +142,8 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"fahrenheit": @"Fahrenheit (°F)", @"login": @"Launch at Login", @"refresh.menu": @"Refresh Now",
             @"pause.menu": @"Pause Monitoring", @"resume.menu": @"Resume Monitoring",
             @"about.body": @"Prism %@ — a fast menu-bar system monitor.\nCPU, memory, disk, network, GPU, power, battery and sensors.",
+            @"about.uptime": @"Uptime %@ · awake %@ · sleep %@",
+            @"uptime.sleep": @"Up %@ · sleep %@", @"sleep": @"sleep",
             @"about.created": @"Created by", @"about.built": @"Built with Blood · AppKit · Liquid Glass · MIT License",
             @"no.processes": @"No process data", @"ane": @"ANE", @"of.one": @"of %@", @"unit.cores": @"cores",
             @"no.data": @"No data", @"macmon.missing.short": @"No macmon", @"macmon.failed.short": @"macmon error",
@@ -200,7 +208,7 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"menubar.theme.graphite": @"Graphite", @"menubar.theme.bare": @"Bare",
             @"sensors.extra": @"POWER & CLOCKS", @"sensors.pcores": @"P-cores", @"sensors.ecores": @"E-cores",
             @"sensors.gpuclock": @"GPU clock", @"sensors.cpuactive": @"CPU active", @"sensors.gpuactive": @"GPU active",
-            @"sensors.allpower": @"All power", @"all": @"All", @"ram": @"RAM",
+            @"sensors.allpower": @"Chip power", @"all": @"All", @"ram": @"RAM",
             @"detail.mode": @"Detail level", @"detail.detailed": @"Detailed", @"detail.minimal": @"Minimal",
             @"detail.cap.overview": @"SYSTEM DETAILS", @"detail.cap.dashboard": @"SENSORS & PROCESSES",
             @"detail.cap.cpu": @"CPU DETAILS", @"detail.cap.memory": @"MEMORY DETAILS",
@@ -262,7 +270,13 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"pressure.warning": @"Figyelmeztetés", @"pressure.critical": @"Kritikus",
             @"capacity": @"KAPACITÁS", @"free.of": @"%@ szabad / %@", @"used.bytes": @"Használt: %@",
             @"free.bytes": @"Szabad: %@", @"disk.activity": @"LEMEZAKTIVITÁS", @"read": @"Olvasás", @"write": @"Írás",
-            @"disk.volumes": @"KÖTETEK", @"disk.kind.boot": @"Rendszer", @"disk.kind.external": @"Külső", @"disk.kind.network": @"Hálózat",
+            @"disk.volumes": @"KÖTETEK", @"disk.kind.boot": @"Rendszer", @"disk.kind.container": @"APFS konténer",
+            @"disk.kind.external": @"Külső", @"disk.kind.network": @"Hálózat",
+            @"nvme.health": @"NVME ÁLLAPOT", @"nvme.internal": @"Belső", @"nvme.external": @"Külső",
+            @"nvme.used_fmt": @"%d%% használt", @"nvme.life_fmt": @"%d%% élettartam",
+            @"nvme.written": @"Írva", @"nvme.read": @"Olvasva",
+            @"nvme.written_fmt": @"%@ írva", @"nvme.read_fmt": @"%@ olvasva",
+            @"nvme.spare_fmt": @"Tartalék %d%%", @"nvme.critical_fmt": @"Kritikus figyelmeztetés 0x%02X",
             @"disk.history": @"OLVASÁS / ÍRÁS — UTOLSÓ 60 s", @"io.totals": @"I/O ÖSSZESEN",
             @"read.total": @"Olvasás indulás óta", @"write.total": @"Írás indulás óta",
             @"capacity.total": @"Kapacitás", @"available": @"Elérhető",
@@ -346,6 +360,8 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"fahrenheit": @"Fahrenheit (°F)", @"login": @"Indítás bejelentkezéskor", @"refresh.menu": @"Frissítés most",
             @"pause.menu": @"Megfigyelés szüneteltetése", @"resume.menu": @"Megfigyelés folytatása",
             @"about.body": @"Prism %@ — gyors menüsávos rendszerfigyelő.\nCPU, memória, lemez, hálózat, GPU, energia, akkumulátor és érzékelők.",
+            @"about.uptime": @"Üzemidő %@ · ébren %@ · alvás %@",
+            @"uptime.sleep": @"Üzemidő: %@ · alvás %@", @"sleep": @"alvás",
             @"about.created": @"Készítette", @"about.built": @"Blood · AppKit · Liquid Glass · MIT licenc",
             @"no.processes": @"Nincs folyamatadat", @"ane": @"ANE", @"of.one": @"%@", @"unit.cores": @"mag",
             @"no.data": @"Nincs adat", @"macmon.missing.short": @"Nincs macmon", @"macmon.failed.short": @"macmon hiba",
@@ -410,7 +426,7 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"menubar.theme.graphite": @"Grafit", @"menubar.theme.bare": @"Keret nélküli",
             @"sensors.extra": @"ENERGIA ÉS ÓRAJELEK", @"sensors.pcores": @"P-magok", @"sensors.ecores": @"E-magok",
             @"sensors.gpuclock": @"GPU órajel", @"sensors.cpuactive": @"CPU aktív", @"sensors.gpuactive": @"GPU aktív",
-            @"sensors.allpower": @"Összes energia", @"all": @"Összes", @"ram": @"RAM",
+            @"sensors.allpower": @"Chip energia", @"all": @"Összes", @"ram": @"RAM",
             @"detail.mode": @"Részletesség", @"detail.detailed": @"Részletes", @"detail.minimal": @"Minimalista",
             @"detail.cap.overview": @"RENDSZER RÉSZLETEK", @"detail.cap.dashboard": @"ÉRZÉKELŐK ÉS FOLYAMATOK",
             @"detail.cap.cpu": @"CPU RÉSZLETEK", @"detail.cap.memory": @"MEMÓRIA RÉSZLETEK",
@@ -582,6 +598,31 @@ static NSString *PZFormatBytes(double bytes, BOOL perSecond) {
     return [NSString stringWithFormat:@"%.0f B%@", floor(bytes + 0.5), perSecond ? @"/s" : @""];
 }
 
+// Storage sizes use decimal units (1000-based), matching Finder, diskutil and
+// system_profiler ("402.9 GB"), while memory/network keep binary units.
+static NSString *PZStorageUnit(double value, NSString *unit) {
+    double tenths = floor(value * 10.0 + 0.5);
+    if (tenths >= 10000.0) {
+        if ([unit isEqualToString:@"MB"]) return PZStorageUnit(value / 1000.0, @"GB");
+        if ([unit isEqualToString:@"GB"]) return PZStorageUnit(value / 1000.0, @"TB");
+        if ([unit isEqualToString:@"KB"]) return PZStorageUnit(value / 1000.0, @"MB");
+    }
+    return [NSString stringWithFormat:@"%.1f %@", tenths / 10.0, unit];
+}
+
+static NSString *PZFormatStorageBytes(double bytes, BOOL perSecond) {
+    if (!isfinite(bytes) || bytes <= 0.0) return perSecond ? @"0 B/s" : @"0 B";
+    NSString *suffix = perSecond ? @"/s" : @"";
+    if (bytes >= 1e9) return [PZStorageUnit(bytes / 1e9, @"GB") stringByAppendingString:suffix];
+    if (bytes >= 1e6) return [PZStorageUnit(bytes / 1e6, @"MB") stringByAppendingString:suffix];
+    if (bytes >= 1e3) {
+        double kb = floor(bytes / 1e3 + 0.5);
+        if (kb >= 1000.0) return [PZStorageUnit(bytes / 1e6, @"MB") stringByAppendingString:suffix];
+        return [NSString stringWithFormat:@"%.0f KB%@", kb, suffix];
+    }
+    return [NSString stringWithFormat:@"%.0f B%@", floor(bytes + 0.5), suffix];
+}
+
 static NSString *PZFormatWatts(double milliwatts) {
     if (!isfinite(milliwatts) || milliwatts <= 0.0) return @"0 mW";
     if (milliwatts < 999.5) return [NSString stringWithFormat:@"%.0f mW", floor(milliwatts + 0.5)];
@@ -686,6 +727,32 @@ static NSArray *PZArr(NSDictionary *d, NSString *key) {
     id v = d[key];
     return [v isKindOfClass:NSArray.class] ? v : @[];
 }
+
+static uint64_t PZAppSleepSeconds(NSDictionary *snap) {
+    NSDictionary *app = PZDict(snap, @"app");
+    uint64_t up = PZU64(app, @"uptime");
+    uint64_t sleep = PZU64(app, @"sleep_seconds");
+    return sleep > up ? up : sleep;
+}
+
+static NSString *PZFormatDuration(uint64_t seconds) {
+    if (seconds < 60ULL) return [NSString stringWithFormat:@"%llus", seconds];
+    return PZFormatUptime(seconds);
+}
+
+// Compact uptime shown in headers/dashboards: append sleep time when the Mac
+// has actually slept since boot.
+static NSString *PZFormatUptimeSleepCompact(uint64_t uptime, uint64_t sleepSeconds) {
+    if (sleepSeconds == 0ULL) return PZLocFormat(@"uptime", PZFormatUptime(uptime));
+    return PZLocFormat(@"uptime.sleep", PZFormatUptime(uptime), PZFormatDuration(sleepSeconds));
+}
+
+// Full uptime / awake / sleep line used by the About dialog.
+static NSString *PZFormatUptimeSleepFull(uint64_t uptime, uint64_t sleepSeconds) {
+    uint64_t awake = uptime > sleepSeconds ? uptime - sleepSeconds : 0ULL;
+    return PZLocFormat(@"about.uptime", PZFormatUptime(uptime), PZFormatDuration(awake), PZFormatDuration(sleepSeconds));
+}
+
 
 #pragma mark - Small view helpers
 
@@ -1312,6 +1379,7 @@ static NSTextField *PZAddRightLabel(NSView *parent, NSRect frame, NSString *text
 @end
 
 static const CGFloat PZVolumeRowHeight = 40.0;
+static const CGFloat PZDriveHealthRowHeight = 46.0;
 
 static NSString *PZVolumeKindLabel(NSInteger kind) {
     if (kind == 0) return PZLoc(@"disk.kind.boot");
@@ -1433,9 +1501,24 @@ static NSString *PZVolumeFSLabel(NSString *fs) {
         double total = PZNum(v, @"total"), avail = PZNum(v, @"available");
         double used = MAX(0.0, total - avail);
         double fraction = total > 0.0 ? MIN(1.0, MAX(0.0, used / total)) : -1.0;
-        NSString *detail = total > 0.0
-            ? [NSString stringWithFormat:@"%@ · %@ · %@", fs, PZVolumeKindLabel(kind), PZLocFormat(@"free.of", PZFormatBytes(avail, NO), PZFormatBytes(total, NO))]
-            : [NSString stringWithFormat:@"%@ · %@ · —", fs, PZVolumeKindLabel(kind)];
+        BOOL apfsBoot = kind == 0 && [[PZStr(v, @"fs") lowercaseString] isEqualToString:@"apfs"];
+        NSString *detail;
+        if (total > 0.0) {
+            if (apfsBoot) {
+                // statfs("/") reports the whole APFS container, so label the
+                // percentage explicitly as the container instead of implying
+                // the boot volume itself uses hundreds of gigabytes.
+                detail = [NSString stringWithFormat:@"%@ · %@", PZLoc(@"disk.kind.container"),
+                          PZLocFormat(@"free.of", PZFormatStorageBytes(avail, NO), PZFormatStorageBytes(total, NO))];
+            } else {
+                detail = [NSString stringWithFormat:@"%@ · %@ · %@", fs, PZVolumeKindLabel(kind),
+                          PZLocFormat(@"free.of", PZFormatStorageBytes(avail, NO), PZFormatStorageBytes(total, NO))];
+            }
+        } else {
+            detail = apfsBoot
+                ? [NSString stringWithFormat:@"%@ · —", PZLoc(@"disk.kind.container")]
+                : [NSString stringWithFormat:@"%@ · %@ · —", fs, PZVolumeKindLabel(kind)];
+        }
         NSString *percent = total > 0.0 ? PZFormatPercent(used * 100.0 / total) : @"—";
         NSColor *color = kind == 2 ? PZAccent(PZAccentNetwork) : PZAccent(PZAccentDisk);
         NSString *symbol = kind == 0 ? @"internaldrive" : (kind == 2 ? @"network" : @"externaldrive");
@@ -1450,6 +1533,130 @@ static NSString *PZVolumeFSLabel(NSString *fs) {
     NSInteger visible = MAX(n, 1);
     _doc.frame = NSMakeRect(0, 26, NSWidth(self.bounds), visible * PZVolumeRowHeight);
     return visible;
+}
+@end
+
+@interface PZDriveHealthRowView : NSView
+- (void)configureName:(NSString *)name detail:(NSString *)detail percent:(NSString *)percent
+             fraction:(double)fraction color:(NSColor *)color symbol:(NSString *)symbol tooltip:(NSString *)tooltip;
+@end
+@implementation PZDriveHealthRowView {
+    NSImageView *_icon;
+    NSTextField *_nameLabel, *_detailLabel, *_percentLabel;
+    PZStackedBarView *_bar;
+}
+- (BOOL)isFlipped { return YES; }
+- (instancetype)initWithFrame:(NSRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        _icon = [[NSImageView alloc] initWithFrame:NSMakeRect(12, 8, 20, 20)];
+        _icon.imageScaling = NSImageScaleProportionallyUpOrDown;
+        _icon.accessibilityElement = NO;
+        [self addSubview:_icon];
+        _nameLabel = PZAddLabel(self, NSMakeRect(40, 4, 232, 16), @"", PZText(12.0, NSFontWeightSemibold), NSColor.labelColor);
+        _nameLabel.lineBreakMode = NSLineBreakByTruncatingMiddle;
+        _percentLabel = PZAddRightLabel(self, NSMakeRect(254, 4, 102, 16), @"", PZDigits(11.0, NSFontWeightSemibold), PZAccent(PZAccentDisk));
+        _detailLabel = PZAddLabel(self, NSMakeRect(40, 20, 316, 13), @"", PZText(9.5, NSFontWeightRegular), PZSecondaryText());
+        _detailLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+        _bar = [[PZStackedBarView alloc] initWithFrame:NSMakeRect(40, 36, 316, 4)];
+        _bar.accessibilityElement = NO;
+        [self addSubview:_bar];
+    }
+    return self;
+}
+- (void)configureName:(NSString *)name detail:(NSString *)detail percent:(NSString *)percent
+             fraction:(double)fraction color:(NSColor *)color symbol:(NSString *)symbol tooltip:(NSString *)tooltip {
+    _nameLabel.stringValue = name ?: @"";
+    _detailLabel.stringValue = detail ?: @"";
+    _percentLabel.stringValue = percent ?: @"";
+    _percentLabel.textColor = color;
+    _icon.contentTintColor = color;
+    NSImageSymbolConfiguration *cfg = [NSImageSymbolConfiguration configurationWithPointSize:13 weight:NSFontWeightMedium];
+    NSImage *img = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil];
+    _icon.image = [img imageWithSymbolConfiguration:cfg];
+    if (fraction >= 0.0) {
+        double clamped = MIN(1.0, MAX(0.0, fraction));
+        [_bar setValues:@[@(clamped), @(MAX(0.0, 1.0 - clamped))] colors:@[color]];
+    } else {
+        [_bar setValues:@[] colors:@[]];
+    }
+    self.toolTip = tooltip;
+    _nameLabel.accessibilityLabel = name;
+    _detailLabel.accessibilityLabel = detail;
+    _percentLabel.accessibilityLabel = [NSString stringWithFormat:@"%@, %@", percent, detail];
+}
+@end
+
+@interface PZDriveHealthCard : PZCardView
+- (instancetype)initWithFrame:(NSRect)frame;
+- (NSInteger)reloadWithDrives:(NSArray *)drives;
+@end
+@implementation PZDriveHealthCard {
+    PZPageView *_doc;
+    NSMutableArray<PZDriveHealthRowView *> *_rows;
+}
+- (instancetype)initWithFrame:(NSRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        NSTextField *cap = PZCaptionLabel(PZLoc(@"nvme.health"), nil);
+        cap.frame = NSMakeRect(14, 8, 300, 14);
+        [self addSubview:cap];
+        _doc = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 26, NSWidth(frame), PZDriveHealthRowHeight)];
+        _doc.autoresizingMask = NSViewWidthSizable;
+        [self addSubview:_doc];
+        _rows = [NSMutableArray array];
+        for (NSInteger i = 0; i < 8; i++) {
+            PZDriveHealthRowView *row = [[PZDriveHealthRowView alloc] initWithFrame:NSMakeRect(0, i * PZDriveHealthRowHeight, NSWidth(frame), PZDriveHealthRowHeight)];
+            row.autoresizingMask = NSViewWidthSizable;
+            row.hidden = YES;
+            [_doc addSubview:row];
+            [_rows addObject:row];
+        }
+    }
+    return self;
+}
+- (NSInteger)reloadWithDrives:(NSArray *)drives {
+    NSInteger n = MIN((NSInteger)drives.count, (NSInteger)_rows.count);
+    for (NSInteger i = 0; i < (NSInteger)_rows.count; i++) {
+        PZDriveHealthRowView *row = _rows[(NSUInteger)i];
+        row.hidden = i >= n;
+        if (i >= n) continue;
+        NSDictionary *d = drives[(NSUInteger)i];
+        if (![d isKindOfClass:NSDictionary.class]) { row.hidden = YES; continue; }
+        NSString *name = PZStr(d, @"name");
+        if (name.length == 0) name = @"NVMe SSD";
+        BOOL internal = PZBool(d, @"internal");
+        NSInteger usedPct = MAX(0, (NSInteger)llround(PZNum(d, @"used_pct")));
+        NSInteger spare = (NSInteger)llround(PZNum(d, @"spare"));
+        NSInteger threshold = (NSInteger)llround(PZNum(d, @"spare_threshold"));
+        NSInteger critical = (NSInteger)llround(PZNum(d, @"critical"));
+        double written = PZNum(d, @"written"), readBytes = PZNum(d, @"read");
+        NSInteger life = MAX(0, 100 - usedPct);
+        NSString *location = internal ? PZLoc(@"nvme.internal") : PZLoc(@"nvme.external");
+        BOOL spareLow = threshold > 0 && spare < threshold;
+        NSString *detail = [NSString stringWithFormat:@"%@ · %@ · %@ · %@", location,
+            PZLocFormat(@"nvme.life_fmt", (int)life),
+            PZLocFormat(@"nvme.written_fmt", PZFormatStorageBytes(written, NO)),
+            PZLocFormat(@"nvme.read_fmt", PZFormatStorageBytes(readBytes, NO))];
+        if (spareLow) detail = [detail stringByAppendingFormat:@" · %@", PZLocFormat(@"nvme.spare_fmt", (int)spare)];
+        if (critical != 0) detail = [detail stringByAppendingFormat:@" · %@", PZLoc(@"pressure.warning")];
+        NSString *percent = PZLocFormat(@"nvme.used_fmt", (int)usedPct);
+        NSColor *color = PZAccent(PZAccentCharge);
+        if (critical != 0 || usedPct >= 90) color = PZAccent(PZAccentTemperature);
+        else if (usedPct >= 75 || spareLow) color = NSColor.systemOrangeColor;
+        NSMutableArray<NSString *> *tips = [NSMutableArray arrayWithObject:name];
+        [tips addObject:[NSString stringWithFormat:@"%@ · %@", location, percent]];
+        [tips addObject:PZLocFormat(@"nvme.life_fmt", (int)life)];
+        [tips addObject:[NSString stringWithFormat:@"%@: %@", PZLoc(@"nvme.written"), PZFormatStorageBytes(written, NO)]];
+        [tips addObject:[NSString stringWithFormat:@"%@: %@", PZLoc(@"nvme.read"), PZFormatStorageBytes(readBytes, NO)]];
+        [tips addObject:PZLocFormat(@"nvme.spare_fmt", (int)spare)];
+        if (critical != 0) [tips addObject:PZLocFormat(@"nvme.critical_fmt", (unsigned int)critical)];
+        NSString *symbol = internal ? @"internaldrive" : @"externaldrive";
+        [row configureName:name detail:detail percent:percent fraction:usedPct / 100.0 color:color symbol:symbol tooltip:[tips componentsJoinedByString:@"\n"]];
+        row.frame = NSMakeRect(0, i * PZDriveHealthRowHeight, NSWidth(self.bounds), PZDriveHealthRowHeight);
+    }
+    _doc.frame = NSMakeRect(0, 26, NSWidth(self.bounds), MAX(1, n) * PZDriveHealthRowHeight);
+    return n;
 }
 @end
 
@@ -1698,9 +1905,9 @@ static NSArray<NSString *> *PZDetailFooterLabelKeys(NSInteger index) {
         case 7: return @[@"health", @"cycles", @"battery.temperature", @"battery.power",
                          @"detail.min60", @"detail.max60", @"detail.avg60", @"battery.energy"];
         case 8: return @[@"hover.cpu.temp", @"hover.gpu.temp", @"detail.fan1", @"detail.fan2",
-                         @"hover.chip", @"detail.syspower", @"detail.allpower", @"battery.temperature"];
+                         @"hover.chip", @"detail.syspower", @"ram", @"battery.temperature"];
         case 9: return @[@"cpu", @"gpu", @"ane", @"system",
-                         @"ram", @"total", @"detail.dcpower", @"detail.adapter"];
+                         @"ram", @"hover.chip", @"detail.dcpower", @"detail.adapter"];
         case 10: return @[@"detail.feels", @"wind", @"humidity", @"weather.pressure",
                           @"cloud.cover", @"precipitation", @"detail.sunrise", @"detail.sunset"];
         case 11: return @[@"detail.timezone", @"detail.utcoffset", @"detail.utctime", @"detail.locale",
@@ -1733,11 +1940,14 @@ static NSArray<NSString *> *PZDetailFooterValues(NSInteger index, NSDictionary *
     NSDictionary *power = PZDict(snap, @"power");
     NSString *dash = @"—";
     switch (index) {
-        case 0:
+        case 0: {
+            uint64_t up = PZU64(PZDict(snap, @"app"), @"uptime");
+            uint64_t sleep = PZAppSleepSeconds(snap);
+            NSString *upText = sleep > 0ULL ? [NSString stringWithFormat:@"%@ · %@ %@", PZFormatUptime(up), PZLoc(@"sleep"), PZFormatDuration(sleep)] : PZFormatUptime(up);
             return @[PZDetailTempText(snap, @"cpu"), PZDetailTempText(snap, @"gpu"), PZDetailFanText(snap, 0),
                      PZDetailPowerText(snap, @"chip_mw"), PZDetailTopProc(snap, @"cpu", @"cpu"),
-                     PZDetailTopProc(snap, @"memory", @"mem"), PZDetailSwapText(snap),
-                     PZFormatUptime(PZU64(PZDict(snap, @"app"), @"uptime"))];
+                     PZDetailTopProc(snap, @"memory", @"mem"), PZDetailSwapText(snap), upText];
+        }
         case 1:
             return @[PZDetailTempText(snap, @"cpu"), PZDetailTempText(snap, @"gpu"), PZDetailFanText(snap, 0),
                      PZDetailPowerText(snap, @"chip_mw"), PZDetailTopProc(snap, @"cpu", @"cpu"),
@@ -1754,11 +1964,11 @@ static NSArray<NSString *> *PZDetailFooterValues(NSInteger index, NSDictionary *
                      PZFormatBytes(PZNum(mem, @"free"), NO), PZFormatBytes(PZNum(mem, @"swap_used"), NO),
                      PZFormatBytes(PZNum(mem, @"swap_total"), NO), PZDetailTopProc(snap, @"memory", @"mem")];
         case 4:
-            return @[PZFormatBytes(PZNum(disk, @"total"), NO), PZFormatBytes(MAX(0.0, PZNum(disk, @"total") - PZNum(disk, @"available")), NO),
-                     PZFormatBytes(PZNum(disk, @"available"), NO), PZLoc(PZStr(disk, @"smart_key")),
-                     PZFormatBytes(PZNum(disk, @"read_total"), NO), PZFormatBytes(PZNum(disk, @"write_total"), NO),
-                     PZFormatBytes(PZDetailArrExtreme(PZArr(disk, @"read_history"), YES), YES),
-                     PZFormatBytes(PZDetailArrExtreme(PZArr(disk, @"write_history"), YES), YES)];
+            return @[PZFormatStorageBytes(PZNum(disk, @"total"), NO), PZFormatStorageBytes(MAX(0.0, PZNum(disk, @"total") - PZNum(disk, @"available")), NO),
+                     PZFormatStorageBytes(PZNum(disk, @"available"), NO), PZLoc(PZStr(disk, @"smart_key")),
+                     PZFormatStorageBytes(PZNum(disk, @"read_total"), NO), PZFormatStorageBytes(PZNum(disk, @"write_total"), NO),
+                     PZFormatStorageBytes(PZDetailArrExtreme(PZArr(disk, @"read_history"), YES), YES),
+                     PZFormatStorageBytes(PZDetailArrExtreme(PZArr(disk, @"write_history"), YES), YES)];
         case 5: {
             NSString *status = PZStr(net, @"status_key");
             if (status.length == 0) status = @"net.checking";
@@ -1800,12 +2010,12 @@ static NSArray<NSString *> *PZDetailFooterValues(NSInteger index, NSDictionary *
         case 8:
             return @[PZDetailTempText(snap, @"cpu"), PZDetailTempText(snap, @"gpu"), PZDetailFanText(snap, 0),
                      PZDetailFanText(snap, 1), PZDetailPowerText(snap, @"chip_mw"),
-                     PZDetailPowerText(snap, @"sys_mw"), PZDetailPowerText(snap, @"all_mw"),
+                     PZDetailPowerText(snap, @"sys_mw"), PZDetailPowerText(snap, @"ram_mw"),
                      PZDetailBatteryTemp(snap)];
         case 9:
             return @[PZDetailPowerText(snap, @"cpu_mw"), PZDetailPowerText(snap, @"gpu_mw"),
                      PZDetailPowerText(snap, @"ane_mw"), PZDetailPowerText(snap, @"sys_mw"),
-                     PZDetailPowerText(snap, @"ram_mw"), PZDetailPowerText(snap, @"all_mw"),
+                     PZDetailPowerText(snap, @"ram_mw"), PZDetailPowerText(snap, @"chip_mw"),
                      PZDetailDcInText(snap), PZDetailAdapterText(snap)];
         case 10: {
             NSDictionary *w = PZDict(snap, @"weather");
@@ -2320,7 +2530,7 @@ static PZPageView *PZBuildDashboard(PZApplyBlock *outApply) {
         diskRing.progress = dPct / 100.0;
         diskRing.valueText = [NSString stringWithFormat:@"%.0f", dPct];
         diskRing.a11yTitle = [NSString stringWithFormat:@"%@ %@", PZLoc(@"disk"), PZFormatPercent(dPct)];
-        diskAvailable.stringValue = PZLocFormat(@"available.format", PZFormatBytes(dAvail, NO));
+        diskAvailable.stringValue = PZLocFormat(@"available.format", PZFormatStorageBytes(dAvail, NO));
         double rd = PZNum(disk, @"read_bps"), wr = PZNum(disk, @"write_bps");
         readDot.color = [PZAccent(PZAccentTemperature) colorWithAlphaComponent:rd > 512.0 ? 1.0 : 0.25];
         writeDot.color = [PZAccent(PZAccentMemory) colorWithAlphaComponent:wr > 512.0 ? 1.0 : 0.25];
@@ -2432,8 +2642,8 @@ static PZPageView *PZBuildHoverCard(PZApplyBlock *outApply) {
     dotSystem.color = PZAccent(PZAccentTemperature);
     [cpuCard addSubview:dotSystem];
     NSTextField *systemLabel = PZAddLabel(cpuCard, NSMakeRect(200, 74, 156, 14), @"", PZDigits(9.5, NSFontWeightMedium), PZSecondaryText());
-    NSTextField *loadLabel = PZAddLabel(cpuCard, NSMakeRect(12, 103, 224, 14), @"", PZDigits(9.5, NSFontWeightRegular), PZSecondaryText());
-    NSTextField *uptimeLabel = PZAddRightLabel(cpuCard, NSMakeRect(238, 103, 118, 14), @"", PZDigits(9.5, NSFontWeightRegular), PZSecondaryText());
+    NSTextField *loadLabel = PZAddLabel(cpuCard, NSMakeRect(12, 103, 184, 14), @"", PZDigits(9.5, NSFontWeightRegular), PZSecondaryText());
+    NSTextField *uptimeLabel = PZAddRightLabel(cpuCard, NSMakeRect(198, 103, 158, 14), @"", PZDigits(9.5, NSFontWeightRegular), PZSecondaryText());
 
     // 2. Memory: pressure + segmented composition rings, breakdown, swap.
     PZCardView *memCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 134, 368, 124)];
@@ -2587,7 +2797,7 @@ static PZPageView *PZBuildHoverCard(PZApplyBlock *outApply) {
         [cpuChart updateValues:PZArr(cpu, @"user_history") second:PZArr(cpu, @"system_history")];
         cpuChart.accessibilityLabel = [NSString stringWithFormat:@"%@ — %@ %@, %@ %@", PZLoc(@"cpu"), PZLoc(@"user"), PZFormatPercent(user), PZLoc(@"system"), PZFormatPercent(system)];
         loadLabel.stringValue = [NSString stringWithFormat:@"%@ %.2f · %.2f · %.2f", PZLoc(@"hover.load"), PZNum(cpu, @"load1"), PZNum(cpu, @"load5"), PZNum(cpu, @"load15")];
-        uptimeLabel.stringValue = PZLocFormat(@"uptime", PZFormatUptime(PZU64(app, @"uptime")));
+        uptimeLabel.stringValue = PZFormatUptimeSleepCompact(PZU64(app, @"uptime"), PZAppSleepSeconds(snap));
 
         double pressurePct = MAX(0.0, MIN(100.0, PZNum(memory, @"pressure_pct")));
         pressureRing.progress = pressurePct / 100.0;
@@ -2606,7 +2816,7 @@ static PZPageView *PZBuildHoverCard(PZApplyBlock *outApply) {
         swapVal.stringValue = [NSString stringWithFormat:@"%@ / %@", PZFormatBytes(PZNum(memory, @"swap_used"), NO), PZFormatBytes(PZNum(memory, @"swap_total"), NO)];
 
         double dAvail = PZNum(disk, @"available");
-        diskAvailable.stringValue = PZLocFormat(@"available.format", PZFormatBytes(dAvail, NO));
+        diskAvailable.stringValue = PZLocFormat(@"available.format", PZFormatStorageBytes(dAvail, NO));
         double rd = PZNum(disk, @"read_bps"), wr = PZNum(disk, @"write_bps");
         diskRead.stringValue = [NSString stringWithFormat:@"R %@", PZFormatBytes(rd, YES)];
         diskWrite.stringValue = [NSString stringWithFormat:@"W %@", PZFormatBytes(wr, YES)];
@@ -2856,6 +3066,9 @@ static PZPageView *PZBuildDisk(PZApplyBlock *outApply) {
     PZPageView *page = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, 476)];
     PZVolumesCard *volCard = [[PZVolumesCard alloc] initWithFrame:NSMakeRect(0, 0, 368, 34.0 + 4.0 * PZVolumeRowHeight)];
     [page addSubview:volCard];
+    PZDriveHealthCard *healthCard = [[PZDriveHealthCard alloc] initWithFrame:NSMakeRect(0, 486, 368, 34.0 + PZDriveHealthRowHeight)];
+    healthCard.hidden = YES;
+    [page addSubview:healthCard];
 
     PZCardView *actCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 204, 368, 142)];
     [page addSubview:actCard];
@@ -2899,6 +3112,11 @@ static PZPageView *PZBuildDisk(PZApplyBlock *outApply) {
         chart.frame = NSMakeRect(14, 82, 340, MAX(18.0, actH - 90.0));
         CGFloat totY = actY + actH + 10.0;
         totCard.frame = NSMakeRect(0, totY, 368, 120);
+        NSInteger nvmeCount = [healthCard reloadWithDrives:PZArr(d, @"nvme")];
+        healthCard.hidden = nvmeCount <= 0;
+        CGFloat healthY = totY + 120.0 + 10.0;
+        CGFloat healthH = 34.0 + (CGFloat)nvmeCount * PZDriveHealthRowHeight;
+        healthCard.frame = NSMakeRect(0, healthY, 368, healthH);
         double rd = PZNum(d, @"read_bps"), wr = PZNum(d, @"write_bps");
         readVal.stringValue = PZFormatBytes(rd, YES);
         writeVal.stringValue = PZFormatBytes(wr, YES);
@@ -2906,10 +3124,10 @@ static PZPageView *PZBuildDisk(PZApplyBlock *outApply) {
         NSString *smartKey = PZStr(d, @"smart_key");
         rows[0].valueLabel.stringValue = PZLoc(smartKey);
         rows[0].valueLabel.textColor = [smartKey isEqualToString:@"smart.verified"] ? PZAccent(PZAccentCPU) : ([smartKey isEqualToString:@"smart.failing"] ? PZAccent(PZAccentTemperature) : PZSecondaryText());
-        rows[1].valueLabel.stringValue = PZFormatBytes(PZNum(d, @"read_total"), NO);
-        rows[2].valueLabel.stringValue = PZFormatBytes(PZNum(d, @"write_total"), NO);
-        rows[3].valueLabel.stringValue = PZFormatBytes(PZNum(d, @"total"), NO);
-        rows[4].valueLabel.stringValue = PZFormatBytes(PZNum(d, @"available"), NO);
+        rows[1].valueLabel.stringValue = PZFormatStorageBytes(PZNum(d, @"read_total"), NO);
+        rows[2].valueLabel.stringValue = PZFormatStorageBytes(PZNum(d, @"write_total"), NO);
+        rows[3].valueLabel.stringValue = PZFormatStorageBytes(PZNum(d, @"total"), NO);
+        rows[4].valueLabel.stringValue = PZFormatStorageBytes(PZNum(d, @"available"), NO);
     };
     return page;
 }
@@ -3513,8 +3731,8 @@ static PZPageView *PZBuildSensors(id target, PZApplyBlock *outApply) {
         miniVals[2].stringValue = clockOK ? PZFormatFreq(PZNum(power, @"gpu_mhz")) : @"—";
         miniVals[3].stringValue = clockOK ? PZFormatPercent(PZNum(power, @"cpu_active")) : @"—";
         miniVals[4].stringValue = clockOK ? PZFormatPercent(PZNum(power, @"gpu_active")) : @"—";
-        double allMw = PZNum(power, @"all_mw");
-        miniVals[5].stringValue = pwrOK && allMw > 0.0 ? PZFormatWatts(allMw) : @"—";
+        double chipMw = PZNum(power, @"chip_mw");
+        miniVals[5].stringValue = pwrOK && chipMw > 0.0 ? PZFormatWatts(chipMw) : @"—";
 
         NSString *statusKey = PZStr(s, @"status_key");
         statusLabel.stringValue = PZLoc(statusKey);
@@ -3638,11 +3856,11 @@ static PZPageView *PZBuildPower(PZApplyBlock *outApply) {
     ring.ringWidth = 9.0; ring.valueFontSize = 19.0; ring.captionText = PZLoc(@"power.chip"); ring.captionFontSize = 8.0;
     ring.accent = PZAccent(PZAccentPower); ring.a11yTitle = PZLoc(@"power");
     [top addSubview:ring];
-    NSArray<NSString *> *rowKeys = @[@"cpu", @"gpu", @"ane", @"system", @"all", @"ram"];
+    NSArray<NSString *> *rowKeys = @[@"cpu", @"gpu", @"ane", @"system", @"ram"];
     NSMutableArray<PZKeyValueRow *> *rows = [NSMutableArray array];
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < 5; i++) {
         PZKeyValueRow *row = [[PZKeyValueRow alloc] initWithTitle:PZLoc(rowKeys[i]) value:@"—" valueWidth:100];
-        row.frame = NSMakeRect(136, 12 + i * 25, 218, 22);
+        row.frame = NSMakeRect(136, 16 + i * 25, 218, 22);
         [top addSubview:row];
         [rows addObject:row];
     }
@@ -3710,8 +3928,7 @@ static PZPageView *PZBuildPower(PZApplyBlock *outApply) {
         rows[1].valueLabel.stringValue = PZPowerValueText(p, @"gpu_mw");
         rows[2].valueLabel.stringValue = PZPowerValueText(p, @"ane_mw");
         rows[3].valueLabel.stringValue = PZPowerValueText(p, @"sys_mw");
-        rows[4].valueLabel.stringValue = PZPowerValueText(p, @"all_mw");
-        rows[5].valueLabel.stringValue = PZPowerValueText(p, @"ram_mw");
+        rows[4].valueLabel.stringValue = PZPowerValueText(p, @"ram_mw");
         clockVals[0].stringValue = smcSource ? @"—" : PZFormatFreq(PZNum(p, @"p_mhz"));
         clockVals[1].stringValue = smcSource ? @"—" : PZFormatFreq(PZNum(p, @"e_mhz"));
         clockVals[2].stringValue = smcSource ? @"—" : PZFormatFreq(PZNum(p, @"gpu_mhz"));
@@ -4335,9 +4552,9 @@ static PZPageView *PZBuildDetailedDashboard(PZApplyBlock *outApply) {
         NSString *pKey = pressure >= 4 ? @"pressure.critical" : (pressure >= 2 ? @"pressure.warning" : @"pressure.normal");
         pressureText.stringValue = PZLoc(pKey);
         pressureText.textColor = pressure >= 4 ? PZAccent(PZAccentTemperature) : (pressure >= 2 ? NSColor.systemOrangeColor : PZAccent(PZAccentCPU));
-        uptimeText.stringValue = PZLocFormat(@"uptime", PZFormatUptime(PZU64(PZDict(snap, @"app"), @"uptime")));
+        uptimeText.stringValue = PZFormatUptimeSleepCompact(PZU64(PZDict(snap, @"app"), @"uptime"), PZAppSleepSeconds(snap));
         double dAvail = PZNum(disk, @"available");
-        diskAvailable.stringValue = PZLocFormat(@"available.format", PZFormatBytes(dAvail, NO));
+        diskAvailable.stringValue = PZLocFormat(@"available.format", PZFormatStorageBytes(dAvail, NO));
         double rd = PZNum(disk, @"read_bps"), wr = PZNum(disk, @"write_bps");
         diskRead.stringValue = [NSString stringWithFormat:@"R %@", PZFormatBytes(rd, YES)];
         diskWrite.stringValue = [NSString stringWithFormat:@"W %@", PZFormatBytes(wr, YES)];
@@ -4572,6 +4789,9 @@ static PZPageView *PZBuildDetailedDisk(PZApplyBlock *outApply) {
     PZPageView *page = [[PZPageView alloc] initWithFrame:NSMakeRect(0, 0, 368, 632)];
     PZVolumesCard *volCard = [[PZVolumesCard alloc] initWithFrame:NSMakeRect(0, 0, 368, 34.0 + 5.0 * PZVolumeRowHeight)];
     [page addSubview:volCard];
+    PZDriveHealthCard *healthCard = [[PZDriveHealthCard alloc] initWithFrame:NSMakeRect(0, 642, 368, 34.0 + PZDriveHealthRowHeight)];
+    healthCard.hidden = YES;
+    [page addSubview:healthCard];
 
     PZCardView *actCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 204, 368, 322)];
     [page addSubview:actCard];
@@ -4601,6 +4821,11 @@ static PZPageView *PZBuildDetailedDisk(PZApplyBlock *outApply) {
         ioChart.frame = NSMakeRect(12, 86, 344, MAX(18.0, actH - 96.0));
         CGFloat gridY = actY + actH + 10.0;
         if (gridCard) gridCard.frame = NSMakeRect(0, gridY, 368, 96);
+        NSInteger nvmeCount = [healthCard reloadWithDrives:PZArr(d, @"nvme")];
+        healthCard.hidden = nvmeCount <= 0;
+        CGFloat healthY = gridY + 96.0 + 10.0;
+        CGFloat healthH = 34.0 + (CGFloat)nvmeCount * PZDriveHealthRowHeight;
+        healthCard.frame = NSMakeRect(0, healthY, 368, healthH);
         double rd = PZNum(d, @"read_bps"), wr = PZNum(d, @"write_bps");
         readVal.stringValue = PZFormatBytes(rd, YES); writeVal.stringValue = PZFormatBytes(wr, YES);
         [ioChart updateValues:PZArr(d, @"read_history") second:PZArr(d, @"write_history")];
@@ -5175,10 +5400,12 @@ static CGFloat PZNetworkPageHeightForInterfaces(NSInteger count, BOOL detailed) 
     return MAX(476.0, 520.0 + (CGFloat)n * PZVolumeRowHeight);
 }
 
-static CGFloat PZDiskPageHeightForVolumes(NSInteger volumes, BOOL detailed) {
+static CGFloat PZDiskPageHeightForVolumes(NSInteger volumes, NSInteger nvme, BOOL detailed) {
     NSInteger n = MAX(1, MIN(volumes, (NSInteger)32));
-    if (detailed) return MAX(632.0, 432.0 + (CGFloat)n * PZVolumeRowHeight);
-    return MAX(476.0, 316.0 + (CGFloat)n * PZVolumeRowHeight);
+    NSInteger d = MAX(0, MIN(nvme, (NSInteger)8));
+    CGFloat health = d > 0 ? 10.0 + 34.0 + (CGFloat)d * PZDriveHealthRowHeight : 0.0;
+    if (detailed) return MAX(632.0, 432.0 + (CGFloat)n * PZVolumeRowHeight) + health;
+    return MAX(476.0, 316.0 + (CGFloat)n * PZVolumeRowHeight) + health;
 }
 
 static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
@@ -5396,11 +5623,11 @@ static PZPageView *PZBuildDetailedPower(PZApplyBlock *outApply) {
     PZRingView *ring = [[PZRingView alloc] initWithFrame:NSMakeRect(16, 28, 100, 100)];
     ring.ringWidth = 9.0; ring.valueFontSize = 19.0; ring.captionFontSize = 8.0;
     ring.captionText = PZLoc(@"power.chip"); ring.accent = PZAccent(PZAccentPower); ring.a11yTitle = PZLoc(@"power"); [top addSubview:ring];
-    NSArray<NSString *> *rowKeys = @[@"cpu", @"gpu", @"ane", @"system", @"all", @"ram"];
+    NSArray<NSString *> *rowKeys = @[@"cpu", @"gpu", @"ane", @"system", @"ram"];
     NSMutableArray<PZKeyValueRow *> *rows = [NSMutableArray array];
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < 5; i++) {
         PZKeyValueRow *row = [[PZKeyValueRow alloc] initWithTitle:PZLoc(rowKeys[i]) value:@"—" valueWidth:100];
-        row.frame = NSMakeRect(132, 12 + i * 22, 224, 20); [top addSubview:row]; [rows addObject:row];
+        row.frame = NSMakeRect(132, 14 + i * 24, 224, 20); [top addSubview:row]; [rows addObject:row];
     }
     PZCardView *clockCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 164, 368, 112)];
     [page addSubview:clockCard]; [content addObject:clockCard];
@@ -5465,8 +5692,7 @@ static PZPageView *PZBuildDetailedPower(PZApplyBlock *outApply) {
         rows[1].valueLabel.stringValue = PZPowerValueText(p, @"gpu_mw");
         rows[2].valueLabel.stringValue = PZPowerValueText(p, @"ane_mw");
         rows[3].valueLabel.stringValue = PZPowerValueText(p, @"sys_mw");
-        rows[4].valueLabel.stringValue = PZPowerValueText(p, @"all_mw");
-        rows[5].valueLabel.stringValue = PZPowerValueText(p, @"ram_mw");
+        rows[4].valueLabel.stringValue = PZPowerValueText(p, @"ram_mw");
         clockVals[0].stringValue = smcSource ? @"—" : PZFormatFreq(PZNum(p, @"p_mhz"));
         clockVals[1].stringValue = smcSource ? @"—" : PZFormatFreq(PZNum(p, @"e_mhz"));
         clockVals[2].stringValue = smcSource ? @"—" : PZFormatFreq(PZNum(p, @"gpu_mhz"));
@@ -7226,8 +7452,10 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
     CGFloat need = base;
     if ([self detailedMode]) {
         if (page == 4) {
-            NSInteger n = (NSInteger)PZArr(PZDict(snap, @"disk"), @"volumes").count;
-            need = MAX(need, PZDiskPageHeightForVolumes(n, YES));
+            NSDictionary *disk = PZDict(snap, @"disk");
+            NSInteger n = (NSInteger)PZArr(disk, @"volumes").count;
+            NSInteger nv = (NSInteger)PZArr(disk, @"nvme").count;
+            need = MAX(need, PZDiskPageHeightForVolumes(n, nv, YES));
         } else if (page == 5) {
             NSInteger n = (NSInteger)PZArr(PZDict(snap, @"network"), @"ifaces").count;
             need = MAX(need, PZNetworkPageHeightForInterfaces(n, YES));
@@ -7236,8 +7464,10 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
         }
     } else {
         if (page == 4) {
-            NSInteger n = (NSInteger)PZArr(PZDict(snap, @"disk"), @"volumes").count;
-            need = MAX(need, PZDiskPageHeightForVolumes(n, NO));
+            NSDictionary *disk = PZDict(snap, @"disk");
+            NSInteger n = (NSInteger)PZArr(disk, @"volumes").count;
+            NSInteger nv = (NSInteger)PZArr(disk, @"nvme").count;
+            need = MAX(need, PZDiskPageHeightForVolumes(n, nv, NO));
         } else if (page == 5) {
             NSInteger n = (NSInteger)PZArr(PZDict(snap, @"network"), @"ifaces").count;
             need = MAX(need, PZNetworkPageHeightForInterfaces(n, NO));
@@ -7811,11 +8041,31 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
 
 #pragma mark Popover
 
+// True when a status item's window is actually drawn in a menu bar. When the
+// menu bar is full, macOS collapses items into the overflow: their NSStatusItem
+// button window is moved off-screen / marked occluded (occlusionState loses
+// NSWindowOcclusionStateVisible). Checking this prevents the hover card from
+// opening over another app's menus while the Prism item is hidden.
+static BOOL PZStatusWindowVisible(NSWindow *window) {
+    if (window == nil || !window.isVisible) return NO;
+    if ((window.occlusionState & NSWindowOcclusionStateVisible) == 0) return NO;
+    NSRect frame = window.frame;
+    if (NSIsEmptyRect(frame) || NSWidth(frame) < 2.0 || NSHeight(frame) < 2.0) return NO;
+    NSPoint probe = NSMakePoint(NSMidX(frame), NSMaxY(frame) - 2.0);
+    for (NSScreen *screen in NSScreen.screens) {
+        if (NSPointInRect(probe, screen.frame) && probe.y >= NSMaxY(screen.frame) - 80.0) return YES;
+    }
+    return NO;
+}
+
 - (NSRect)statusButtonScreenRect {
     if (!_statusItem.button || !_statusItem.button.window) return NSZeroRect;
     NSWindow *buttonWindow = _statusItem.button.window;
+    if (!PZStatusWindowVisible(buttonWindow)) return NSZeroRect;
     NSRect winRect = [_statusItem.button convertRect:_statusItem.button.bounds toView:nil];
-    return [buttonWindow convertRectToScreen:winRect];
+    NSRect rect = [buttonWindow convertRectToScreen:winRect];
+    if (NSIsEmptyRect(rect) || NSWidth(rect) < 2.0 || NSHeight(rect) < 2.0) return NSZeroRect;
+    return rect;
 }
 
 // Returns the screen whose menu bar strip contains `point`, if any. A click or
@@ -7846,7 +8096,12 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
         return;
     }
     NSRect buttonRect = [self statusButtonScreenRect];
-    if (NSIsEmptyRect(buttonRect)) return;
+    if (NSIsEmptyRect(buttonRect)) {
+        _hoverOpenDeadline = 0;
+        _hoverCloseDeadline = 0;
+        if (_hoverCardShown) [self hideHoverCard];
+        return;
+    }
     NSRect cardRect = (_hoverCardShown && _hoverPanel) ? _hoverPanel.frame : NSZeroRect;
     [self hoverEvaluateMouse:[NSEvent mouseLocation] atTime:[NSDate timeIntervalSinceReferenceDate] buttonRect:buttonRect cardRect:cardRect];
 }
@@ -8335,7 +8590,15 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     NSAlert *alert = [[NSAlert alloc] init];
     alert.messageText = @"Prism";
     NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.5.0";
-    alert.informativeText = PZLocFormat(@"about.body", version);
+    NSString *aboutText = PZLocFormat(@"about.body", version);
+    if (_snapshot) {
+        NSDictionary *appInfo = PZDict(_snapshot, @"app");
+        uint64_t up = PZU64(appInfo, @"uptime");
+        if (up > 0ULL) {
+            aboutText = [aboutText stringByAppendingFormat:@"\n\n%@", PZFormatUptimeSleepFull(up, PZAppSleepSeconds(_snapshot))];
+        }
+    }
+    alert.informativeText = aboutText;
     // Creator credit with a real clickable X profile link and build/licence line.
     NSView *accessory = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 400, 48)];
     NSString *creditText = [NSString stringWithFormat:@"%@ Balázs Rosta ·", PZLoc(@"about.created")];
@@ -9364,7 +9627,8 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
             [self showPage:4];
             [self showPopover];
             BOOL detailed = [self detailedMode];
-            CGFloat need = PZDiskPageHeightForVolumes(count, detailed);
+            NSInteger nvCount = (NSInteger)PZArr(PZDict(m, @"disk"), @"nvme").count;
+            CGFloat need = PZDiskPageHeightForVolumes(count, nvCount, detailed);
             CGFloat expectedPanel = MIN(need + 124.0, maxH);
             NSRect pf = _panel.frame;
             BOOL frameOK = fabs(NSHeight(pf) - expectedPanel) < 0.6 &&
@@ -9393,6 +9657,104 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
         [self rebuildPagesForDensity];
         [self showPage:0];
         check(@"disk volumes grow the panel to fit and clamp to the screen", detailGrow && minGrow && clampOK);
+    }
+
+    // #4 / #6: decimal storage sizes, labelled APFS container and NVMe health
+    // rows with wear, written/read totals and warning colours.
+    {
+        NSDictionary *savedSnap = _snapshot ?: @{};
+        NSMutableDictionary *m = [savedSnap mutableCopy];
+        NSMutableDictionary *disk = [PZDict(savedSnap, @"disk") mutableCopy];
+        disk[@"volumes"] = @[@{
+            @"name": @"Macintosh HD", @"mount": @"/", @"fs": @"apfs", @"kind": @0,
+            @"total": @(914599612416ULL), @"available": @(404200000000ULL)
+        }];
+        disk[@"nvme"] = @[
+            @{@"name": @"APPLE SSD AP1024Z", @"internal": @YES, @"used_pct": @0, @"spare": @100,
+              @"spare_threshold": @99, @"critical": @0, @"written": @(10675991040000ULL), @"read": @(49650000000000ULL)},
+            @{@"name": @"KINGSTON SNV3S2000G", @"internal": @NO, @"used_pct": @97, @"spare": @8,
+              @"spare_threshold": @10, @"critical": @4, @"written": @(12400000000000ULL), @"read": @(4800000000000ULL)},
+            @{@"name": @"Test NVMe", @"internal": @NO, @"used_pct": @100, @"spare": @100,
+              @"spare_threshold": @10, @"critical": @0, @"written": @0, @"read": @0}
+        ];
+        m[@"disk"] = disk;
+        _snapshot = [m copy];
+        [self rebuildPagesForDensity];
+        [self showPage:4];
+        CGFloat needBase = PZDiskPageHeightForVolumes(1, 0, [self detailedMode]);
+        CGFloat need = PZDiskPageHeightForVolumes(1, 3, [self detailedMode]);
+        BOOL heightOK = need > needBase && fabs((need - needBase) - (10.0 + 34.0 + 3.0 * PZDriveHealthRowHeight)) < 0.2 &&
+                        fabs(NSHeight(_contentView.frame) - need) < 0.5;
+        __block NSInteger visibleRows = 0;
+        __block BOOL sawCard = NO, saw97 = NO, sawContainer = NO;
+        __block void (^scan)(NSView *);
+        scan = ^(NSView *v) {
+            if ([v isKindOfClass:PZDriveHealthCard.class] && !v.hidden) sawCard = YES;
+            if ([v isKindOfClass:NSTextField.class] && [((NSTextField *)v).stringValue containsString:PZLoc(@"disk.kind.container")]) sawContainer = YES;
+            if ([v isKindOfClass:PZDriveHealthRowView.class] && !v.hidden) {
+                visibleRows++;
+                for (NSView *sub in v.subviews) {
+                    if (![sub isKindOfClass:NSTextField.class]) continue;
+                    NSString *t = ((NSTextField *)sub).stringValue;
+                    if ([t hasPrefix:@"97%"]) saw97 = YES;
+                }
+            }
+            for (NSView *sub in v.subviews) scan(sub);
+        };
+        scan((NSView *)_pages[4]);
+        BOOL fmtOK = [PZFormatStorageBytes(402912075776.0, NO) isEqualToString:@"402.9 GB"] &&
+                     [PZFormatStorageBytes(914599612416.0, NO) isEqualToString:@"914.6 GB"] &&
+                     [PZFormatStorageBytes(10675991040000.0, NO) isEqualToString:@"10.7 TB"] &&
+                     [PZFormatStorageBytes(999999.0, NO) isEqualToString:@"1.0 MB"] &&
+                     [PZFormatStorageBytes(0.0, NO) isEqualToString:@"0 B"];
+        _snapshot = savedSnap;
+        [self rebuildPagesForDensity];
+        [self showPage:0];
+        check(@"decimal storage sizes and NVMe health rows show wear", heightOK && sawCard && visibleRows == 3 && saw97 && sawContainer && fmtOK);
+    }
+
+    // #3: the deprecated macmon all_power row is gone from the Power page in
+    // both detail levels; CPU/GPU/ANE/System/RAM remain.
+    {
+        __block BOOL hasAll = NO, hasRam = NO, hasAllMin = NO, hasRamMin = NO;
+        [self showPage:9];
+        __block void (^scanPower)(NSView *, BOOL);
+        scanPower = ^(NSView *v, BOOL minimal) {
+            if ([v isKindOfClass:NSTextField.class]) {
+                NSString *t = ((NSTextField *)v).stringValue;
+                if ([t isEqualToString:PZLoc(@"all")]) { if (minimal) hasAllMin = YES; else hasAll = YES; }
+                if ([t isEqualToString:PZLoc(@"ram")]) { if (minimal) hasRamMin = YES; else hasRam = YES; }
+            }
+            for (NSView *sub in v.subviews) scanPower(sub, minimal);
+        };
+        scanPower((NSView *)_pages[9], NO);
+        NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+        id oldUiMode = [ud objectForKey:@"PZUIMode"];
+        [ud setInteger:1 forKey:@"PZUIMode"];
+        [self rebuildPagesForDensity];
+        [self showPage:9];
+        scanPower((NSView *)_pages[9], YES);
+        if (oldUiMode) [ud setObject:oldUiMode forKey:@"PZUIMode"]; else [ud removeObjectForKey:@"PZUIMode"];
+        [self rebuildPagesForDensity];
+        [self showPage:0];
+        check(@"power page drops duplicate All row and keeps RAM row", !hasAll && hasRam && !hasAllMin && hasRamMin);
+    }
+
+    // #2 / #7: hidden status-item windows are rejected and sleep time formats
+    // next to uptime.
+    {
+        NSWindow *offscreen = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, -4000, 120, 40)
+                                                          styleMask:NSWindowStyleMaskBorderless
+                                                            backing:NSBackingStoreBuffered defer:NO];
+        BOOL windowGuardOK = !PZStatusWindowVisible(nil) && !PZStatusWindowVisible(offscreen) &&
+                             !PZStatusWindowVisible(_hoverPanel);
+        NSString *compact = PZFormatUptimeSleepCompact(10000, 1800);
+        NSString *full = PZFormatUptimeSleepFull(10000, 1800);
+        NSString *noSleep = PZFormatUptimeSleepCompact(10000, 0);
+        BOOL sleepOK = [compact containsString:@"2h 46m"] && [compact containsString:@"30m"] &&
+                       [full containsString:@"2h 46m"] && [full containsString:@"2h 16m"] && [full containsString:@"30m"] &&
+                       [noSleep containsString:@"2h 46m"] && ![noSleep containsString:@"30m"];
+        check(@"hidden status windows are rejected and sleep time formats next to uptime", windowGuardOK && sleepOK);
     }
 
     // Network interfaces: active adapters are listed with their addresses and

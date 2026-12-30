@@ -16,6 +16,7 @@ pub struct AppInfo {
     pub os: str = "",
     pub arch: str = "",
     pub uptime: u64 = 0u64,
+    pub sleep_seconds: u64 = 0u64,
     pub cores: u64 = 0u64,
     pub p_cores: u64 = 0u64,
     pub e_cores: u64 = 0u64,
@@ -94,6 +95,18 @@ pub struct VolumeSnapshot {
 }
 
 @derive(std.Json)
+pub struct NvmeHealthSnapshot {
+    pub name: str = "",
+    pub internal: bool = false,
+    pub used_pct: i32 = 0i32,
+    pub spare: i32 = 0i32,
+    pub spare_threshold: i32 = 0i32,
+    pub critical: i32 = 0i32,
+    pub written: u64 = 0u64,
+    pub read: u64 = 0u64,
+}
+
+@derive(std.Json)
 pub struct DiskSnapshot {
     pub smart_key: str = "smart.checking",
     pub read_bps: f64 = 0.0,
@@ -105,6 +118,7 @@ pub struct DiskSnapshot {
     pub total: u64 = 0u64,
     pub available: u64 = 0u64,
     pub volumes: Vec<VolumeSnapshot> = [],
+    pub nvme: Vec<NvmeHealthSnapshot> = [],
 }
 
 @derive(std.Json)
@@ -337,6 +351,7 @@ pub fn build_snapshot(
     power_source: str, smc_thermal: SmcThermal, smc_power: SmcPower,
     smc_temp_rows_arg: Vec<TempSnapshot>,
     drive_temps_arg: Vec<DriveTemp>,
+    nvme_arg: Vec<NvmeHealth>,
     fans: Vec<FanReading>, smc_open: bool, fan_status_key: str, fan_can_control: bool,
     power_status_key: str, weather: WeatherData, smart_key: str, bt: Vec<BtDevice>,
     rules: Vec<RuleStatus>, fired: Vec<RuleEvent>,
@@ -433,6 +448,14 @@ pub fn build_snapshot(
             kind: v.kind, total: v.total, available: v.available,
         })
     }
+    let nvme_rows: Vec<NvmeHealthSnapshot> = []
+    for d in nvme_arg.clone() {
+        nvme_rows.push(NvmeHealthSnapshot {
+            name: d.name.clone(), internal: d.internal, used_pct: d.used_pct, spare: d.spare,
+            spare_threshold: d.spare_threshold, critical: d.critical,
+            written: d.written, read: d.read,
+        })
+    }
     let mem_pct: f64 = (sys.mem_used_percent().to_f64() * 10.0 + 0.5).to_u64().to_f64() / 10.0
     let pressure_pct: f64 = (sys.mem_pressure_percent().to_f64() * 10.0 + 0.5).to_u64().to_f64() / 10.0
     let cpu_usage_pct: f64 = (sys.cpu.global.to_f64() * 10.0 + 0.5).to_u64().to_f64() / 10.0
@@ -450,7 +473,8 @@ pub fn build_snapshot(
     UiSnapshot {
         app: AppInfo {
             hostname: sys.host.hostname.clone(), os: sys.host.os.clone(), arch: sys.host.arch.clone(),
-            uptime: sys.host.uptime, cores: sys.host.logical_cores, p_cores: sys.host.p_cores,
+            uptime: sys.host.uptime, sleep_seconds: sys.host.sleep_seconds,
+            cores: sys.host.logical_cores, p_cores: sys.host.p_cores,
             e_cores: sys.host.e_cores, cpu_brand: sys.host.cpu_brand.clone(), paused,
         },
         cpu: CpuSnapshot {
@@ -480,7 +504,7 @@ pub fn build_snapshot(
             read_history: h.disk_read.to_f64(), write_history: h.disk_write.to_f64(),
             read_total: sys.disk_read_total, write_total: sys.disk_write_total,
             total: sys.disk_total, available: sys.disk_available,
-            volumes: volume_rows,
+            volumes: volume_rows, nvme: nvme_rows,
         },
         gpu: GpuSnapshot {
             available: gpu.available, name: gpu.name.clone(), metal: gpu.metal.clone(), cores: gpu.cores,
@@ -564,7 +588,8 @@ test "snapshot encodes to json with every section" {
         sys, GpuData {}, .None, BatteryData { present: false, on_ac: true },
         UpsData { present: true, name: "Eaton 5E".clone(), percent: 100i32, on_ac: true, voltage_v: 235.0, transport: "USB".clone() },
         "".clone(), SmcThermal {}, SmcPower {}, [],
-        [DriveTemp { name: "Samsung Portable SSD T5".clone(), celsius: 27.0f32 }], [], false,
+        [DriveTemp { name: "Samsung Portable SSD T5".clone(), celsius: 27.0f32 }],
+        [NvmeHealth { name: "APPLE SSD AP0512Z".clone(), internal: true, used_pct: 3i32, spare: 100i32, spare_threshold: 99i32, critical: 0i32, written: 12400000000000u64, read: 4800000000000u64 }], [], false,
         "fan.unsupported".clone(), false, "macmon.missing".clone(),
         WeatherData {}, "smart.verified".clone(), [], [], [], "203.0.113.5".clone(), 12.5, "net.online".clone(),
         [NetInterface { name: "Wi-Fi".clone(), bsd: "en0".clone(), kind: 1i32, ipv4: "192.168.1.20".clone(), ipv6: "".clone() }],
@@ -573,6 +598,7 @@ test "snapshot encodes to json with every section" {
     )
     let text: str = std.json.encode(snap)
     assert text.contains("\"hostname\":\"mac\"")
+    assert text.contains("\"sleep_seconds\":0")
     assert text.contains("\"cpu\":")
     assert text.contains("\"user\":9.0")
     assert text.contains("\"system\":4.0")
@@ -592,6 +618,11 @@ test "snapshot encodes to json with every section" {
     assert text.contains("\"Samsung Portable SSD T5\"")
     assert snap.sensors.temp_rows.len() == 1u64
     assert snap.sensors.temp_rows[0].kind == "ssd.external"
+    assert text.contains("\"nvme\":[")
+    assert snap.disk.nvme.len() == 1u64
+    assert snap.disk.nvme[0].internal
+    assert snap.disk.nvme[0].used_pct == 3i32
+    assert text.contains("APPLE SSD AP0512Z")
     assert text.contains("\"power\":")
     assert text.contains("\"ups\":")
     assert text.contains("\"name\":\"Eaton 5E\"")

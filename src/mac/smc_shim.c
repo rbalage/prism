@@ -468,6 +468,17 @@ int32_t prism_smc_read_temp_rows(uint32_t handle, int32_t family, float gpu_avg,
             ++air_n;
         }
     }
+    // Some Apple Silicon desktops (e.g. M4 Mac mini) expose no TaF*/TaR*
+    // airflow sensors; their ambient/airflow reading is Ta0p. Only fall back to
+    // it when no dedicated airflow key answered so machines with real airflow
+    // sensors keep their average unchanged.
+    if (air_n == 0) {
+        float v = 0.0f;
+        if (prism_smc_read_float(connection, "Ta0p", &v) == 0 && isfinite(v) && v >= 5.0f && v <= 125.0f) {
+            air_sum = v;
+            air_n = 1;
+        }
+    }
     if (air_n > 0 && n < max_rows) {
         kinds[n] = 6; indices[n] = 0; values[n] = (float)(air_sum / (double)air_n); ++n;
     }

@@ -29,3 +29,51 @@ pub fn drive_temps() -> Vec<DriveTemp> needs { HostStats } {
     }
     out
 }
+
+pub struct NvmeHealth {
+    pub name: str = "",
+    pub internal: bool = false,
+    pub used_pct: i32 = 0i32,
+    pub spare: i32 = 0i32,
+    pub spare_threshold: i32 = 0i32,
+    pub critical: i32 = 0i32,
+    pub written: u64 = 0u64,
+    pub read: u64 = 0u64,
+}
+
+/// Reads NVMe wear/health for internal and external NVMe SSDs (max 8).
+/// Names use a fixed 64-byte stride; drives without readable NVMe SMART data
+/// are omitted.
+pub fn nvme_drives() -> Vec<NvmeHealth> needs { HostStats } {
+    let out: Vec<NvmeHealth> = []
+    let max: u64 = 8u64
+    let names: Vec<u8> = Vec.filled<u8>(max * 64u64, 0u8)
+    let internal: Vec<i32> = Vec.filled<i32>(max, 0i32)
+    let used: Vec<i32> = Vec.filled<i32>(max, 0i32)
+    let spare: Vec<i32> = Vec.filled<i32>(max, 0i32)
+    let threshold: Vec<i32> = Vec.filled<i32>(max, 0i32)
+    let critical: Vec<i32> = Vec.filled<i32>(max, 0i32)
+    let written: Vec<u64> = Vec.filled<u64>(max, 0u64)
+    let read_bytes: Vec<u64> = Vec.filled<u64>(max, 0u64)
+    let nbuf: [u8] = names.slice_mut(0u64, max * 64u64)
+    let ibuf: [i32] = internal.slice_mut(0u64, max)
+    let ubuf: [i32] = used.slice_mut(0u64, max)
+    let sbuf: [i32] = spare.slice_mut(0u64, max)
+    let tbuf: [i32] = threshold.slice_mut(0u64, max)
+    let cbuf: [i32] = critical.slice_mut(0u64, max)
+    let wbuf: [u64] = written.slice_mut(0u64, max)
+    let rbuf: [u64] = read_bytes.slice_mut(0u64, max)
+    let count: i32 = HostStats.nvme_health(mut nbuf, mut ibuf, mut ubuf, mut sbuf, mut tbuf, mut cbuf, mut wbuf, mut rbuf, 8)
+    if count <= 0i32 { return out }
+    let n: u64 = if count.to_u64() > max { max } else { count.to_u64() }
+    for i in 0..n {
+        let off: u64 = i * 64u64
+        let name: str = c_bytes_to_str(nbuf[off..off + 64u64]).clone()
+        if name.len() == 0u64 { continue }
+        out.push(NvmeHealth {
+            name, internal: internal[i] != 0i32, used_pct: used[i], spare: spare[i],
+            spare_threshold: threshold[i], critical: critical[i], written: written[i], read: read_bytes[i],
+        })
+    }
+    out
+}
