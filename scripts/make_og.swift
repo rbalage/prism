@@ -41,7 +41,7 @@ draw("Prism", x: 60, y: 350, size: 118, weight: .bold, color: ink, tracking: -3)
 draw("A calm instrument panel for the", x: 64, y: 275, size: 33, weight: .medium, color: ink2, tracking: -0.4)
 draw("macOS menu bar.", x: 64, y: 232, size: 33, weight: .medium, color: ink2, tracking: -0.4)
 let mono: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedSystemFont(ofSize: 18, weight: .medium), .foregroundColor: ink]
-("13 panels  ·  Liquid Glass  ·  2.0% idle CPU  ·  arm64 + x86_64" as NSString).draw(at: NSPoint(x: 64, y: 150), withAttributes: mono)
+("13 panels  ·  Liquid Glass  ·  1.4% idle CPU  ·  arm64 + x86_64" as NSString).draw(at: NSPoint(x: 64, y: 150), withAttributes: mono)
 
 // Glass-framed Dashboard screenshot, no tile or strong glow.
 let shotPath = getenv("OG_SHOT") != nil ? String(cString: getenv("OG_SHOT")) : "docs/screenshots-hi/dashboard-dark.png"

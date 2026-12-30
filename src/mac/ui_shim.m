@@ -3899,7 +3899,15 @@ static PZPageView *PZBuildPower(PZApplyBlock *outApply) {
         if (upsPresent) upsApply(snap);
         empty.hidden = available;
         for (NSView *v in content) v.hidden = !available;
-        if (!available) return;
+        if (!available) {
+            NSString *statusKey = PZStr(p, @"status_key");
+            NSString *subtitle = [statusKey isEqualToString:@"power.waiting"] || [statusKey isEqualToString:@"power.idle"]
+                ? PZLoc(statusKey) : PZLoc(@"power.empty.body");
+            for (NSView *v in empty.subviews) {
+                if ([v isKindOfClass:NSTextField.class] && v.tag == 902) ((NSTextField *)v).stringValue = subtitle;
+            }
+            return;
+        }
         double chip = PZNum(p, @"chip_mw");
         BOOL smcSource = [PZStr(p, @"source") isEqualToString:@"smc"];
         ring.captionText = smcSource ? PZLoc(@"detail.syspower") : PZLoc(@"power.chip");
@@ -5655,7 +5663,15 @@ static PZPageView *PZBuildDetailedPower(PZApplyBlock *outApply) {
         if (gridCard) gridCard.hidden = !available || upsPresent;
         upsCard.hidden = !upsPresent;
         if (upsPresent) upsApply(snap);
-        if (!available) return;
+        if (!available) {
+            NSString *statusKey = PZStr(p, @"status_key");
+            NSString *subtitle = [statusKey isEqualToString:@"power.waiting"] || [statusKey isEqualToString:@"power.idle"]
+                ? PZLoc(statusKey) : PZLoc(@"power.empty.body");
+            for (NSView *v in empty.subviews) {
+                if ([v isKindOfClass:NSTextField.class] && v.tag == 902) ((NSTextField *)v).stringValue = subtitle;
+            }
+            return;
+        }
         double chip = PZNum(p, @"chip_mw");
         BOOL smcSource = [PZStr(p, @"source") isEqualToString:@"smc"];
         ring.captionText = smcSource ? PZLoc(@"detail.syspower") : PZLoc(@"power.chip");
@@ -6025,20 +6041,27 @@ static CAMediaTimingFunction *PZEaseOutTiming(void) {
 - (BOOL)canBecomeMainWindow { return NO; }
 @end
 
+#define PZ_WAKE_EVENT_SUBTYPE ((NSInteger)0x505A574B)
+
 static NSString *PZEmbeddedChangelog(void) {
     if (PZIsHungarian()) {
-        return @"## Prism 1.7.0\n"
-               "- Natív energia-mintavétel: a beépített macmon CLI eltűnt. A CPU/GPU/ANE/DRAM/DCS/csomag teljesítmény, a P/E/GPU órajelek és a CPU/GPU aktivitás folyamaton belül, IOReporton keresztül olvasódik (macOS 27 AppleCLPC energiaszámlálókkal és SMC fallbackkel) — nincs gyermekfolyamat, nincs JSON pipe, nincs külön bináris.\n"
+        return @"## Prism 1.7.1\n"
+               "- Bughunt és további optimalizálás: a menüsáv címke/grafikon kapcsolói azonnal újrarajzolják a kapszulát; a hover kártya, a panel és az akkumulátor-jelentés nyitása/zárása azonnal értesíti a magot és frissíti az adatokat; az SMC hőmérséklet-átlag súlyozva követi az összes élő érzékelőt; az alkalmazás változásnaplója minden verziót mutat; az SMC-alapú energiaelőzmény nem nullázódik; a Névjegy és az üres Energia oldal állapotszövege pontos.\n"
+               "- Teljesítmény: 1 s alapértelmezett hover-fallback (60 ms a státuszelem közelében), gyorsítótárazott szövegszélességek a menüsáv képéhez, az ismételt induló SMC-olvasás eltávolítva.\n"
+               "- Benchmark (M4 Max, macOS 27.4): 1,44% átlagos CPU zárt panellel (1.6.0: 2,49%), 7,8 wakeup/s (1.6.0: 22,7), ~55 MB footprint, 0 gyermekfolyamat.\n"
+               "- Tesztek: 48 Blood egységteszt és 41 natív önellenőrzés arm64 és x86_64 futtatáson.\n\n"
+        @"## Prism 1.7.0\n"
+               "- Natív energia-mintavétel: nincs külső segédprogram vagy gyermekfolyamat. A CPU/GPU/ANE/DRAM/DCS/csomag teljesítmény, a P/E/GPU órajelek és a CPU/GPU aktivitás folyamaton belül, IOReporton keresztül olvasódik (macOS 27 AppleCLPC energiaszámlálókkal és SMC fallbackkel).\n"
                "- Sokkal alacsonyabb idle CPU: zárt panel, hover kártya és akkumulátor-jelentés mellett csak egy kompakt menüsáv-snapshot megy másodpercenként; a részletes oldalgyűjtők és háttérpróbák igény szerint, nyitáskor azonnal frissülnek, a fő grafikonok előzménye folyamatos marad. A hover időzítő csak a státuszelem közelében gyors, az SMC hőmérséklet-összegzés élő, reprezentatív kulcskészletet olvas, a menüsáv képe pedig frissítésenként egyszer készül el.\n"
                "- Az SMC hőmérséklet-összegzés figyelmen kívül hagyja a parkolt sentinel értékeket, így a CPU átlaghőmérséklet pontos.\n"
-               "- Tesztek: 48 Blood egységteszt és 41 natív önellenőrzés arm64 és x86_64 futtatáson.\n\n";
-        return @"## Prism 1.6.0\n"
+               "- Tesztek: 48 Blood egységteszt és 41 natív önellenőrzés arm64 és x86_64 futtatáson.\n\n"
+        @"## Prism 1.6.0\n"
                "- Gyorsabb mag, 10 másodperces fagyás nélkül: egyetlen KERN_PROC_ALL folyamatlista + PID-enkénti taskinfo (~0,4 ms a ~20 ms helyett), gyorsítótárazott top-5 folyamat sorok, gyorsítótárazott SystemConfiguration interfész/VPN metaadatok (5 percenként vagy új adapter/VPN megjelenésekor frissülnek) és gyorsítótárazott interfész index→név térkép. Az alapjárati CPU az M4 Max tesztgépen ~2,1%-os átlagra csökken.\n"
                "- NVMe SSD állapot a Lemez oldalon: hátralévő élettartam, használat %, TB írás/olvasás, valamint tartalék/kritikus figyelmeztetés a tooltipben belső és külső NVMe meghajtókhoz.\n"
                "- A tároló méretek decimális egységben (Finder/diskutil szerint), a rendszerkötet százaléka APFS konténerként jelölve; az Energia oldalról eltűnt a duplikált All sor, helyette RAM/Chip power; a Légáram Mac mini típusokon Ta0p-ra esik vissza, ha nincs külön légáram-érzékelő.\n"
                "- Alvási idő az üzemidő mellett a hover kártyán, Overview, Dashboard és About nézetben; a hover kártya zárva marad, ha a menüsáv-elem a túlcsordulásba kerül.\n"
-               "- Javítások: a frissítésellenőrzés a teljes GitHub válaszra vár és hiba után újrapróbál; a SMART állapot a teljes sorra vár; könnyebb hover időzítő és állapotsáv akadálymentességi frissítés.\n\n";
-        return @"## Prism 1.5.0\n"
+               "- Javítások: a frissítésellenőrzés a teljes GitHub válaszra vár és hiba után újrapróbál; a SMART állapot a teljes sorra vár; könnyebb hover időzítő és állapotsáv akadálymentességi frissítés.\n\n"
+        @"## Prism 1.5.0\n"
                "- Csoportos, összecsukható hőmérséklet-lista: a Részletes Érzékelők oldalon a sorok CPU, GPU, Tároló, Memória, Wi-Fi, Légáram, Akkumulátor és Egyéb kategóriákba rendeződnek színes SF Symbol ikonokkal. A többérzékelős csoportok (pl. 16 CPU-mag vagy Apple SSD + külső SSD-k) alapból egyetlen összegző sorrá csukódnak össze darabszámmal, átlaghőmérséklettel és ring-mérővel; a fejlécre kattintva nyithatók/csukhatók a behúzott sorok, a választás megjegyződik, a panel pedig élőben átméreteződik.\n"
                "- Külső SMART SSD-k hőmérséklete: a lista külön sort ad minden külső, SMART-képes SSD-hez (USB/Thunderbolt ATA SMART-híd, pl. Samsung T5 és külső NVMe) közvetlen IOKit ATA/NVMe olvasással, `smartctl` és segédfolyamat nélkül.\n"
                "- Dinamikus, ellenállóbb mag-hőmérsékletek: a sorok a Mac által jelentett logikai P/E magok számát követik (legfeljebb 64 sor), a megosztott érzékelőket szétosztva a magok között; az M4 P-magok átmeneti SMC-„parkolt” értékei mellett a sor megtartja az utolsó jó értéket és 1 másodperc múlva újrapróbál.\n"
@@ -6059,7 +6082,7 @@ static NSString *PZEmbeddedChangelog(void) {
                "- A témák azonnal újrarajzolják a kapszulát, és minden modul-, címke- és grafikonkombinációval működnek.\n\n"
                "## Prism 1.1.2\n"
                "- Ventilátorvezérlés javítva M4 Macen: a helper mindkét módkulcsot (F0Md/F0md) felismeri, perzisztens root daemonként fut nyitott SMC-kapcsolattal és felhasználói socketon, elvégzi az Ftst nyitást/lekérdezést, kilépéskor vagy megszakadáskor pedig automatikus módba állít vissza. A sikeres állapot zöld.\n"
-               "- Az energiaadatok alapból működnek: a beépített macmon 0.13.0 (MIT, Apple Silicon) adja a CPU/GPU/ANE/RAM energiát, a P/E/GPU órajeleket és aktivitást Homebrew nélkül; az SMC fallback a PZD1..PZD9 DRAM síneket és a PD0R DC-in értéket olvassa.\n\n"
+               "- Az energiaadatok alapból működnek: a beépített Apple Silicon energiaszolgáltató (MIT) adja a CPU/GPU/ANE/RAM energiát, a P/E/GPU órajeleket és aktivitást Homebrew nélkül; az SMC fallback a PZD1..PZD9 DRAM síneket és a PD0R DC-in értéket olvassa.\n\n"
                "## Prism 1.1.1\n"
                "- Ventilátorvezérlés: egyszeri rendszergazdai engedélyezéssel települő helper (setuid root) végzi az Apple Silicon SMC-írásokat, így a Max/Balanced/Auto váltás működik; a részletes Érzékelők oldal mutatja a ventilátorvezérlés állapotát.\n"
                "- Stabilabb ventilátor-olvasás (újrapróbálás) és hibaüzenet megszakított engedélyezés esetén.\n\n"
@@ -6071,24 +6094,29 @@ static NSString *PZEmbeddedChangelog(void) {
                "- Szabályok: minden értesítési szabály külön ki- és bekapcsolható.\n"
                "- Oldalak elrejtése; rejtett időjárás/hálózat/lemez/akku háttérpróbák leállítása.\n"
                "- Egyéni időjárás-hely városnévből vagy koordinátákból.\n"
-               "- Közvetlen SMC-hőmérsékletek, 9 szenzor és SMC energia/feszültség/áram sínek; a macmon opcionális.\n"
+               "- Közvetlen SMC-hőmérsékletek, 9 szenzor és SMC energia/feszültség/áram sínek; az energia-kiegészítő opcionális.\n"
                "- Beépített frissítésellenőrzés (automatikus 24 óránként), letöltési lehetőséggel és változásnaplóval.\n"
                "- Ko-fi támogatási link a Beállításokban.\n\n"
                "## Prism 1.0.0\n"
                "- Első nyilvános kiadás: 13 oldal, valós előzménygrafikonok, iStat-stílusú hover kártya, Liquid Glass panel és univerzális arm64 + x86_64 build.\n";
     }
-        return @"## Prism 1.7.0\n"
-               "- Native power sampling: the bundled macmon CLI is gone. CPU/GPU/ANE/DRAM/DCS/package power, P/E/GPU clocks and CPU/GPU activity are read in-process through IOReport (with the macOS 27 AppleCLPC energy counters and the SMC rails as fallback) — no child process, no JSON pipe, no bundled binary.\n"
+        return @"## Prism 1.7.1\n"
+               "- Bug hunt and further optimization: menu bar label/graph toggles repaint the capsule immediately; opening and closing the hover card, panel and battery report notifies the core at once and refreshes data; the SMC temperature average is weighted across all live sensors; the in-app changelog lists every release; the SMC-only power history no longer flatlines; About and the empty Power page show correct status text.\n"
+               "- Performance: 1 s idle hover fallback (60 ms near the status item), cached text widths for the menu bar image and removal of a redundant startup SMC read.\n"
+               "- Benchmark (M4 Max, macOS 27.4): 1.44% average CPU with the panel closed (1.6.0: 2.49%), 7.8 wakeups/s (1.6.0: 22.7), ~55 MB footprint, 0 child processes.\n"
+               "- Tests: 48 Blood unit tests and 41 native self-checks on arm64 and x86_64.\n\n"
+        @"## Prism 1.7.0\n"
+               "- Native power sampling: no external helper or child process. CPU/GPU/ANE/DRAM/DCS/package power, P/E/GPU clocks and CPU/GPU activity are read in-process through IOReport (with the macOS 27 AppleCLPC energy counters and the SMC rails as fallback).\n"
                "- Much lower idle CPU: while the panel, hover card and battery report are closed, only a compact menu-bar snapshot is sent every second; detailed page collectors and background probes refresh on demand when a surface opens (with an immediate refresh) and their core graph histories stay continuous. The hover timer is fast only near the status item, the SMC temperature summary reads a live representative key set, and the menu bar image is pre-rendered once per update.\n"
                "- SMC temperature summary readings now ignore parked sentinel values, so CPU average temperatures are accurate.\n"
-               "- Tests: 48 Blood unit tests and 41 native self-checks on arm64 and x86_64.\n\n";
-        return @"## Prism 1.6.0\n"
+               "- Tests: 48 Blood unit tests and 41 native self-checks on arm64 and x86_64.\n\n"
+        @"## Prism 1.6.0\n"
                "- Faster core, no 10-second stalls: one KERN_PROC_ALL process scan plus per-PID taskinfo (~0.4 ms instead of ~20 ms), cached top-5 process rows, cached SystemConfiguration interface/VPN metadata (refreshed every 5 minutes or when a new adapter/VPN appears) and a cached interface index→name map. Idle CPU drops to ~2.1% average on the M4 Max test machine.\n"
                "- NVMe SSD health on the Disk page: life left, percentage used, TB written/read and spare/critical warning details in the tooltip for internal and external NVMe drives.\n"
                "- Disk storage in decimal units (matching Finder/diskutil), with the boot volume percentage labelled APFS container; the Power page drops the duplicate All row and shows RAM/Chip power; Airflow falls back to Ta0p on Macs without dedicated airflow keys.\n"
                "- Sleep time next to uptime in the hover card, Overview, Dashboard and About; the hover card stays closed when the menu bar item is collapsed into overflow.\n"
-               "- Fixes: update checks wait for a complete GitHub response and retry after failures; SMART status waits for a complete line; lighter hover timer and status-item accessibility updates.\n\n";
-    return @"## Prism 1.5.0\n"
+               "- Fixes: update checks wait for a complete GitHub response and retry after failures; SMART status waits for a complete line; lighter hover timer and status-item accessibility updates.\n\n"
+    @"## Prism 1.5.0\n"
            "- Grouped, collapsible temperature list: Detailed Sensors groups rows into CPU, GPU, Storage, Memory, Wi-Fi, Airflow, Battery and Other categories with coloured SF Symbol icons. Multi-sensor groups (e.g. 16 CPU cores or Apple SSD + external SSDs) collapse by default into one summary row with sensor count, average temperature and ring gauge; clicking a header expands or collapses the indented rows, the choice is persisted, and the panel resizes live.\n"
            "- External SMART SSD temperatures: each external SMART-capable SSD (USB/Thunderbolt ATA SMART bridges such as the Samsung T5 and external NVMe) gets a row, read in-process through the public IOKit ATA/NVMe SMART interfaces with no smartctl or subprocess.\n"
            "- Resilient, dynamic per-core temperatures: rows follow the Mac's reported logical P/E core counts (up to 64 rows), spreading shared sensors across cores; M4 P-core SMC keys that briefly park at sentinel values keep their row with the last good value and retry after 1 s.\n"
@@ -6109,7 +6137,7 @@ static NSString *PZEmbeddedChangelog(void) {
            "- Each theme redraws the capsule immediately and works with every module, label and graph combination.\n\n"
            "## Prism 1.1.2\n"
            "- Fan control fixed on M4 Macs: the helper now probes both F0Md/F0md mode keys, runs as a persistent root daemon with an open SMC connection over a user-only socket, performs the Ftst unlock/poll sequence, and restores automatic mode on quit or disconnect. Successful status is shown in green.\n"
-           "- Power data works out of the box: bundled macmon 0.13.0 (MIT, Apple Silicon) supplies CPU/GPU/ANE/RAM power, P/E/GPU clocks and activity without Homebrew; SMC fallback reads PZD1..PZD9 DRAM rails and PD0R DC-in.\n\n"
+           "- Power data works out of the box: the bundled Apple Silicon power sampler (MIT) supplies CPU/GPU/ANE/RAM power, P/E/GPU clocks and activity without Homebrew; SMC fallback reads PZD1..PZD9 DRAM rails and PD0R DC-in.\n\n"
            "## Prism 1.1.1\n"
            "- Fan control: one-time admin authorization installs a small setuid-root helper that performs the Apple Silicon SMC writes, so Max/Balanced/Auto switching works; Detailed Sensors shows the fan-control status.\n"
            "- More robust fan reads (retry) and a clear message if authorization is cancelled.\n\n"
@@ -6121,7 +6149,7 @@ static NSString *PZEmbeddedChangelog(void) {
            "- Rules: every alert rule can be switched off individually.\n"
            "- Hide any of the 13 pages; hidden Weather/Network/Disk/Battery skip their background probes.\n"
            "- Custom weather location by city name or coordinates.\n"
-           "- Direct SMC temperatures, 9 sensors and SMC power/voltage/current rails; macmon is optional.\n"
+           "- Direct SMC temperatures, 9 sensors and SMC power/voltage/current rails; the power add-on is optional.\n"
            "- Built-in update checks (automatic every 24 hours) with download and changelog.\n"
            "- Ko-fi support link in Settings.\n\n"
            "## Prism 1.0.0\n"
@@ -6401,6 +6429,7 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
 @end
 
 @interface PZBatteryReportWindow : NSObject
+@property (nonatomic, copy) void (^onClose)(void);
 - (void)updateWithSnapshot:(NSDictionary *)snap;
 - (void)showCenteredOnScreen:(NSScreen *)screen;
 - (void)close;
@@ -6699,8 +6728,14 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
 
 - (void)closeClicked:(id)sender { (void)sender; [self close]; }
 - (void)close {
+    BOOL wasVisible = _panel.isVisible;
     [_panel orderOut:nil];
     _lastSnapshot = nil;
+    if (wasVisible) {
+        void (^done)(void) = self.onClose;
+        self.onClose = nil;
+        if (done) done();
+    }
 }
 - (BOOL)isVisible { return _panel.isVisible; }
 
@@ -6867,8 +6902,12 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
     BOOL _statusPausedShown;
     BOOL _statusDark;
     NSInteger _statusTheme;
+    NSInteger _statusLayoutMask;
     NSInteger _statusTick;
     NSString *_lastA11yLabel;
+    NSMutableDictionary<NSString *, NSNumber *> *_statusLabelWidths;
+    NSMutableDictionary<NSString *, NSNumber *> *_statusValueWidths;
+    NSMutableDictionary<NSString *, NSNumber *> *_statusStackWidths;
     BOOL _autoOpened;
     BOOL _selfTested;
     NSTimer *_hoverTimer;
@@ -6892,6 +6931,10 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
         NSApp.activationPolicy = NSApplicationActivationPolicyAccessory;
         [NSApp finishLaunching];
         _openTime = [NSDate timeIntervalSinceReferenceDate];
+        _statusLayoutMask = -1;
+        _statusLabelWidths = [NSMutableDictionary dictionaryWithCapacity:32];
+        _statusValueWidths = [NSMutableDictionary dictionaryWithCapacity:256];
+        _statusStackWidths = [NSMutableDictionary dictionaryWithCapacity:64];
         _renderDir = [NSProcessInfo.processInfo.environment[@"PRISM_RENDER_DIR"] copy];
         NSString *delay = NSProcessInfo.processInfo.environment[@"PRISM_RENDER_DELAY"];
         _renderDelay = delay.length > 0 ? delay.doubleValue : 0.6;
@@ -6958,12 +7001,14 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
 - (void)appearanceMenu:(NSMenuItem *)sender {
     [[NSUserDefaults standardUserDefaults] setInteger:sender.tag forKey:@"PZAppearance"];
     [self applyStoredAppearance];
-    if (_snapshot) [self applySnapshot:_snapshot];
+    if (_popoverShown && _snapshot) [self applySnapshot:_snapshot];
+    else [self updateStatusItem];
 }
 
 - (void)temperatureMenu:(NSMenuItem *)sender {
     [[NSUserDefaults standardUserDefaults] setInteger:sender.tag forKey:@"PZTemperatureUnit"];
-    if (_snapshot) [self applySnapshot:_snapshot];
+    if (_popoverShown && _snapshot) [self applySnapshot:_snapshot];
+    else [self updateStatusItem];
 }
 
 - (NSMenu *)buildSettingsMenu {
@@ -8091,7 +8136,7 @@ static BOOL PZStatusWindowVisible(NSWindow *window) {
     if (!_hoverTimer || _hoverFastTimer == fast) return;
     _hoverFastTimer = fast;
     [_hoverTimer invalidate];
-    NSTimeInterval interval = fast ? 0.06 : 0.25;
+    NSTimeInterval interval = fast ? 0.06 : 1.0;
     _hoverTimer = [NSTimer timerWithTimeInterval:interval target:self selector:@selector(hoverTimerFired:) userInfo:nil repeats:YES];
     [[NSRunLoop mainRunLoop] addTimer:_hoverTimer forMode:NSRunLoopCommonModes];
 }
@@ -8099,7 +8144,7 @@ static BOOL PZStatusWindowVisible(NSWindow *window) {
 - (void)installHoverTimer {
     if (_hoverTimer) return;
     _hoverFastTimer = NO;
-    _hoverTimer = [NSTimer timerWithTimeInterval:0.25 target:self selector:@selector(hoverTimerFired:) userInfo:nil repeats:YES];
+    _hoverTimer = [NSTimer timerWithTimeInterval:1.0 target:self selector:@selector(hoverTimerFired:) userInfo:nil repeats:YES];
     [[NSRunLoop mainRunLoop] addTimer:_hoverTimer forMode:NSRunLoopCommonModes];
 }
 
@@ -8125,12 +8170,19 @@ static BOOL PZStatusWindowVisible(NSWindow *window) {
         _hoverCloseDeadline = 0;
         return;
     }
+    if (_popoverShown || _menuOpen) {
+        _hoverOpenDeadline = 0.0;
+        _hoverCloseDeadline = 0.0;
+        if (_hoverFastTimer) [self setHoverTimerFast:NO];
+        return;
+    }
     NSPoint mouse = [NSEvent mouseLocation];
     // Cheap early-out for the common case where the pointer is nowhere near a
     // menu bar and no hover card is open. This keeps the 60 ms timer's steady
     // cost to one mouseLocation lookup instead of window/frame queries.
     if (!_hoverCardShown && _hoverOpenDeadline <= 0.0 && [self menuBarScreenForPoint:mouse] == nil) {
         if (_hoverSuppress) _hoverSuppress = NO;
+        if (!_hoverPointerInside && _hoverFastTimer) [self setHoverTimerFast:NO];
         return;
     }
     NSRect buttonRect = [self statusButtonScreenRect];
@@ -8348,6 +8400,7 @@ static BOOL PZStatusWindowVisible(NSWindow *window) {
         }];
     }
     [self markSurfaceDirty];
+    if (_hoverFastTimer) [self setHoverTimerFast:NO];
     if (_snapshot) {
         [self applyHeader:_snapshot];
         [self applyVisiblePage];
@@ -8547,6 +8600,8 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     NSScreen *screen = _panel.screen ?: NSScreen.mainScreen;
     [self closePopover];
     PZBatteryReportWindow *w = [self batteryReportWindow];
+    __weak PrismUiController *weakSelf = self;
+    w.onClose = ^{ PrismUiController *strongSelf = weakSelf; if (strongSelf) [strongSelf markSurfaceDirty]; };
     [w updateWithSnapshot:_snapshot];
     [w showCenteredOnScreen:screen];
     [self markSurfaceDirty];
@@ -8575,7 +8630,7 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
 
 - (void)showChangelog:(id)sender {
     (void)sender;
-    NSString *ver = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.1.0";
+    NSString *ver = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.1";
     PZUpdateWindow *w = [self updateWindow];
     w.onDismiss = nil;
     [w showKicker:PZLoc(@"update.kicker.changelog") title:PZLoc(@"changelog.title")
@@ -8593,7 +8648,7 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     unsigned long long checked = PZU64(update, @"checked_at");
     if (checked == 0ULL || checked == _lastUpdateCheckedAt) return;
     _lastUpdateCheckedAt = checked;
-    NSString *current = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.1.0";
+    NSString *current = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.1";
     NSString *latest = PZStr(update, @"latest_version");
     NSString *changelog = PZStr(update, @"changelog");
     NSString *release = PZStr(update, @"release_url");
@@ -8641,13 +8696,14 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     (void)sender;
     NSAlert *alert = [[NSAlert alloc] init];
     alert.messageText = @"Prism";
-    NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.0";
+    NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.1";
     NSString *aboutText = PZLocFormat(@"about.body", version);
-    if (_snapshot) {
-        NSDictionary *appInfo = PZDict(_snapshot, @"app");
+    NSDictionary *latestSnap = _statusSnapshot ?: _snapshot;
+    if (latestSnap) {
+        NSDictionary *appInfo = PZDict(latestSnap, @"app");
         uint64_t up = PZU64(appInfo, @"uptime");
         if (up > 0ULL) {
-            aboutText = [aboutText stringByAppendingFormat:@"\n\n%@", PZFormatUptimeSleepFull(up, PZAppSleepSeconds(_snapshot))];
+            aboutText = [aboutText stringByAppendingFormat:@"\n\n%@", PZFormatUptimeSleepFull(up, PZAppSleepSeconds(latestSnap))];
         }
     }
     alert.informativeText = aboutText;
@@ -8778,6 +8834,15 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
 
 // Builds the menu bar capsule from the enabled modules: compact label + value
 // pairs (and optional graphite sparklines for CPU, memory and GPU).
+static CGFloat PZStatusTextWidth(NSString *text, NSDictionary<NSAttributedStringKey, id> *attrs, NSMutableDictionary<NSString *, NSNumber *> *cache) {
+    if (text.length == 0) return 0.0;
+    NSNumber *cached = cache[text];
+    if (cached != nil) return cached.doubleValue;
+    CGFloat w = ceil([text sizeWithAttributes:attrs].width);
+    if (cache.count < 512u) cache[text] = @(w);
+    return w;
+}
+
 - (NSImage *)statusItemImageForSnapshot:(NSDictionary *)snap dark:(BOOL)dark summary:(NSString **)outSummary {
     NSDictionary *cpu = PZDict(snap, @"cpu");
     NSDictionary *mem = PZDict(snap, @"memory");
@@ -8875,16 +8940,19 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     CGFloat contentW = 0.0;
     for (NSDictionary *e in raw) {
         NSString *label = showLabels ? e[@"label"] : @"";
-        CGFloat labelW = label.length > 0 ? ceil([label sizeWithAttributes:labelAttrs].width) : 0.0;
+        CGFloat labelW = PZStatusTextWidth(label, labelAttrs, _statusLabelWidths);
         BOOL stacked = [e[@"stacked"] boolValue];
-        NSDictionary *vAttrs = stacked ? stackAttrs : valueAttrs;
-        CGFloat valueW = ceil([e[@"value"] sizeWithAttributes:vAttrs].width);
+        NSString *reserve = e[@"reserve"], *reserve2 = e[@"reserve2"];
+        NSString *value = e[@"value"], *value2 = e[@"value2"];
+        CGFloat valueW = 0.0;
         if (stacked) {
-            valueW = MAX(valueW, ceil([e[@"value2"] sizeWithAttributes:vAttrs].width));
-            valueW = MAX(valueW, ceil([e[@"reserve"] sizeWithAttributes:vAttrs].width));
-            valueW = MAX(valueW, ceil([e[@"reserve2"] sizeWithAttributes:vAttrs].width));
-        } else if ([(NSString *)e[@"reserve"] length] > 0) {
-            valueW = MAX(valueW, ceil([e[@"reserve"] sizeWithAttributes:vAttrs].width));
+            NSMutableDictionary<NSString *, NSNumber *> *cache = _statusStackWidths;
+            valueW = MAX(PZStatusTextWidth(value, stackAttrs, cache), PZStatusTextWidth(value2, stackAttrs, cache));
+            if (reserve.length > 0u) valueW = MAX(valueW, PZStatusTextWidth(reserve, stackAttrs, cache));
+            if (reserve2.length > 0u) valueW = MAX(valueW, PZStatusTextWidth(reserve2, stackAttrs, cache));
+        } else {
+            valueW = PZStatusTextWidth(value, valueAttrs, _statusValueWidths);
+            if (reserve.length > 0u) valueW = MAX(valueW, PZStatusTextWidth(reserve, valueAttrs, _statusValueWidths));
         }
         NSArray *history = e[@"history"];
         CGFloat graphW = (showGraphs && [history isKindOfClass:NSArray.class] && history.count > 0u) ? 30.0 : 0.0;
@@ -9041,12 +9109,15 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     BOOL titleChanged = ![newTitle isEqualToString:_lastStatusTitle];
     BOOL pausedChanged = _statusPausedShown != _paused;
     BOOL graphs = [self menuBarGraphsEnabled];
-    if (button.image == nil || titleChanged || pausedChanged || dark != _statusDark || theme != _statusTheme || (graphs && (_statusTick % 4) == 0)) {
+    NSInteger layoutMask = ([self menuBarLabelsEnabled] ? 1 : 0) | (graphs ? 2 : 0);
+    BOOL layoutChanged = _statusLayoutMask != layoutMask;
+    if (button.image == nil || titleChanged || pausedChanged || dark != _statusDark || theme != _statusTheme || layoutChanged || (graphs && (_statusTick % 4) == 0)) {
         NSString *imageSummary = nil;
         button.image = [self statusItemImageForSnapshot:snap dark:dark summary:&imageSummary];
         button.title = @"";
         _statusDark = dark;
         _statusTheme = theme;
+        _statusLayoutMask = layoutMask;
     }
     _lastStatusTitle = [newTitle copy];
     _statusPausedShown = _paused;
@@ -9219,7 +9290,16 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
 }
 
 - (void)markSurfaceDirty {
+    if (_surfaceDirty) return;
     _surfaceDirty = YES;
+    // A timer callback (hover delay/close) can set this while pump is blocked in
+    // nextEventMatchingMask: post a private wake event so pump returns at once
+    // and Blood can refresh the newly opened surface.
+    NSEvent *wake = [NSEvent otherEventWithType:NSEventTypeApplicationDefined
+                                      location:NSZeroPoint modifierFlags:0 timestamp:0
+                                  windowNumber:0 context:nil subtype:PZ_WAKE_EVENT_SUBTYPE
+                                        data1:0 data2:0];
+    if (wake != nil) [NSApp postEvent:wake atStart:YES];
 }
 
 #pragma mark Rendering test
@@ -9405,8 +9485,12 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     [self hideHoverCard];
     _hoverSuppress = NO;
     _hoverTickCount = 0;
-    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.35]];
+    // The idle fallback timer is 1 s; entering the status item switches it to
+    // the 60 ms tracking timer, which is what the selftest exercises here.
+    [self setHoverTimerFast:YES];
+    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.12]];
     BOOL timerTicks = _hoverTickCount > 0;
+    [self setHoverTimerFast:NO];
     NSRect hoverButton = NSMakeRect(500, 900, 40, 22);
     NSRect hoverCard = NSMakeRect(480, 140, 400, 660);
     [self hoverEvaluateMouse:NSMakePoint(510, 910) atTime:100.0 buttonRect:hoverButton cardRect:hoverCard];
@@ -10001,14 +10085,22 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
         check(@"menu bar module toggles persist and keep one module", offOK && keptOne);
 
         NSMenuItem *labelsItem = [[NSMenuItem alloc] init];
+        NSImage *fullImg = _statusItem.button.image;
         [self toggleMenuBarLabels:labelsItem];
+        NSImage *noLabelsImg = _statusItem.button.image;
         NSMenuItem *graphsItem = [[NSMenuItem alloc] init];
         [self toggleMenuBarGraphs:graphsItem];
+        NSImage *bareImg = _statusItem.button.image;
         BOOL toggledOff = labelsItem.state == NSControlStateValueOff && graphsItem.state == NSControlStateValueOff &&
-            ![self menuBarLabelsEnabled] && ![self menuBarGraphsEnabled];
+            ![self menuBarLabelsEnabled] && ![self menuBarGraphsEnabled] &&
+            noLabelsImg != fullImg && bareImg != noLabelsImg &&
+            fullImg.size.width > noLabelsImg.size.width && noLabelsImg.size.width >= bareImg.size.width;
         [self toggleMenuBarLabels:labelsItem];
-        [self toggleMenuBarGraphs:graphsItem];
-        BOOL toggledOn = [self menuBarLabelsEnabled] && [self menuBarGraphsEnabled];
+        NSMenuItem *graphsItem2 = [[NSMenuItem alloc] init];
+        [self toggleMenuBarGraphs:graphsItem2];
+        NSImage *restoredImg = _statusItem.button.image;
+        BOOL toggledOn = [self menuBarLabelsEnabled] && [self menuBarGraphsEnabled] &&
+            restoredImg != bareImg && restoredImg != nil;
         [self menuBarReset:nil];
         BOOL resetOK = [self menuBarModuleMask] == 3u && [self menuBarLabelsEnabled] && [self menuBarGraphsEnabled];
         check(@"menu bar label and graph toggles persist", toggledOff && toggledOn && resetOK);
@@ -10163,6 +10255,10 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
         NSDate *until = [NSDate dateWithTimeIntervalSinceNow:remaining];
         NSEvent *event = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:until inMode:NSDefaultRunLoopMode dequeue:YES];
         if (event == nil) break;
+        if (event.type == NSEventTypeApplicationDefined && event.subtype == PZ_WAKE_EVENT_SUBTYPE) {
+            if (_surfaceDirty) break;
+            continue;
+        }
         [NSApp sendEvent:event];
     }
     if (pz_terminate_requested) {

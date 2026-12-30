@@ -369,7 +369,9 @@ int32_t prism_smc_read_thermal(uint32_t handle, float *summary, float *values,
 
     int discover = prism_smc_live_handle != (uint32_t)handle || prism_smc_live_n == 0;
     int candidates[PRISM_SMC_MAX_TEMP_KEYS];
+    int weights[PRISM_SMC_MAX_TEMP_KEYS];
     int candidate_n = 0;
+    int stride_p = 1, stride_g = 1;
     if (discover) {
         prism_smc_live_n = 0;
         prism_smc_hot_n = 0;
@@ -377,21 +379,15 @@ int32_t prism_smc_read_thermal(uint32_t handle, float *summary, float *values,
             float v = 0.0f;
             if (prism_smc_temp_read_one(connection, i, &v)) {
                 prism_smc_live_idx[prism_smc_live_n++] = i;
-                candidates[candidate_n++] = i;
+                candidates[candidate_n] = i;
+                weights[candidate_n] = 1;
+                ++candidate_n;
             }
         }
         prism_smc_live_handle = (uint32_t)handle;
     } else {
         uint8_t picked[PRISM_SMC_MAX_TEMP_KEYS];
         memset(picked, 0, sizeof(picked));
-        // Previous hottest sensors: keep tracking spikes between full scans.
-        for (int i = 0; i < prism_smc_hot_n && candidate_n < PRISM_SMC_MAX_TEMP_KEYS; ++i) {
-            int idx = prism_smc_hot_idx[i];
-            if (idx >= 0 && idx < prism_smc_temp_count && !picked[idx]) {
-                picked[idx] = 1;
-                candidates[candidate_n++] = idx;
-            }
-        }
         int n_e = 0, n_p = 0, n_g = 0;
         for (int i = 0; i < prism_smc_live_n; ++i) {
             char kind = prism_smc_temp_keys[prism_smc_live_idx[i]][1];
@@ -399,8 +395,21 @@ int32_t prism_smc_read_thermal(uint32_t handle, float *summary, float *values,
             else if (kind == 'p') ++n_p;
             else if (kind == 'g') ++n_g;
         }
-        int stride_p = n_p > 8 ? n_p / 8 : 1;
-        int stride_g = n_g > 8 ? n_g / 8 : 1;
+        stride_p = n_p > 8 ? n_p / 8 : 1;
+        stride_g = n_g > 8 ? n_g / 8 : 1;
+        // Previous hottest sensors: keep tracking spikes between full scans.
+        // Weight sampled P/G keys so the CPU/GPU averages still represent all
+        // live sensors rather than over-weighting the E-core cluster.
+        for (int i = 0; i < prism_smc_hot_n && candidate_n < PRISM_SMC_MAX_TEMP_KEYS; ++i) {
+            int idx = prism_smc_hot_idx[i];
+            if (idx >= 0 && idx < prism_smc_temp_count && !picked[idx]) {
+                picked[idx] = 1;
+                char kind = prism_smc_temp_keys[idx][1];
+                candidates[candidate_n] = idx;
+                weights[candidate_n] = (kind == 'p') ? stride_p : ((kind == 'g') ? stride_g : 1);
+                ++candidate_n;
+            }
+        }
         int seen_p = 0, seen_g = 0;
         for (int i = 0; i < prism_smc_live_n; ++i) {
             int idx = prism_smc_live_idx[i];
@@ -411,7 +420,9 @@ int32_t prism_smc_read_thermal(uint32_t handle, float *summary, float *values,
             else if (kind == 'g') { take = (seen_g % stride_g) == 0; ++seen_g; }
             if (take && !picked[idx] && candidate_n < PRISM_SMC_MAX_TEMP_KEYS) {
                 picked[idx] = 1;
-                candidates[candidate_n++] = idx;
+                candidates[candidate_n] = idx;
+                weights[candidate_n] = (kind == 'p') ? stride_p : ((kind == 'g') ? stride_g : 1);
+                ++candidate_n;
             }
         }
     }
@@ -429,8 +440,9 @@ int32_t prism_smc_read_thermal(uint32_t handle, float *summary, float *values,
         if (!prism_smc_temp_read_one(connection, i, &v)) continue;
         if (v > max_temp) max_temp = v;
         char kind = prism_smc_temp_keys[i][1];
-        if (kind == 'p' || kind == 'e') { cpu_sum += v; ++cpu_n; }
-        else if (kind == 'g') { gpu_sum += v; ++gpu_n; }
+        int weight = weights[c] > 0 ? weights[c] : 1;
+        if (kind == 'p' || kind == 'e') { cpu_sum += (double)v * weight; cpu_n += weight; }
+        else if (kind == 'g') { gpu_sum += (double)v * weight; gpu_n += weight; }
         int pos = 0;
         while (pos < best_n && best_val[pos] >= v) ++pos;
         if (pos < max_sensors) {

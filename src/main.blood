@@ -90,6 +90,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
         let power_started_ns: u64 = std.sys.Clock.now()
         let power_next_ns: u64 = power_started_ns.saturating_add(1_000_000_000u64)
         let last_power_sample_ns: u64 = 0u64
+        let update_payload_pending: bool = false
         let weather_probe: WeatherProbe = WeatherProbe.new()
         let smart_probe: SmartProbe = SmartProbe.new()
         let net_probe: NetProbe = NetProbe.new()
@@ -126,7 +127,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
             smc, sys.host.cpu_brand.clone(), smc_thermal.cpu_avg, smc_thermal.gpu_avg))
         let drive_temps_list: Vec<DriveTemp> = drive_temps()
         let nvme_list: Vec<NvmeHealth> = nvme_drives()
-        let smc_last_ns: u64 = 0u64
+        let smc_last_ns: u64 = power_started_ns
         let power: Option<PowerSample> = .None
         let fan_touched: bool = false
         let power_status_seen: str = "".clone()
@@ -139,7 +140,6 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
             let now: u64 = std.sys.Clock.now()
             let now_unix: u64 = std.sys.Clock.wall().ns.to_u64() / 1_000_000_000u64
             let ui_state: u32 = UiSys.state(bar)
-            let menubar_mask: u32 = ui_state_menubar(ui_state)
             let next_full: bool = ui_state_full(ui_state)
             if ui_state != last_ui_state {
                 last_ui_state = ui_state
@@ -147,6 +147,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                     // Refresh the page-only data immediately when the user opens the
                     // panel, hover card or battery report.
                     smc_last_ns = 0u64
+                    state.last_sensor_ns = 0u64
                     state.last_battery_ns = 0u64
                     state.last_fan_ns = 0u64
                     if last_power_sample_ns == 0u64 || now >= last_power_sample_ns.saturating_add(2_000_000_000u64) {
@@ -169,10 +170,14 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                     state.last_system_ns = now
                     sys = next_sys
                     hist.push_system(sys.clone())
-                    // Extend the power and battery charts at 1 Hz with the last known values.
+                    // Extend the power and battery charts at 1 Hz with the last known values,
+                    // including the SMC system-total fallback when IOReport is unavailable.
                     match power.clone() {
                         .Some(p) => hist.power.push(((p.combined_power_mw ?? 0.0) / 1000.0).to_f32()),
-                        .None => hist.power.push(0.0),
+                        .None => match smc_fallback_power(smc_thermal.clone(), smc_power.clone()) {
+                            .Some(p) => hist.power.push(((p.combined_power_mw ?? 0.0) / 1000.0).to_f32()),
+                            .None => hist.power.push(0.0),
+                        },
                     }
                     if battery.present { hist.push_battery(battery.clone()) }
                     // Threshold rules (CPU, memory pressure, disk space, battery, temperature).
@@ -301,6 +306,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
             update_probe.poll(now, now_unix)
             if update_probe.last_done_ns != 0u64 && update_probe.last_done_ns != update_seen_ns {
                 update_seen_ns = update_probe.last_done_ns
+                update_payload_pending = true
                 // Only a successful check counts toward the daily interval, so a
                 // transient network/API failure is retried on the next launch.
                 if update_probe.data.status_key == "update.ok".clone() {
@@ -329,6 +335,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                     .Some(p) => .Some(p),
                     .None => smc_fallback_power(smc_thermal.clone(), smc_power.clone()),
                 }
+                let snapshot_update: UpdateData = if update_payload_pending { update_probe.data.clone() } else { UpdateData {} }
                 if full_mode || !sent_full_once {
                     let snap: UiSnapshot = build_snapshot(
                         sys.clone(), gpu.clone(), snapshot_power, battery.clone(),
@@ -340,7 +347,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                         rule_rows.clone(), fired_alerts.clone(),
                         net_probe.public_ip.clone(), net_probe.ping_ms, net_probe.status_key.clone(),
                         ifaces.clone(),
-                        hist.clone(), state.paused, update_probe.data.clone(),
+                        hist.clone(), state.paused, snapshot_update,
                     )
                     let json: str = std.json.encode(snap)
                     let _ = UiSys.set_snapshot(bar, json)
@@ -349,10 +356,13 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                     let status: StatusSnapshot = build_status_snapshot(
                         sys.clone(), gpu.clone(), battery.clone(), snapshot_power,
                         power_source, power_sampler.status_key.clone(), smc_thermal.clone(),
-                        hist.clone(), state.paused, fired_alerts.clone(), update_probe.data.clone(),
+                        hist.clone(), state.paused, fired_alerts.clone(), snapshot_update,
                     )
                     let json: str = std.json.encode(status)
                     let _ = UiSys.set_status(bar, json)
+                }
+                if update_payload_pending {
+                    update_payload_pending = false
                 }
                 fired_alerts = []
                 dirty = false
@@ -371,7 +381,9 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                 state.last_system_ns = 0u64
                 state.last_sensor_ns = 0u64
                 state.last_power_ns = 0u64
-                power_next_ns = 0u64
+                smc_last_ns = 0u64
+                last_power_sample_ns = 0u64
+                power_next_ns = now.saturating_add(500_000_000u64)
                 state.last_battery_ns = 0u64
                 state.last_fan_ns = 0u64
                 weather_last_ns = 0u64

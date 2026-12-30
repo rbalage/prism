@@ -9,7 +9,7 @@
   Written in <strong>Blood</strong> and <strong>AppKit</strong>, with real Liquid Glass on macOS 26+.
 </p>
 <p align="center">
-  <a href="https://github.com/rbalage/prism/releases/download/v1.7.0/Prism-1.7.0.zip"><img src="https://img.shields.io/badge/Download-Prism%201.7.0%20for%20macOS-0b1b20?style=for-the-badge&logo=apple&logoColor=white" alt="Download Prism 1.7.0 for macOS" height="42"></a>
+  <a href="https://github.com/rbalage/prism/releases/download/v1.7.1/Prism-1.7.1.zip"><img src="https://img.shields.io/badge/Download-Prism%201.7.1%20for%20macOS-0b1b20?style=for-the-badge&logo=apple&logoColor=white" alt="Download Prism 1.7.1 for macOS" height="42"></a>
   <a href="https://rbalage.github.io/prism/features.html"><img src="https://img.shields.io/badge/Feature_tour-Explore-087a63?style=for-the-badge" alt="Explore the feature tour" height="42"></a>
   <a href="https://rbalage.github.io/prism/"><img src="https://img.shields.io/badge/Product_page-Visit-0b1b20?style=for-the-badge" alt="Visit the product page" height="42"></a>
 </p>
@@ -25,7 +25,7 @@
 ![Prism dashboard in Liquid Glass](docs/assets/og.png)
 
 > [!NOTE]
-> **New in 1.7.0** — macmon is gone: native in-process IOReport power sampling, ~1.5% combined idle CPU with no periodic spikes, ~50% fewer wakeups and an accurate SMC temperature summary. [Read the release notes →](https://github.com/rbalage/prism/releases/tag/v1.7.0)
+> **New in 1.7.1** — bug-hunt fixes plus further idle optimization: native in-process IOReport power sampling, **1.44% combined idle CPU** (was 2.49% in 1.6.0), **7.8 wakeups/s** (was 22.7), accurate weighted SMC temperatures and zero child processes. [Read the release notes →](https://github.com/rbalage/prism/releases/tag/v1.7.1)
 
 ## Everything at a glance
 
@@ -38,7 +38,7 @@
 | **🧭 13 panels** | Overview, Dashboard, CPU, Memory, Disk, Network, GPU, Battery, Sensors, Power, Weather, Clock and Rules — all sharing real 60-sample history. |
 | **🔔 Patient alerts** | Five threshold rules with hold times and cooldown, live state and an individual toggle per rule; thresholds and cooldown are adjustable. |
 | **✨ Liquid Glass, refined** | Native NSPanel with NSGlassEffectView on macOS 26+ and a visual-effect fallback; four menu-bar themes: Glass, OLED, Graphite and Bare. |
-| **⚡ Fast & local-first** | ~1.5% idle CPU (combined, down from 2.5%), ~55 MB physical footprint (~110 MB RSS) on an M4 Max, compact menu-bar snapshots, cached process/network collection, zero helper processes on the hot path, no telemetry, universal arm64 + x86_64. |
+| **⚡ Fast & local-first** | **1.44%** idle CPU (down from 2.49% in 1.6.0), **7.8 wakeups/s** (was 22.7), ~55 MB physical footprint (~114 MB RSS) on an M4 Max, compact menu-bar snapshots, cached network/process collection, zero helper processes on the hot path, no telemetry, universal arm64 + x86_64. |
 
 [**Explore every feature in the interactive feature tour →**](https://rbalage.github.io/prism/features.html)
 
@@ -56,7 +56,7 @@ More in [`docs/screenshots/`](docs/screenshots/) — all 13 pages in light and d
 
 ### Download
 
-[**Download Prism 1.7.0 for macOS →**](https://github.com/rbalage/prism/releases/download/v1.7.0/Prism-1.7.0.zip) — direct zip, 1.9 MB.
+[**Download Prism 1.7.1 for macOS →**](https://github.com/rbalage/prism/releases/download/v1.7.1/Prism-1.7.1.zip) — direct zip, 1.9 MB.
 
 - **Universal:** Apple Silicon and Intel (`arm64` + `x86_64`), minimum **macOS 15.0**.
 - **Ad-hoc signed:** if Gatekeeper asks on first open, right-click `Prism.app` in Finder and choose **Open**.
@@ -84,7 +84,7 @@ Needs Xcode Command Line Tools and the Blood 0.0.25 toolchain. The script looks 
 | **Core** | Blood 0.0.25 — collectors, history, scheduling, rules, fan limits and snapshot encoding; thin Objective-C (ARC) AppKit shell and C23 shims. |
 | **Bridge** | A compact status JSON every second via `UiSys.set_status` while closed; a full snapshot via `UiSys.set_snapshot` when the panel, hover card or battery report opens. The native side answers with a single integer action code via `UiSys.pump`. No callbacks. |
 | **Probes** | SMC, IOReport (Energy Model / macOS 27 CLPC), IOKit, sysctl, IOPowerSources and SystemConfiguration in-process; only `curl` and `diskutil` run as timed, non-blocking probes. |
-| **Measured** | **1.48%** combined idle CPU with the panel closed (M4 Max, macOS 27.4, 60 s; 1.6.0 was 2.49%) · **11.2** wakeups/s (was 22.7) · **~55 MB** physical footprint · **0** child processes on the hot path. |
+| **Measured** | **1.44%** combined idle CPU with the panel closed (M4 Max, macOS 27.4; 1.6.0 was 2.49%, 1.5.0 ~3.3%) · **7.8** wakeups/s (was 22.7) · **~55 MB** physical footprint (~114 MB RSS) · **0** child processes on the hot path. |
 | **Verified** | **48** Blood unit tests · **41** native self-check items on both `arm64` and `x86_64` slices. |
 
 [Technical reference — architecture, full feature details, compatibility notes and known limitations →](docs/REFERENCE.md)
@@ -95,5 +95,5 @@ Needs Xcode Command Line Tools and the Blood 0.0.25 toolchain. The script looks 
 
 <p align="center">
   <sub>Created by <strong>Balázs Rosta</strong> · <a href="https://x.com/rbalazs_">@rbalazs_ on X</a> · MIT licensed</sub><br>
-  <sub>Independent project. Inspired by the density of classic macOS system monitors; not affiliated with or endorsed by Bjango. Instrument Sans and JetBrains Mono are used under the SIL Open Font License; the IOReport CLPC table is derived from macmon under the MIT license (see `THIRD_PARTY_NOTICES.md`).</sub>
+  <sub>Independent project. Inspired by the density of classic macOS system monitors; not affiliated with or endorsed by Bjango. Instrument Sans and JetBrains Mono are used under the SIL Open Font License; third-party notices are bundled with the app (`THIRD_PARTY_NOTICES.md`).</sub>
 </p>

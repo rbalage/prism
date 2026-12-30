@@ -1,5 +1,5 @@
 // In-process Apple Silicon power, clock and activity sampling via IOReport.
-// This replaces the bundled macmon CLI: no child process, no JSON pipe.
+// This replaces the old bundled power helper CLI: no child process, no JSON pipe.
 // Blood owns scheduling, fallback, history and display; this shim only wraps
 // the private IOReport CoreFoundation API and returns plain floats.
 //
@@ -582,7 +582,7 @@ static void parse_sample(CFDictionaryRef delta, double seconds, float *out, int 
 int32_t prism_power_open(void) {
     if (g_pwr.initialized) return g_ior.available && g_pwr.subs != NULL;
     g_pwr.initialized = 1;
-    if (getenv("PRISM_NO_MACMON") != NULL || getenv("PRISM_NO_IOREPORT") != NULL) return 0;
+    if (getenv("PRISM_NO_IOREPORT") != NULL) return 0;
     if (!load_ioreport()) return 0;
 
     int os_major = 0;
