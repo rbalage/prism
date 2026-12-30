@@ -113,7 +113,6 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"sensor.cat.battery": @"Battery", @"sensor.cat.other": @"Other",
             @"sensor.avg": @"avg", @"sensor.group.show": @"Show %@", @"sensor.group.hide": @"Hide %@",
             @"sensor.airflow": @"Airflow", @"sensor.wifi": @"Wi-Fi", @"sensor.battery": @"Battery",
-            @"temps.need.macmon": @"Temperatures need macmon",
             @"fans": @"FAN %d", @"fan.actual": @"%d RPM", @"fan.target": @"Target %d RPM",
             @"fan.range": @"Range %d–%d RPM", @"fan.auto": @"Auto", @"fan.quiet": @"Quiet",
             @"fan.balanced": @"Balanced", @"fan.max": @"Max",
@@ -122,10 +121,9 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"fan.unsupported": @"SMC is not available", @"fan.no_sensor": @"No fan sensors found",
             @"fan.auth_needed": @"Administrator permission is needed to change fans",
             @"fan.range_unknown": @"Fan range is unknown — nothing was written",
-            @"macmon.ok": @"Power data from macmon", @"macmon.missing": @"macmon is not installed",
-            @"macmon.failed": @"macmon did not return a sample", @"macmon.waiting": @"Sampling power…",
-            @"power.idle": @"Waiting for first power sample", @"power.unavailable": @"Power metrics unavailable",
-            @"power.install": @"Install with: brew install macmon",
+            @"power.ok": @"Power data from native sensors", @"power.waiting": @"Sampling power…",
+            @"power.idle": @"Waiting for first power sample", @"power.unavailable": @"Power sensors unavailable",
+            @"power.empty.body": @"IOReport power counters are not available on this Mac.",
             @"power.chip": @"CHIP POWER", @"power.clock": @"CLOCK & ACTIVITY", @"sys.short": @"Sys", @"total": @"Total",
             @"power.history": @"CHIP POWER — LAST 60 s", @"system": @"System",
             @"ups": @"UPS", @"ups.voltage": @"Voltage", @"ups.charge": @"Charge",
@@ -146,8 +144,8 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"uptime.sleep": @"Up %@ · sleep %@", @"sleep": @"sleep",
             @"about.created": @"Created by", @"about.built": @"Built with Blood · AppKit · Liquid Glass · MIT License",
             @"no.processes": @"No process data", @"ane": @"ANE", @"of.one": @"of %@", @"unit.cores": @"cores",
-            @"no.data": @"No data", @"macmon.missing.short": @"No macmon", @"macmon.failed.short": @"macmon error",
-            @"macmon.waiting.short": @"Waiting…", @"power.idle.short": @"Waiting…", @"macmon.ok.short": @"macmon",
+            @"no.data": @"No data", @"power.unavailable.short": @"No data",
+            @"power.waiting.short": @"Waiting…", @"power.idle.short": @"Waiting…", @"power.ok.short": @"IOReport",
             @"fan.readonly.hint": @"Fan control is read-only in the SMC endpoint.",
             @"hist.loading": @"Collecting samples…",
 
@@ -331,7 +329,6 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"sensor.cat.battery": @"Akkumulátor", @"sensor.cat.other": @"Egyéb",
             @"sensor.avg": @"átl.", @"sensor.group.show": @"%@ megjelenítése", @"sensor.group.hide": @"%@ elrejtése",
             @"sensor.airflow": @"Légáram", @"sensor.wifi": @"Wi-Fi", @"sensor.battery": @"Akkumulátor",
-            @"temps.need.macmon": @"A hőmérséklethez macmon kell",
             @"fans": @"%d. VENTILÁTOR", @"fan.actual": @"%d RPM", @"fan.target": @"Cél %d RPM",
             @"fan.range": @"Tartomány %d–%d RPM", @"fan.auto": @"Auto", @"fan.quiet": @"Halk",
             @"fan.balanced": @"Közepes", @"fan.max": @"Max",
@@ -340,10 +337,9 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"fan.unsupported": @"Az SMC nem érhető el", @"fan.no_sensor": @"Nem találhatók ventilátorok",
             @"fan.auth_needed": @"A ventilátorok módosításához rendszergazdai engedély kell",
             @"fan.range_unknown": @"A ventilátor tartománya ismeretlen — nem történt írás",
-            @"macmon.ok": @"Energiaadatok a macmonból", @"macmon.missing": @"A macmon nincs telepítve",
-            @"macmon.failed": @"A macmon nem adott mintát", @"macmon.waiting": @"Energiamérés…",
-            @"power.idle": @"Várakozás az első energiamintára", @"power.unavailable": @"Nincs energiaadat",
-            @"power.install": @"Telepítés: brew install macmon",
+            @"power.ok": @"Energiaadatok natív érzékelőkből", @"power.waiting": @"Energiamérés…",
+            @"power.idle": @"Várakozás az első energiamintára", @"power.unavailable": @"Az energiaszenzorok nem elérhetők",
+            @"power.empty.body": @"Az IOReport energiaszámlálói nem érhetők el ezen a Macen.",
             @"power.chip": @"CHIP-ENERGIA", @"power.clock": @"ÓRAJEL ÉS AKTIVITÁS", @"sys.short": @"Rendsz.", @"total": @"Összesen",
             @"power.history": @"CHIP-ENERGIA — UTOLSÓ 60 s", @"system": @"Rendszer",
             @"ups": @"UPS", @"ups.voltage": @"Feszültség", @"ups.charge": @"Töltöttség",
@@ -364,8 +360,8 @@ static NSDictionary<NSString *, NSString *> *PZStrings(void) {
             @"uptime.sleep": @"Üzemidő: %@ · alvás %@", @"sleep": @"alvás",
             @"about.created": @"Készítette", @"about.built": @"Blood · AppKit · Liquid Glass · MIT licenc",
             @"no.processes": @"Nincs folyamatadat", @"ane": @"ANE", @"of.one": @"%@", @"unit.cores": @"mag",
-            @"no.data": @"Nincs adat", @"macmon.missing.short": @"Nincs macmon", @"macmon.failed.short": @"macmon hiba",
-            @"macmon.waiting.short": @"Várakozás…", @"power.idle.short": @"Várakozás…", @"macmon.ok.short": @"macmon",
+            @"no.data": @"Nincs adat", @"power.unavailable.short": @"Nincs adat",
+            @"power.waiting.short": @"Várakozás…", @"power.idle.short": @"Várakozás…", @"power.ok.short": @"IOReport",
             @"fan.readonly.hint": @"Az SMC-végpont csak olvasható.",
             @"hist.loading": @"Minták gyűjtése…",
 
@@ -1824,8 +1820,8 @@ static NSString *PZDetailFanText(NSDictionary *snap, NSUInteger index) {
 static NSString *PZPowerValueText(NSDictionary *p, NSString *key) {
     if (!PZBool(p, @"available")) return @"—";
     double v = PZNum(p, key);
-    BOOL macmon = ![PZStr(p, @"source") isEqualToString:@"smc"];
-    BOOL knownZero = macmon && ([key isEqualToString:@"cpu_mw"] || [key isEqualToString:@"gpu_mw"] || [key isEqualToString:@"ane_mw"]);
+    BOOL nativePower = ![PZStr(p, @"source") isEqualToString:@"smc"];
+    BOOL knownZero = nativePower && ([key isEqualToString:@"cpu_mw"] || [key isEqualToString:@"gpu_mw"] || [key isEqualToString:@"ane_mw"]);
     return (v > 0.0 || knownZero) ? PZFormatWatts(v) : @"—";
 }
 
@@ -3619,7 +3615,6 @@ static PZPageView *PZBuildSensors(id target, PZApplyBlock *outApply) {
     NSTextField *gpuTempTitle = PZAddLabel(tempCard, NSMakeRect(190, 28, 160, 15), PZLoc(@"gpu.avg"), PZText(11.0, NSFontWeightMedium), PZSecondaryText());
     NSTextField *gpuTempVal = PZAddLabel(tempCard, NSMakeRect(190, 43, 160, 26), @"—", PZDigits(20.0, NSFontWeightSemibold), PZAccent(PZAccentTemperature));
     NSTextField *tempNote = PZAddLabel(tempCard, NSMakeRect(14, 36, 340, 18), PZLoc(@"temps.no.smc"), PZText(12.0, NSFontWeightMedium), PZSecondaryText());
-    NSTextField *tempHint = PZAddLabel(tempCard, NSMakeRect(14, 58, 340, 16), PZLoc(@"power.install"), PZDigits(10.5, NSFontWeightRegular), PZTertiaryText());
 
     NSMutableArray<PZCardView *> *fanCards = [NSMutableArray array];
     NSMutableArray<NSTextField *> *fanCapLabels = [NSMutableArray array];
@@ -3693,8 +3688,6 @@ static PZPageView *PZBuildSensors(id target, PZApplyBlock *outApply) {
         cpuTempTitle.hidden = !haveTemps; cpuTempVal.hidden = !haveTemps;
         gpuTempTitle.hidden = !haveTemps; gpuTempVal.hidden = !haveTemps;
         tempNote.hidden = haveTemps;
-        BOOL macmonMissing = [PZStr(power, @"status_key") isEqualToString:@"macmon.missing"];
-        tempHint.hidden = haveTemps || !macmonMissing;
         if (haveTemps) {
             cpuTempVal.stringValue = cpuT > -100.0 ? PZFormatTemp(cpuT, YES) : @"—";
             gpuTempVal.stringValue = gpuT > -100.0 ? PZFormatTemp(gpuT, YES) : @"—";
@@ -3725,7 +3718,7 @@ static PZPageView *PZBuildSensors(id target, PZApplyBlock *outApply) {
             }
         }
         BOOL pwrOK = PZBool(power, @"available");
-        BOOL clockOK = pwrOK && [PZStr(power, @"source") isEqualToString:@"macmon"];
+        BOOL clockOK = pwrOK && [PZStr(power, @"source") isEqualToString:@"ioreport"];
         miniVals[0].stringValue = clockOK ? PZFormatFreq(PZNum(power, @"p_mhz")) : @"—";
         miniVals[1].stringValue = clockOK ? PZFormatFreq(PZNum(power, @"e_mhz")) : @"—";
         miniVals[2].stringValue = clockOK ? PZFormatFreq(PZNum(power, @"gpu_mhz")) : @"—";
@@ -3894,7 +3887,7 @@ static PZPageView *PZBuildPower(PZApplyBlock *outApply) {
     upsCard.frame = NSMakeRect(0, 484, 368, 170);
     [page addSubview:upsCard];
 
-    NSView *empty = PZMakeEmptyState(NSMakeRect(0, 0, 368, 476), @"bolt.slash", PZLoc(@"power.unavailable"), PZLoc(@"macmon.missing"), PZLoc(@"power.install"));
+    NSView *empty = PZMakeEmptyState(NSMakeRect(0, 0, 368, 476), @"bolt.slash", PZLoc(@"power.unavailable"), PZLoc(@"power.empty.body"), @"");
     empty.hidden = YES;
     [page addSubview:empty];
 
@@ -3906,18 +3899,7 @@ static PZPageView *PZBuildPower(PZApplyBlock *outApply) {
         if (upsPresent) upsApply(snap);
         empty.hidden = available;
         for (NSView *v in content) v.hidden = !available;
-        if (!available) {
-            // Update the empty state's subtitle/hint based on the status key.
-            NSString *statusKey = PZStr(p, @"status_key");
-            for (NSView *v in empty.subviews) {
-                if ([v isKindOfClass:NSTextField.class]) {
-                    NSTextField *t = (NSTextField *)v;
-                    if (t.tag == 902) t.stringValue = PZLoc(statusKey.length > 0 ? statusKey : @"power.idle");
-                    if (t.tag == 903) t.hidden = ![statusKey isEqualToString:@"macmon.missing"];
-                }
-            }
-            return;
-        }
+        if (!available) return;
         double chip = PZNum(p, @"chip_mw");
         BOOL smcSource = [PZStr(p, @"source") isEqualToString:@"smc"];
         ring.captionText = smcSource ? PZLoc(@"detail.syspower") : PZLoc(@"power.chip");
@@ -5661,7 +5643,7 @@ static PZPageView *PZBuildDetailedPower(PZApplyBlock *outApply) {
     upsCard.frame = NSMakeRect(0, 462, 368, 170);
     [page addSubview:upsCard];
 
-    NSView *empty = PZMakeEmptyState(NSMakeRect(0, 0, 368, 632), @"bolt.slash", PZLoc(@"power.unavailable"), PZLoc(@"macmon.missing"), PZLoc(@"power.install"));
+    NSView *empty = PZMakeEmptyState(NSMakeRect(0, 0, 368, 632), @"bolt.slash", PZLoc(@"power.unavailable"), PZLoc(@"power.empty.body"), @"");
     empty.hidden = YES; [page addSubview:empty];
 
     *outApply = ^(NSDictionary *snap) {
@@ -5673,16 +5655,7 @@ static PZPageView *PZBuildDetailedPower(PZApplyBlock *outApply) {
         if (gridCard) gridCard.hidden = !available || upsPresent;
         upsCard.hidden = !upsPresent;
         if (upsPresent) upsApply(snap);
-        if (!available) {
-            NSString *statusKey = PZStr(p, @"status_key");
-            for (NSView *v in empty.subviews) {
-                if (![v isKindOfClass:NSTextField.class]) continue;
-                NSTextField *t = (NSTextField *)v;
-                if (t.tag == 902) t.stringValue = PZLoc(statusKey.length > 0 ? statusKey : @"power.idle");
-                if (t.tag == 903) t.hidden = ![statusKey isEqualToString:@"macmon.missing"];
-            }
-            return;
-        }
+        if (!available) return;
         double chip = PZNum(p, @"chip_mw");
         BOOL smcSource = [PZStr(p, @"source") isEqualToString:@"smc"];
         ring.captionText = smcSource ? PZLoc(@"detail.syspower") : PZLoc(@"power.chip");
@@ -6054,6 +6027,11 @@ static CAMediaTimingFunction *PZEaseOutTiming(void) {
 
 static NSString *PZEmbeddedChangelog(void) {
     if (PZIsHungarian()) {
+        return @"## Prism 1.7.0\n"
+               "- Natív energia-mintavétel: a beépített macmon CLI eltűnt. A CPU/GPU/ANE/DRAM/DCS/csomag teljesítmény, a P/E/GPU órajelek és a CPU/GPU aktivitás folyamaton belül, IOReporton keresztül olvasódik (macOS 27 AppleCLPC energiaszámlálókkal és SMC fallbackkel) — nincs gyermekfolyamat, nincs JSON pipe, nincs külön bináris.\n"
+               "- Sokkal alacsonyabb idle CPU: zárt panel, hover kártya és akkumulátor-jelentés mellett csak egy kompakt menüsáv-snapshot megy másodpercenként; a részletes oldalgyűjtők és háttérpróbák igény szerint, nyitáskor azonnal frissülnek, a fő grafikonok előzménye folyamatos marad. A hover időzítő csak a státuszelem közelében gyors, az SMC hőmérséklet-összegzés élő, reprezentatív kulcskészletet olvas, a menüsáv képe pedig frissítésenként egyszer készül el.\n"
+               "- Az SMC hőmérséklet-összegzés figyelmen kívül hagyja a parkolt sentinel értékeket, így a CPU átlaghőmérséklet pontos.\n"
+               "- Tesztek: 48 Blood egységteszt és 41 natív önellenőrzés arm64 és x86_64 futtatáson.\n\n";
         return @"## Prism 1.6.0\n"
                "- Gyorsabb mag, 10 másodperces fagyás nélkül: egyetlen KERN_PROC_ALL folyamatlista + PID-enkénti taskinfo (~0,4 ms a ~20 ms helyett), gyorsítótárazott top-5 folyamat sorok, gyorsítótárazott SystemConfiguration interfész/VPN metaadatok (5 percenként vagy új adapter/VPN megjelenésekor frissülnek) és gyorsítótárazott interfész index→név térkép. Az alapjárati CPU az M4 Max tesztgépen ~2,1%-os átlagra csökken.\n"
                "- NVMe SSD állapot a Lemez oldalon: hátralévő élettartam, használat %, TB írás/olvasás, valamint tartalék/kritikus figyelmeztetés a tooltipben belső és külső NVMe meghajtókhoz.\n"
@@ -6099,6 +6077,11 @@ static NSString *PZEmbeddedChangelog(void) {
                "## Prism 1.0.0\n"
                "- Első nyilvános kiadás: 13 oldal, valós előzménygrafikonok, iStat-stílusú hover kártya, Liquid Glass panel és univerzális arm64 + x86_64 build.\n";
     }
+        return @"## Prism 1.7.0\n"
+               "- Native power sampling: the bundled macmon CLI is gone. CPU/GPU/ANE/DRAM/DCS/package power, P/E/GPU clocks and CPU/GPU activity are read in-process through IOReport (with the macOS 27 AppleCLPC energy counters and the SMC rails as fallback) — no child process, no JSON pipe, no bundled binary.\n"
+               "- Much lower idle CPU: while the panel, hover card and battery report are closed, only a compact menu-bar snapshot is sent every second; detailed page collectors and background probes refresh on demand when a surface opens (with an immediate refresh) and their core graph histories stay continuous. The hover timer is fast only near the status item, the SMC temperature summary reads a live representative key set, and the menu bar image is pre-rendered once per update.\n"
+               "- SMC temperature summary readings now ignore parked sentinel values, so CPU average temperatures are accurate.\n"
+               "- Tests: 48 Blood unit tests and 41 native self-checks on arm64 and x86_64.\n\n";
         return @"## Prism 1.6.0\n"
                "- Faster core, no 10-second stalls: one KERN_PROC_ALL process scan plus per-PID taskinfo (~0.4 ms instead of ~20 ms), cached top-5 process rows, cached SystemConfiguration interface/VPN metadata (refreshed every 5 minutes or when a new adapter/VPN appears) and a cached interface index→name map. Idle CPU drops to ~2.1% average on the M4 Max test machine.\n"
                "- NVMe SSD health on the Disk page: life left, percentage used, TB written/read and spare/critical warning details in the tooltip for internal and external NVMe drives.\n"
@@ -6753,6 +6736,10 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
 
 @interface PrismUiController : NSObject
 - (void)applySnapshot:(NSDictionary *)snapshot;
+- (void)applyStatusSnapshot:(NSDictionary *)snapshot;
+- (uint32_t)surfaceState;
+- (void)markSurfaceDirty;
+- (void)setHoverTimerFast:(BOOL)fast;
 - (int)pumpWithTimeout:(NSTimeInterval)timeout;
 - (void)shutdown;
 @end
@@ -6857,6 +6844,10 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
     NSArray<NSView *> *_pages;
     NSArray<PZApplyBlock> *_appliers;
     NSDictionary *_snapshot;
+    NSDictionary *_statusSnapshot;
+    BOOL _surfaceDirty;
+    BOOL _hoverPointerInside;
+    BOOL _hoverFastTimer;
     NSInteger _tabIndex;
     BOOL _popoverShown;
     BOOL _paused;
@@ -7755,6 +7746,10 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
     _statusDark = [self statusIsDark];
     _statusTheme = [self menuBarTheme];
     button.image = [self statusItemImageWithText:@"Prism" history:@[] dark:_statusDark reserveTextWidth:0];
+    NSTrackingArea *tracking = [[NSTrackingArea alloc] initWithRect:button.bounds
+                                                            options:(NSTrackingMouseEnteredAndExited | NSTrackingActiveAlways | NSTrackingInVisibleRect)
+                                                              owner:self userInfo:nil];
+    [button addTrackingArea:tracking];
 }
 
 - (NSButton *)headerButton:(NSString *)symbol tooltip:(NSString *)tip action:(SEL)action frame:(NSRect)frame {
@@ -8092,10 +8087,32 @@ static BOOL PZStatusWindowVisible(NSWindow *window) {
     return nil;
 }
 
+- (void)setHoverTimerFast:(BOOL)fast {
+    if (!_hoverTimer || _hoverFastTimer == fast) return;
+    _hoverFastTimer = fast;
+    [_hoverTimer invalidate];
+    NSTimeInterval interval = fast ? 0.06 : 0.25;
+    _hoverTimer = [NSTimer timerWithTimeInterval:interval target:self selector:@selector(hoverTimerFired:) userInfo:nil repeats:YES];
+    [[NSRunLoop mainRunLoop] addTimer:_hoverTimer forMode:NSRunLoopCommonModes];
+}
+
 - (void)installHoverTimer {
     if (_hoverTimer) return;
-    _hoverTimer = [NSTimer timerWithTimeInterval:0.06 target:self selector:@selector(hoverTimerFired:) userInfo:nil repeats:YES];
+    _hoverFastTimer = NO;
+    _hoverTimer = [NSTimer timerWithTimeInterval:0.25 target:self selector:@selector(hoverTimerFired:) userInfo:nil repeats:YES];
     [[NSRunLoop mainRunLoop] addTimer:_hoverTimer forMode:NSRunLoopCommonModes];
+}
+
+- (void)mouseEntered:(NSEvent *)event {
+    (void)event;
+    _hoverPointerInside = YES;
+    [self setHoverTimerFast:YES];
+}
+
+- (void)mouseExited:(NSEvent *)event {
+    (void)event;
+    _hoverPointerInside = NO;
+    if (!_hoverCardShown && _hoverOpenDeadline <= 0.0 && _hoverCloseDeadline <= 0.0) [self setHoverTimerFast:NO];
 }
 
 - (void)hoverTimerFired:(NSTimer *)timer {
@@ -8153,12 +8170,18 @@ static BOOL PZStatusWindowVisible(NSWindow *window) {
         if (overButton) {
             if (_hoverOpenDeadline <= 0.0) {
                 _hoverOpenDeadline = now + 0.15;
+                [self setHoverTimerFast:YES];
+                [self markSurfaceDirty];
             } else if (now >= _hoverOpenDeadline) {
                 _hoverOpenDeadline = 0.0;
                 [self showHoverCard];
             }
         } else {
-            _hoverOpenDeadline = 0.0;
+            if (_hoverOpenDeadline > 0.0) {
+                _hoverOpenDeadline = 0.0;
+                [self markSurfaceDirty];
+                if (!_hoverPointerInside) [self setHoverTimerFast:NO];
+            }
         }
         return;
     }
@@ -8181,7 +8204,9 @@ static BOOL PZStatusWindowVisible(NSWindow *window) {
 
 - (void)showHoverCard {
     if (_hoverCardShown || _popoverShown || !_hoverPanel || !_statusItem.button || !_statusItem.button.window) return;
-    if (_snapshot && _hoverApplier) _hoverApplier(_snapshot);
+    [self setHoverTimerFast:YES];
+    NSDictionary *hoverSnap = _snapshot ?: _statusSnapshot;
+    if (hoverSnap && _hoverApplier) _hoverApplier(hoverSnap);
     NSRect buttonRect = [self statusButtonScreenRect];
     NSPoint mouse = [NSEvent mouseLocation];
     NSScreen *pointerScreen = [self menuBarScreenForPoint:mouse];
@@ -8234,10 +8259,12 @@ static BOOL PZStatusWindowVisible(NSWindow *window) {
     _hoverCloseDeadline = 0.0;
     if (!_hoverCardShown && !_hoverPanel.isVisible) return;
     _hoverCardShown = NO;
+    [self markSurfaceDirty];
     if ([self animationsDisabled] || !_hoverPanel.isVisible) {
         _hoverTransitionToken += 1;
         [_hoverPanel orderOut:nil];
         _hoverPanel.alphaValue = 1.0;
+        if (!_hoverPointerInside) [self setHoverTimerFast:NO];
         return;
     }
     NSInteger token = ++_hoverTransitionToken;
@@ -8256,6 +8283,7 @@ static BOOL PZStatusWindowVisible(NSWindow *window) {
             [_hoverPanel orderOut:nil];
             [_hoverPanel setAlphaValue:1.0];
             [_hoverPanel setFrame:frame display:NO];
+            if (!_hoverPointerInside) [self setHoverTimerFast:NO];
         }
     }];
 }
@@ -8319,6 +8347,7 @@ static BOOL PZStatusWindowVisible(NSWindow *window) {
             [_panel setFrame:finalFrame display:NO];
         }];
     }
+    [self markSurfaceDirty];
     if (_snapshot) {
         [self applyHeader:_snapshot];
         [self applyVisiblePage];
@@ -8331,6 +8360,7 @@ static BOOL PZStatusWindowVisible(NSWindow *window) {
     [self hideHoverCard];
     if (!_popoverShown) return;
     _popoverShown = NO;
+    [self markSurfaceDirty];
     if ([self animationsDisabled] || !_panel.isVisible) {
         _panelTransitionToken += 1;
         [_panel orderOut:nil];
@@ -8519,6 +8549,7 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     PZBatteryReportWindow *w = [self batteryReportWindow];
     [w updateWithSnapshot:_snapshot];
     [w showCenteredOnScreen:screen];
+    [self markSurfaceDirty];
 }
 
 - (void)checkForUpdates:(id)sender {
@@ -8610,7 +8641,7 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     (void)sender;
     NSAlert *alert = [[NSAlert alloc] init];
     alert.messageText = @"Prism";
-    NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.6.0";
+    NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.0";
     NSString *aboutText = PZLocFormat(@"about.body", version);
     if (_snapshot) {
         NSDictionary *appInfo = PZDict(_snapshot, @"app");
@@ -8867,8 +8898,17 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     if (laid.count > 1u) contentW += (CGFloat)(laid.count - 1u) * sepGap;
     CGFloat W = ceil(1.0 + 2.0 * padX + contentW);
 
-    NSImage *img = [NSImage imageWithSize:NSMakeSize(W, imgH) flipped:NO drawingHandler:^BOOL(NSRect rect) {
-        (void)rect;
+    CGFloat scale = NSScreen.mainScreen ? MAX(1.0, MIN(3.0, NSScreen.mainScreen.backingScaleFactor)) : 2.0;
+    NSInteger pxW = (NSInteger)ceil(W * scale), pxH = (NSInteger)ceil(imgH * scale);
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef cg = CGBitmapContextCreate(NULL, (size_t)pxW, (size_t)pxH, 8, 0, cs, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(cs);
+    if (cg == NULL) return nil;
+    CGContextScaleCTM(cg, scale, scale);
+    NSGraphicsContext *bctx = [NSGraphicsContext graphicsContextWithCGContext:cg flipped:NO];
+    [NSGraphicsContext saveGraphicsState];
+    NSGraphicsContext.currentContext = bctx;
+    {
         if (drawCapsule) {
             NSRect cap = NSMakeRect(0.5, 1.0, W - 1.0, capH);
             NSBezierPath *capsule = [NSBezierPath bezierPathWithRoundedRect:cap xRadius:7.0 yRadius:7.0];
@@ -8937,8 +8977,13 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
                 x += sepGap;
             }
         }
-        return YES;
-    }];
+    }
+    [NSGraphicsContext restoreGraphicsState];
+    CGImageRef cgImg = CGBitmapContextCreateImage(cg);
+    CGContextRelease(cg);
+    if (cgImg == NULL) return nil;
+    NSImage *img = [[NSImage alloc] initWithCGImage:cgImg size:NSMakeSize(W, imgH)];
+    CGImageRelease(cgImg);
     img.template = NO;
     if (outSummary != NULL) *outSummary = [summaryParts componentsJoinedByString:@"  "];
     return img;
@@ -8986,18 +9031,19 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
 }
 
 - (void)updateStatusItem {
-    if (!_statusItem || !_snapshot) return;
+    NSDictionary *snap = _statusSnapshot ?: _snapshot;
+    if (!_statusItem || !snap) return;
     NSStatusBarButton *button = _statusItem.button;
     BOOL dark = [self statusIsDark];
     NSInteger theme = [self menuBarTheme];
-    NSString *newTitle = [self menuBarSummaryForSnapshot:_snapshot];
+    NSString *newTitle = [self menuBarSummaryForSnapshot:snap];
     _statusTick += 1;
     BOOL titleChanged = ![newTitle isEqualToString:_lastStatusTitle];
     BOOL pausedChanged = _statusPausedShown != _paused;
     BOOL graphs = [self menuBarGraphsEnabled];
     if (button.image == nil || titleChanged || pausedChanged || dark != _statusDark || theme != _statusTheme || (graphs && (_statusTick % 4) == 0)) {
         NSString *imageSummary = nil;
-        button.image = [self statusItemImageForSnapshot:_snapshot dark:dark summary:&imageSummary];
+        button.image = [self statusItemImageForSnapshot:snap dark:dark summary:&imageSummary];
         button.title = @"";
         _statusDark = dark;
         _statusTheme = theme;
@@ -9135,6 +9181,7 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
         snap = [m copy];
     }
     _snapshot = snap;
+    _statusSnapshot = nil;
     _hasSnapshot = YES;
     NSDictionary *app = PZDict(snap, @"app");
     _paused = PZBool(app, @"paused");
@@ -9147,6 +9194,32 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     }
     if (_hoverCardShown && _hoverApplier) _hoverApplier(snap);
     if (_batteryReportWindow.isVisible) [_batteryReportWindow updateWithSnapshot:snap];
+}
+
+- (void)applyStatusSnapshot:(NSDictionary *)snap {
+    if (![snap isKindOfClass:NSDictionary.class]) return;
+    _statusSnapshot = [snap copy];
+    _paused = PZBool(PZDict(snap, @"app"), @"paused");
+    if (_renderDir.length == 0) [self handleUpdateFromSnapshot:PZDict(snap, @"update")];
+    [self deliverAlertsFromSnapshot:snap];
+    [self updateStatusItem];
+}
+
+- (uint32_t)surfaceState {
+    uint32_t state = 0u;
+    if (_popoverShown && _panel.isVisible) state |= 1u;
+    if ((_hoverCardShown && _hoverPanel.isVisible) || _hoverOpenDeadline > 0.0) state |= 2u;
+    if (_batteryReportWindow != nil && _batteryReportWindow.isVisible) state |= 4u;
+    NSUInteger mask = [self menuBarModuleMask];
+    state |= ((uint32_t)mask & 0xFFu) << 8;
+    if ([self menuBarLabelsEnabled]) state |= 1u << 16;
+    if ([self menuBarGraphsEnabled]) state |= 1u << 17;
+    if (_renderDir.length > 0 || getenv("PRISM_SELFTEST") != NULL || getenv("PRISM_AUTO_OPEN") != NULL) state |= 1u << 18;
+    return state;
+}
+
+- (void)markSurfaceDirty {
+    _surfaceDirty = YES;
 }
 
 #pragma mark Rendering test
@@ -9315,13 +9388,24 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
         [self menuBarScreenForPoint:NSMakePoint(NSMidX(mainScr.frame), NSMidY(mainScr.frame))] == nil;
     check(@"panel toggles open then closed", !wasShown && openedFlag && openedShown && closedFlag && closedShown && panelInside && anchorHelper);
 
+    {
+        uint32_t stateIdle = [self surfaceState];
+        [self showPopover];
+        uint32_t stateOpen = [self surfaceState];
+        [self closePopover];
+        uint32_t stateClosed = [self surfaceState];
+        check(@"surface state reports panel visibility and menu bar mask",
+              (stateIdle & (1u << 18)) != 0u && (stateOpen & 1u) != 0u && (stateClosed & 1u) == 0u &&
+              (((stateIdle >> 8) & 0xFFu) == (uint32_t)[self menuBarModuleMask]));
+    }
+
     // Hover statistics card: 150 ms open delay, 350 ms grace to travel from the
     // menu bar item into the card, and no hover while the main panel is open.
     [self closePopover];
     [self hideHoverCard];
     _hoverSuppress = NO;
     _hoverTickCount = 0;
-    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.2]];
+    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.35]];
     BOOL timerTicks = _hoverTickCount > 0;
     NSRect hoverButton = NSMakeRect(500, 900, 40, 22);
     NSRect hoverCard = NSMakeRect(480, 140, 400, 660);
@@ -9739,8 +9823,8 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
         check(@"decimal storage sizes and NVMe health rows show wear", heightOK && sawCard && visibleRows == 3 && saw97 && sawContainer && fmtOK);
     }
 
-    // #3: the deprecated macmon all_power row is gone from the Power page in
-    // both detail levels; CPU/GPU/ANE/System/RAM remain.
+    // #3: the duplicate all_power row is gone from the Power page in both
+    // detail levels; CPU/GPU/ANE/System/RAM remain.
     {
         __block BOOL hasAll = NO, hasRam = NO, hasAllMin = NO, hasRamMin = NO;
         [self showPage:9];
@@ -10018,6 +10102,32 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
         check(@"update window and manual check action work", winOK && codeOK);
     }
 
+    {
+        NSDictionary *compact = @{
+            @"app": @{ @"paused": @NO, @"uptime": @123u, @"sleep_seconds": @5u },
+            @"cpu": @{ @"usage": @15.0, @"history": @[@10.0, @15.0] },
+            @"memory": @{ @"percent": @42.0, @"history": @[@40.0, @42.0] },
+            @"network": @{ @"rx_bps": @1024.0, @"tx_bps": @2048.0 },
+            @"disk": @{ @"total": @1000u, @"available": @250u },
+            @"gpu": @{ @"available": @YES, @"device_util": @12.0, @"history": @[@12.0] },
+            @"battery": @{ @"present": @NO, @"percent": @0u },
+            @"sensors": @{ @"temps": @[] },
+            @"power": @{ @"available": @NO, @"status_key": @"power.unavailable", @"chip_mw": @0.0, @"source": @"" },
+            @"fired": @[],
+            @"update": @{},
+        };
+        NSDictionary *savedStatus = _statusSnapshot;
+        BOOL savedPaused = _paused;
+        [self applyStatusSnapshot:compact];
+        BOOL statusOK = _statusSnapshot != nil && [_lastStatusTitle containsString:@"CPU"] &&
+            [_lastStatusTitle containsString:PZFormatPercent(15.0)] &&
+            [_lastStatusTitle containsString:PZFormatPercent(42.0)];
+        _statusSnapshot = savedStatus;
+        _paused = savedPaused;
+        [self updateStatusItem];
+        check(@"compact status snapshot drives the menu bar", statusOK);
+    }
+
     printf("SELFTEST RESULT pass=%d fail=%d\n", pass, fail);
     fflush(stdout);
     _exit(fail == 0 ? 0 : 1);
@@ -10043,7 +10153,7 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
         _exit(0);
     }
     NSTimeInterval deadline = [NSDate timeIntervalSinceReferenceDate] + timeout;
-    while (!_stopped && _pendingAction == 0) {
+    while (!_stopped && _pendingAction == 0 && !_surfaceDirty) {
         if (pz_terminate_requested) {
             pz_terminate_requested = 0;
             return (int)((1u << 8) | 2u);
@@ -10059,9 +10169,16 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
         pz_terminate_requested = 0;
         return (int)((1u << 8) | 2u);
     }
-    int action = _pendingAction;
-    _pendingAction = 0;
-    return action;
+    if (_pendingAction != 0) {
+        int action = _pendingAction;
+        _pendingAction = 0;
+        return action;
+    }
+    if (_surfaceDirty) {
+        _surfaceDirty = NO;
+        return (int)((1u << 8) | 11u);
+    }
+    return 0;
 }
 
 - (void)shutdown {
@@ -10113,6 +10230,27 @@ int prism_ui_set_snapshot(uint64_t handle, const char *json, size_t length) {
         if (![parsed isKindOfClass:NSDictionary.class]) return -1;
         [controller applySnapshot:(NSDictionary *)parsed];
         return 0;
+    }
+}
+
+int prism_ui_set_status(uint64_t handle, const char *json, size_t length) {
+    if (handle == 0 || json == NULL || length == 0) return -1;
+    @autoreleasepool {
+        PrismUiController *controller = (__bridge PrismUiController *)(void *)(uintptr_t)handle;
+        NSData *data = [NSData dataWithBytes:json length:length];
+        NSError *error = nil;
+        id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:&error];
+        if (![parsed isKindOfClass:NSDictionary.class]) return -1;
+        [controller applyStatusSnapshot:(NSDictionary *)parsed];
+        return 0;
+    }
+}
+
+uint32_t prism_ui_state(uint64_t handle) {
+    if (handle == 0) return 0u;
+    @autoreleasepool {
+        PrismUiController *controller = (__bridge PrismUiController *)(void *)(uintptr_t)handle;
+        return [controller surfaceState];
     }
 }
 

@@ -17,6 +17,23 @@ pub const ACTION_REFRESH: u64 = 7u64
 pub const ACTION_PAUSE: u64 = 8u64
 pub const ACTION_WEATHER_REFRESH: u64 = 9u64
 pub const ACTION_UPDATE_CHECK: u64 = 10u64
+pub const ACTION_STATE_CHANGED: u64 = 11u64
+
+/// Bit layout of `UiSys.state(handle)` (native side knows the live surfaces).
+pub const UI_STATE_PANEL: u32 = 1u32
+pub const UI_STATE_HOVER: u32 = 2u32
+pub const UI_STATE_BATTERY_REPORT: u32 = 4u32
+pub const UI_STATE_FORCE_FULL: u32 = 1u32 << 18u32
+pub const UI_STATE_MENUBAR_SHIFT: u32 = 8u32
+pub const UI_STATE_MENUBAR_MASK: u32 = 0xFFu32 << 8u32
+
+pub fn ui_state_full(state: u32) -> bool {
+    (state & (UI_STATE_PANEL | UI_STATE_HOVER | UI_STATE_BATTERY_REPORT | UI_STATE_FORCE_FULL)) != 0u32
+}
+
+pub fn ui_state_menubar(state: u32) -> u32 {
+    (state & UI_STATE_MENUBAR_MASK) >> UI_STATE_MENUBAR_SHIFT
+}
 
 @derive(Copy, std.Eq)
 pub enum FanPreset { Auto, Quiet, Balanced, Max }
@@ -112,4 +129,13 @@ test "decodes native action codes" {
     assert decode_action(258) == (0u64, 2u64)
     assert decode_action(((2u64 << 8u64) | 5u64).to_i32()) == (1u64, 5u64)
     assert decode_action(((3u64 << 8u64) | 4u64).to_i32()) == (2u64, 4u64)
+}
+
+test "surface state selects full collection or compact menu bar" {
+    assert !ui_state_full((0xABu32 << 8u32) | (1u32 << 16u32) | (1u32 << 17u32))
+    assert ui_state_full(UI_STATE_PANEL)
+    assert ui_state_full(UI_STATE_HOVER)
+    assert ui_state_full(UI_STATE_BATTERY_REPORT)
+    assert ui_state_full(UI_STATE_FORCE_FULL)
+    assert ui_state_menubar((0xABu32 << 8u32) | 0xFFu32) == 0xABu32
 }

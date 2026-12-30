@@ -11,13 +11,13 @@
   <meta property="og:title" content="Prism features — everything Prism knows about your Mac">
   <meta property="og:description" content="13 instrument panels, grouped temperature sensors, battery report, UPS power, volumes, network interfaces, alerts, weather and clock.">
   <meta property="og:url" content="https://rbalage.github.io/prism/features.html">
-  <meta property="og:image" content="https://rbalage.github.io/prism/assets/og.png?v=9">
+  <meta property="og:image" content="https://rbalage.github.io/prism/assets/og.png?v=10">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
   <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-64.png">
   <link rel="apple-touch-icon" href="assets/prism-icon.png">
   <link rel="preload" href="fonts/instrument-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="site.css?v=9">
+  <link rel="stylesheet" href="site.css?v=10">
   <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
@@ -56,7 +56,7 @@
     <nav class="nav" aria-label="Main">
       <a class="brand" href="index.html">
         <img src="assets/prism-icon.png" width="30" height="30" alt="">
-        <span>Prism</span><em>1.6.0</em>
+        <span>Prism</span><em>1.7.0</em>
       </a>
       <div class="nav-links">
         <a href="index.html">Product</a>
@@ -73,7 +73,7 @@
         <a class="btn btn-glass btn-sm nav-github" href="https://github.com/rbalage/prism" target="_blank" rel="noopener noreferrer" aria-label="Prism on GitHub">
           <svg class="icon-fill" width="16" height="16" aria-hidden="true"><use href="#i-github"/></svg>
         </a>
-        <a class="btn btn-primary btn-sm" href="https://github.com/rbalage/prism/releases/download/v1.6.0/Prism-1.6.0.zip">
+        <a class="btn btn-primary btn-sm" href="https://github.com/rbalage/prism/releases/download/v1.7.0/Prism-1.7.0.zip">
           <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download</span>
         </a>
       </div>
@@ -87,7 +87,7 @@
         <h1 id="tour-title">Everything Prism knows about your Mac.</h1>
         <p class="lead">Thirteen panels, one quiet menu bar capsule and a core that stays out of the way. Here is the whole instrument, grouped the way you use it.</p>
         <div class="actions">
-          <a class="btn btn-primary" href="https://github.com/rbalage/prism/releases/download/v1.6.0/Prism-1.6.0.zip">
+          <a class="btn btn-primary" href="https://github.com/rbalage/prism/releases/download/v1.7.0/Prism-1.7.0.zip">
             <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download for macOS</span>
           </a>
           <a class="btn btn-glass" href="#panels">Jump to the panels <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
@@ -328,7 +328,7 @@
               <div class="panel-info">
                 <div class="panel-info-head"><span class="p-ico"><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg></span><h3>Power</h3></div>
                 <p>Chip, CPU, GPU, ANE, System, All and RAM power, P/E/GPU clocks and activity, 60-second history and a UPS card when attached.</p>
-                <div class="panel-tags"><span>macmon bundled</span><span>UPS</span></div>
+                <div class="panel-tags"><span>Native IOReport</span><span>UPS</span></div>
               </div>
             </article>
             <article class="panel-card" id="panel-weather" data-reveal>
@@ -430,12 +430,12 @@
                 <li><b>Charge &amp; health:</b> charge now in mAh, full-charge and design capacity, cycle count, design cycle count, condition and health rating.</li>
                 <li><b>Electrical:</b> voltage, current, signed power, temperature, time remaining / to full, state, power source and energy mode.</li>
                 <li><b>Identity &amp; charger:</b> serial, manufacture date and age, battery controller, plus adapter name, wattage, output and connection state.</li>
-                <li><b>Power page:</b> chip, CPU, GPU, ANE, System and RAM power from bundled macmon 0.13.0 with P/E/GPU clocks and activity; SMC rails as fallback, no Homebrew needed.</li>
+                <li><b>Power page:</b> chip, CPU, GPU, ANE, System and RAM power, P/E/GPU clocks and CPU/GPU activity read in-process through IOReport (macOS 27 AppleCLPC + Energy Model) with SMC rails as fallback — no bundled binary, no child process, no Homebrew needed.</li>
                 <li><b>UPS card:</b> name, line voltage, charge bar, On AC / Charging / On battery state, runtime, current and the Mac’s DC-in and adapter readings.</li>
               </ul>
               <div class="pill-row">
                 <span class="pill"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Live report</span>
-                <span class="pill"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>macmon 0.13.0</span>
+                <span class="pill"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Native IOReport</span>
                 <span class="pill"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>IOPowerSources UPS</span>
                 <span class="pill"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Missing fields show —</span>
               </div>
@@ -623,18 +623,18 @@
             <article class="craft-card" data-reveal>
               <div class="ico-badge"><svg class="icon" aria-hidden="true"><use href="#i-cpu"/></svg></div>
               <h3>Universal &amp; light</h3>
-              <p>One arm64 + x86_64 binary for macOS 15+, ~2.1% idle CPU and ~110 MB memory on an M4 Max, with cached network/process collection and macmon bundled for Apple Silicon.</p>
+              <p>One arm64 + x86_64 binary for macOS 15+, ~1.5% combined idle CPU and ~55 MB physical footprint (~110 MB RSS) on an M4 Max, with compact closed-panel snapshots, cached network/process collection and native IOReport power sampling — no child process.</p>
             </article>
             <article class="craft-card" data-reveal>
               <div class="ico-badge"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg></div>
               <h3>Verified every change</h3>
-              <p>47 Blood unit tests and 39 native self-check items run on both arm64 and x86_64, covering UI, collectors, pages, themes and update flow.</p>
+              <p>48 Blood unit tests and 41 native self-check items run on both arm64 and x86_64, covering UI, collectors, compact status/surface state, native power decode/fallback, pages, themes and update flow.</p>
             </article>
           </div>
           <div class="verify-strip" data-reveal aria-label="Project facts">
-            <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>47 Blood tests</span>
-            <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>39 native self-checks × 2 slices</span>
-            <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>2.1% idle CPU</span>
+            <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>48 Blood tests</span>
+            <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>41 native self-checks × 2 slices</span>
+            <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>1.5% idle CPU</span>
             <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>1 Hz snapshot</span>
             <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>EN / HU</span>
             <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>MIT licensed</span>
@@ -644,10 +644,10 @@
         <section class="closing feature-cta" aria-labelledby="f-cta-title" data-reveal>
           <div>
             <h2 id="f-cta-title">Ready to look closer?</h2>
-            <p>Download Prism 1.6.0 for macOS 15 or later — universal, free and open source.</p>
+            <p>Download Prism 1.7.0 for macOS 15 or later — universal, free and open source.</p>
           </div>
           <div class="closing-actions">
-            <a class="btn btn-mint" href="https://github.com/rbalage/prism/releases/download/v1.6.0/Prism-1.6.0.zip">
+            <a class="btn btn-mint" href="https://github.com/rbalage/prism/releases/download/v1.7.0/Prism-1.7.0.zip">
               <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download for macOS</span>
             </a>
             <a class="btn btn-night-glass" href="index.html">Back to product page <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
@@ -685,12 +685,12 @@
         </div>
       </div>
       <div class="footer-base">
-        <p>Independent project. Inspired by the density of classic macOS system monitors; not affiliated with or endorsed by Bjango. Instrument Sans and JetBrains Mono are used under the SIL Open Font License. macmon is bundled under the MIT license.</p>
-        <span class="mono">Prism 1.6.0 · 2026</span>
+        <p>Independent project. Inspired by the density of classic macOS system monitors; not affiliated with or endorsed by Bjango. Instrument Sans and JetBrains Mono are used under the SIL Open Font License. The IOReport CLPC table is derived from macmon under the MIT license.</p>
+        <span class="mono">Prism 1.7.0 · 2026</span>
       </div>
     </div>
   </footer>
 
-  <script src="site.js?v=9" defer></script>
+  <script src="site.js?v=10" defer></script>
 </body>
 </html>

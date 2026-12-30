@@ -396,7 +396,7 @@ pub fn build_snapshot(
         }
         .None => (),
     }
-    // Direct SMC temperatures take priority over macmon's two die averages.
+    // Direct SMC temperatures take priority over IOReport temperature readings.
     if smc_thermal.available {
         let direct: Vec<TempSnapshot> = []
         if smc_thermal.cpu_avg > -100.0f32 {
@@ -561,6 +561,168 @@ pub fn build_snapshot(
     }
 }
 
+@derive(std.Json)
+pub struct StatusApp {
+    pub paused: bool = false,
+    pub uptime: u64 = 0u64,
+    pub sleep_seconds: u64 = 0u64,
+}
+
+@derive(std.Json)
+pub struct StatusCpu {
+    pub usage: f64 = 0.0,
+    pub history: Vec<f64> = [],
+}
+
+@derive(std.Json)
+pub struct StatusMemory {
+    pub percent: f64 = 0.0,
+    pub history: Vec<f64> = [],
+}
+
+@derive(std.Json)
+pub struct StatusNetwork {
+    pub rx_bps: f64 = 0.0,
+    pub tx_bps: f64 = 0.0,
+}
+
+@derive(std.Json)
+pub struct StatusDisk {
+    pub total: u64 = 0u64,
+    pub available: u64 = 0u64,
+}
+
+@derive(std.Json)
+pub struct StatusGpu {
+    pub available: bool = false,
+    pub device_util: f64 = 0.0,
+    pub history: Vec<f64> = [],
+}
+
+@derive(std.Json)
+pub struct StatusBattery {
+    pub present: bool = false,
+    pub percent: u8 = 0u8,
+}
+
+@derive(std.Json)
+pub struct StatusSensors {
+    pub temps: Vec<TempSnapshot> = [],
+}
+
+@derive(std.Json)
+pub struct StatusPower {
+    pub available: bool = false,
+    pub status_key: str = "",
+    pub chip_mw: f64 = 0.0,
+    pub source: str = "",
+}
+
+/// Tiny snapshot for the menu bar only. Keeps the 1 Hz path cheap while the
+/// panel, hover card and battery report are closed; the panel gets a full
+/// snapshot immediately when opened.
+@derive(std.Json)
+pub struct StatusSnapshot {
+    pub app: StatusApp,
+    pub cpu: StatusCpu,
+    pub memory: StatusMemory,
+    pub network: StatusNetwork,
+    pub disk: StatusDisk,
+    pub gpu: StatusGpu,
+    pub battery: StatusBattery,
+    pub sensors: StatusSensors,
+    pub power: StatusPower,
+    pub fired: Vec<FiredAlert>,
+    pub update: UpdateData,
+}
+
+fn status_history_tail(h: History, max: u64) -> Vec<f64> {
+    let n: u64 = h.values.len()
+    let start: u64 = if n > max { n - max } else { 0u64 }
+    let out: Vec<f64> = Vec.with_capacity(n - start)
+    for i in start..n { out.push(h.values[i].to_f64()) }
+    out
+}
+
+pub fn build_status_snapshot(
+    sys: SystemData, gpu: GpuData, battery: BatteryData, power: Option<PowerSample>,
+    power_source: str, power_status_key: str, smc_thermal: SmcThermal,
+    h: Histories, paused: bool, fired: Vec<RuleEvent>, update: UpdateData,
+) -> StatusSnapshot {
+    let temps: Vec<TempSnapshot> = []
+    if smc_thermal.available {
+        if smc_thermal.cpu_avg > -100.0f32 {
+            temps.push(TempSnapshot { label: "cpu".clone(), celsius: smc_thermal.cpu_avg.to_f64(), kind: "cpu".clone(), index: 0u32 })
+        }
+        if smc_thermal.gpu_avg > -100.0f32 {
+            temps.push(TempSnapshot { label: "gpu".clone(), celsius: smc_thermal.gpu_avg.to_f64(), kind: "gpu".clone(), index: 0u32 })
+        }
+    } else {
+        match power.clone() {
+            .Some(p) => {
+                for t in p.temperatures.clone() {
+                    temps.push(TempSnapshot { label: t.label.clone(), celsius: t.value, kind: t.label.clone(), index: 0u32 })
+                }
+            }
+            .None => (),
+        }
+    }
+    let chip_mw: f64 = 0.0
+    match power.clone() {
+        .Some(p) => chip_mw = p.combined_power_mw ?? 0.0,
+        .None => (),
+    }
+    let fired_rows: Vec<FiredAlert> = []
+    for f in fired.clone() { fired_rows.push(FiredAlert { kind: f.kind, value: f.value }) }
+    let mem_pct: f64 = (sys.mem_used_percent().to_f64() * 10.0 + 0.5).to_u64().to_f64() / 10.0
+    let cpu_usage_pct: f64 = (sys.cpu.global.to_f64() * 10.0 + 0.5).to_u64().to_f64() / 10.0
+    StatusSnapshot {
+        app: StatusApp { paused, uptime: sys.host.uptime, sleep_seconds: sys.host.sleep_seconds },
+        cpu: StatusCpu { usage: cpu_usage_pct, history: status_history_tail(h.cpu, 15u64) },
+        memory: StatusMemory { percent: mem_pct, history: status_history_tail(h.mem, 15u64) },
+        network: StatusNetwork { rx_bps: sys.net_rx_bps, tx_bps: sys.net_tx_bps },
+        disk: StatusDisk { total: sys.disk_total, available: sys.disk_available },
+        gpu: StatusGpu { available: gpu.available, device_util: gpu.device_util.to_f64(), history: status_history_tail(h.gpu, 15u64) },
+        battery: StatusBattery { present: battery.present, percent: battery.percent },
+        sensors: StatusSensors { temps },
+        power: StatusPower {
+            available: power is .Some(_) && chip_mw > 0.0,
+            status_key: power_status_key.clone(),
+            chip_mw, source: power_source.clone(),
+        },
+        fired: fired_rows,
+        update: update.clone(),
+    }
+}
+
+test "status snapshot is compact and carries menu bar fields" {
+    let sys: SystemData = SystemData {
+        host: HostInfo { uptime: 123u64, sleep_seconds: 5u64 },
+        cpu: CpuInfo { global: 12.5 },
+        mem: MemInfo { total: 100u64, used: 50u64 },
+        disk_total: 1000u64, disk_available: 250u64,
+        net_rx_bps: 1024.0, net_tx_bps: 2048.0,
+    }
+    let h: Histories = Histories.new()
+    for i in 0..20 {
+        h.cpu.push(i.to_f32())
+        h.mem.push(50.0f32)
+    }
+    let gpu: GpuData = GpuData { available: true, device_util: 42.0 }
+    let batt: BatteryData = BatteryData { present: true, percent: 80u8 }
+    let power: PowerSample = PowerSample { combined_power_mw: .Some(12000.0) }
+    let smc: SmcThermal = SmcThermal { available: true, cpu_avg: 55.0f32, gpu_avg: 45.0f32 }
+    let status: StatusSnapshot = build_status_snapshot(
+        sys, gpu, batt, .Some(power), "ioreport".clone(), "power.ok".clone(), smc, h, false, [], UpdateData {},
+    )
+    let text: str = std.json.encode(status)
+    assert text.contains("\"usage\":12.5")
+    assert text.contains("\"percent\":80")
+    assert text.contains("\"chip_mw\":12000")
+    assert text.contains("\"history\":[")
+    assert !text.contains("\"cores\":")
+}
+
 test "battery history keeps charge states aligned" {
     let h: Histories = Histories.new()
     h.push_battery(BatteryData { present: true, percent: 48u8, on_ac: false, charging: false })
@@ -590,7 +752,7 @@ test "snapshot encodes to json with every section" {
         "".clone(), SmcThermal {}, SmcPower {}, [],
         [DriveTemp { name: "Samsung Portable SSD T5".clone(), celsius: 27.0f32 }],
         [NvmeHealth { name: "APPLE SSD AP0512Z".clone(), internal: true, used_pct: 3i32, spare: 100i32, spare_threshold: 99i32, critical: 0i32, written: 12400000000000u64, read: 4800000000000u64 }], [], false,
-        "fan.unsupported".clone(), false, "macmon.missing".clone(),
+        "fan.unsupported".clone(), false, "power.unavailable".clone(),
         WeatherData {}, "smart.verified".clone(), [], [], [], "203.0.113.5".clone(), 12.5, "net.online".clone(),
         [NetInterface { name: "Wi-Fi".clone(), bsd: "en0".clone(), kind: 1i32, ipv4: "192.168.1.20".clone(), ipv6: "".clone() }],
         h, false,

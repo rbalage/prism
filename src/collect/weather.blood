@@ -1,5 +1,5 @@
 /// Optional weather (Open-Meteo, no API key) and astronomy helpers. The network
-/// fetch is a short-lived non-blocking `curl` child, like the macmon probe, so a
+/// fetch is a short-lived non-blocking `curl` child, so the
 /// slow or missing network can never stall the UI loop.
 namespace prism
 

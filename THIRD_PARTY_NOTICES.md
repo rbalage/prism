@@ -1,3 +1,12 @@
+# Third-party notices
+
+## macmon (CLPC energy report IDs and IOReport sampling approach)
+
+The in-process IOReport power sampler (`src/mac/power_shim.c`) ports the
+macOS 27 AppleCLPC report table and channel-selection approach from
+[macmon](https://github.com/vladkens/macmon) v0.13.0. The macmon executable is
+no longer bundled; only the derived C logic remains.
+
 MIT License
 
 Copyright (c) 2024 vladkens

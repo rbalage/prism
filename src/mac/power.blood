@@ -1,0 +1,11 @@
+/// In-process IOReport power/clock/activity sampler (`power_shim.c`).
+namespace prism
+
+pub shareable extern service PowerSys {
+    @target(os: "macos")
+    priv fn open() -> i32 = "prism_power_open";
+    @target(os: "macos")
+    priv fn sample(@ptr mut out: [f32], max_values: i32) -> i32 = "prism_power_sample";
+    @target(os: "macos")
+    priv fn close() -> () = "prism_power_close";
+}

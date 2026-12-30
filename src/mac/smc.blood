@@ -45,7 +45,7 @@ pub struct SmcPower {
     pub heat_w: f32 = 0.0f32,
 }
 
-/// Direct SMC temperatures (no macmon): CPU average from Tp/Te keys, GPU
+/// Direct SMC temperatures: CPU average from Tp/Te keys, GPU
 /// average from Tg keys, the hottest reading and up to 9 individual sensors.
 pub fn smc_read_thermal(handle: u32) -> SmcThermal needs { SmcSys } {
     let empty: SmcThermal = SmcThermal {}

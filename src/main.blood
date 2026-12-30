@@ -28,7 +28,7 @@ priv fn read_fans(handle: u32) -> Vec<FanReading> needs { SmcSys } {
     fans
 }
 
-/// Fallback power sample from direct SMC readings when macmon is missing.
+/// Fallback power sample from direct SMC readings when IOReport is unavailable.
 priv fn smc_fallback_power(thermal: SmcThermal, smc: SmcPower) -> Option<PowerSample> {
     if !smc.available && thermal.cpu_avg <= -100.0f32 && thermal.gpu_avg <= -100.0f32 {
         return .None
@@ -72,7 +72,7 @@ priv fn smc_temp_snapshots(rows: Vec<SmcTempRow>) -> Vec<TempSnapshot> {
 
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock } {
     provide {
-        MacSys, HostStats, procs.SystemProcs, UiSys, SmcSys, std.sys.SystemFs, std.sys.SystemProcess,
+        MacSys, HostStats, procs.SystemProcs, UiSys, SmcSys, PowerSys, std.sys.SystemFs, std.sys.SystemProcess,
         std.sys.Clock.Live, std.sys.SystemEnv, std.sys.SystemStdio,
     } {
         let bar: u64 = UiSys.open("Prism")
@@ -86,7 +86,10 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
         collector.set_processes_enabled(true)
         collector.set_process_interval(10_000_000_000u64)
         let hist: Histories = Histories.new()
-        let probe: PowerProbe = PowerProbe.new()
+        let power_sampler: PowerSampler = PowerSampler.new()
+        let power_started_ns: u64 = std.sys.Clock.now()
+        let power_next_ns: u64 = power_started_ns.saturating_add(1_000_000_000u64)
+        let last_power_sample_ns: u64 = 0u64
         let weather_probe: WeatherProbe = WeatherProbe.new()
         let smart_probe: SmartProbe = SmartProbe.new()
         let net_probe: NetProbe = NetProbe.new()
@@ -126,12 +129,33 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
         let smc_last_ns: u64 = 0u64
         let power: Option<PowerSample> = .None
         let fan_touched: bool = false
-        let power_pushed_ns: u64 = 0u64
+        let power_status_seen: str = "".clone()
         let dirty: bool = true
+        let full_mode: bool = false
+        let last_ui_state: u32 = 0u32
+        let sent_full_once: bool = false
 
         while state.running {
             let now: u64 = std.sys.Clock.now()
             let now_unix: u64 = std.sys.Clock.wall().ns.to_u64() / 1_000_000_000u64
+            let ui_state: u32 = UiSys.state(bar)
+            let menubar_mask: u32 = ui_state_menubar(ui_state)
+            let next_full: bool = ui_state_full(ui_state)
+            if ui_state != last_ui_state {
+                last_ui_state = ui_state
+                if next_full && !full_mode {
+                    // Refresh the page-only data immediately when the user opens the
+                    // panel, hover card or battery report.
+                    smc_last_ns = 0u64
+                    state.last_battery_ns = 0u64
+                    state.last_fan_ns = 0u64
+                    if last_power_sample_ns == 0u64 || now >= last_power_sample_ns.saturating_add(2_000_000_000u64) {
+                        power_next_ns = now
+                    }
+                }
+                full_mode = next_full
+                dirty = true
+            }
             if HostStats.updates_auto_enabled() != 0i32 && !update_probe.pending && update_probe.last_done_ns == 0u64 {
                 let last_check: i64 = HostStats.updates_last_check()
                 if last_check <= 0i64 || now_unix.to_i64() - last_check >= 86400i64 {
@@ -185,15 +209,17 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                     state.last_sensor_ns = now
                     gpu = next_gpu
                     hist.push_gpu(gpu.clone())
-                    let smc_retry: bool = smc_missing_core_temps(smc_temp_rows.clone(), sys.host.p_cores, sys.host.e_cores) &&
+                    let smc_retry: bool = full_mode && smc_missing_core_temps(smc_temp_rows.clone(), sys.host.p_cores, sys.host.e_cores) &&
                         now >= smc_last_ns.saturating_add(1_000_000_000u64)
                     if smc_last_ns == 0u64 || now >= smc_last_ns.saturating_add(10_000_000_000u64) || smc_retry {
                         smc_last_ns = now
                         smc_thermal = smc_read_thermal(smc)
                         smc_power = smc_read_power(smc)
-                        let fresh_rows: Vec<TempSnapshot> = smc_temp_snapshots(smc_read_temperature_rows(
-                            smc, sys.host.cpu_brand.clone(), smc_thermal.cpu_avg, smc_thermal.gpu_avg))
-                        smc_temp_rows = smc_merge_temperature_rows(smc_temp_rows.clone(), fresh_rows)
+                        if full_mode {
+                            let fresh_rows: Vec<TempSnapshot> = smc_temp_snapshots(smc_read_temperature_rows(
+                                smc, sys.host.cpu_brand.clone(), smc_thermal.cpu_avg, smc_thermal.gpu_avg))
+                            smc_temp_rows = smc_merge_temperature_rows(smc_temp_rows.clone(), fresh_rows)
+                        }
                     }
                     dirty = true
                 }
@@ -201,13 +227,15 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                     let next_battery: BatteryData = battery_sample()
                     state.last_battery_ns = now
                     battery = next_battery
-                    ups = ups_sample()
-                    ifaces = net_interfaces()
-                    drive_temps_list = drive_temps()
-                    nvme_list = nvme_drives()
+                    if full_mode {
+                        ups = ups_sample()
+                        ifaces = net_interfaces()
+                        drive_temps_list = drive_temps()
+                        nvme_list = nvme_drives()
+                    }
                     dirty = true
                 }
-                if refresh_due(now, state.last_fan_ns, FAN_INTERVAL_NS) {
+                if full_mode && refresh_due(now, state.last_fan_ns, FAN_INTERVAL_NS) {
                     let next_fans: Vec<FanReading> = read_fans(smc)
                     state.last_fan_ns = now
                     fans = next_fans
@@ -216,39 +244,56 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                     }
                     dirty = true
                 }
-                if refresh_due(now, state.last_power_ns, POWER_INTERVAL_NS) {
+                if now >= power_next_ns {
                     state.last_power_ns = now
-                    probe.start_job(now)
-                    dirty = true
+                    let next_power: Option<PowerSample> = power_sampler.poll(smc_power.clone())
+                    match next_power {
+                        .Some(s) => {
+                            power = .Some(s)
+                            last_power_sample_ns = now
+                            power_next_ns = now.saturating_add(POWER_INTERVAL_NS)
+                            dirty = true
+                        }
+                        .None => {
+                            let delay: u64 = if power_sampler.available && !power_sampler.have_sample {
+                                500_000_000u64
+                            } else {
+                                POWER_INTERVAL_NS
+                            }
+                            power_next_ns = now.saturating_add(delay)
+                        }
+                    }
+                    if power_sampler.status_key != power_status_seen {
+                        power_status_seen = power_sampler.status_key.clone()
+                        dirty = true
+                    }
                 }
                 // Pages hidden in Settings → Pages skip their external network probes.
                 // Bit 10 = Weather, bit 5 = Network (see PZTabKeys).
                 let hidden: u64 = pages_hidden_mask()
-                if (hidden & (1u64 << 10u64)) == 0u64 && (weather_last_ns == 0u64 || now >= weather_last_ns.saturating_add(600_000_000_000u64)) {
+                if (hidden & (1u64 << 10u64)) == 0u64 && (weather_last_ns == 0u64 ||
+                    (full_mode && now >= weather_last_ns.saturating_add(600_000_000_000u64))) {
                     weather_last_ns = now
                     weather_probe.start_job(now)
                     dirty = true
                 }
-                if (hidden & (1u64 << 4u64)) == 0u64 && (smart_last_ns == 0u64 || now >= smart_last_ns.saturating_add(300_000_000_000u64)) {
+                if (hidden & (1u64 << 4u64)) == 0u64 && (smart_last_ns == 0u64 ||
+                    (full_mode && now >= smart_last_ns.saturating_add(300_000_000_000u64))) {
                     smart_last_ns = now
                     smart_probe.start_job(now)
                 }
-                if (hidden & (1u64 << 7u64)) == 0u64 && (bt_last_ns == 0u64 || now >= bt_last_ns.saturating_add(30_000_000_000u64)) {
+                if (hidden & (1u64 << 7u64)) == 0u64 && (bt_last_ns == 0u64 ||
+                    (full_mode && now >= bt_last_ns.saturating_add(30_000_000_000u64))) {
                     bt_last_ns = now
                     bt = bluetooth_devices()
                     dirty = true
                 }
-                if (hidden & (1u64 << 5u64)) == 0u64 && (net_last_ns == 0u64 || now >= net_last_ns.saturating_add(300_000_000_000u64)) {
+                if (hidden & (1u64 << 5u64)) == 0u64 && (net_last_ns == 0u64 ||
+                    (full_mode && now >= net_last_ns.saturating_add(300_000_000_000u64))) {
                     net_last_ns = now
                     net_probe.start_job(now)
                     dirty = true
                 }
-            }
-            probe.poll(now)
-            if probe.last_ok_ns != power_pushed_ns && probe.last_ok_ns != 0u64 {
-                power_pushed_ns = probe.last_ok_ns
-                power = probe.sample.clone()
-                dirty = true
             }
             weather_probe.poll(now, now_unix)
             smart_probe.poll(now)
@@ -278,31 +323,43 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                 dirty = true
             }
             if dirty {
-                let power_source: str = if power is .Some(_) { "macmon".clone() }
+                let power_source: str = if power is .Some(_) { "ioreport".clone() }
                     else if smc_power.available || smc_thermal.available { "smc".clone() } else { "".clone() }
                 let snapshot_power: Option<PowerSample> = match power.clone() {
                     .Some(p) => .Some(p),
                     .None => smc_fallback_power(smc_thermal.clone(), smc_power.clone()),
                 }
-                let snap: UiSnapshot = build_snapshot(
-                    sys.clone(), gpu.clone(), snapshot_power, battery.clone(),
-                    ups.clone(),
-                    power_source, smc_thermal.clone(), smc_power.clone(), smc_temp_rows.clone(),
-                    drive_temps_list.clone(), nvme_list.clone(),
-                    fans.clone(), smc != 0u32, fan_key.clone(), fan_can_control,
-                    probe.status_key.clone(), weather_probe.data.clone(), smart_key.clone(), bt.clone(),
-                    rule_rows.clone(), fired_alerts.clone(),
-                    net_probe.public_ip.clone(), net_probe.ping_ms, net_probe.status_key.clone(),
-                    ifaces.clone(),
-                    hist.clone(), state.paused, update_probe.data.clone(),
-                )
-                let json: str = std.json.encode(snap)
-                let _ = UiSys.set_snapshot(bar, json)
+                if full_mode || !sent_full_once {
+                    let snap: UiSnapshot = build_snapshot(
+                        sys.clone(), gpu.clone(), snapshot_power, battery.clone(),
+                        ups.clone(),
+                        power_source, smc_thermal.clone(), smc_power.clone(), smc_temp_rows.clone(),
+                        drive_temps_list.clone(), nvme_list.clone(),
+                        fans.clone(), smc != 0u32, fan_key.clone(), fan_can_control,
+                        power_sampler.status_key.clone(), weather_probe.data.clone(), smart_key.clone(), bt.clone(),
+                        rule_rows.clone(), fired_alerts.clone(),
+                        net_probe.public_ip.clone(), net_probe.ping_ms, net_probe.status_key.clone(),
+                        ifaces.clone(),
+                        hist.clone(), state.paused, update_probe.data.clone(),
+                    )
+                    let json: str = std.json.encode(snap)
+                    let _ = UiSys.set_snapshot(bar, json)
+                    sent_full_once = true
+                } else {
+                    let status: StatusSnapshot = build_status_snapshot(
+                        sys.clone(), gpu.clone(), battery.clone(), snapshot_power,
+                        power_source, power_sampler.status_key.clone(), smc_thermal.clone(),
+                        hist.clone(), state.paused, fired_alerts.clone(), update_probe.data.clone(),
+                    )
+                    let json: str = std.json.encode(status)
+                    let _ = UiSys.set_status(bar, json)
+                }
                 fired_alerts = []
                 dirty = false
             }
 
-            let raw: i32 = UiSys.pump(bar, 1000)
+            let pump_timeout: i32 = if state.paused { 60000i32 } else { 1000i32 }
+            let raw: i32 = UiSys.pump(bar, pump_timeout)
             if raw < 0 { state.running = false; break }
             let (widget, action): (u64, u64) = decode_action(raw)
             if action == ACTION_QUIT { state.running = false }
@@ -314,6 +371,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                 state.last_system_ns = 0u64
                 state.last_sensor_ns = 0u64
                 state.last_power_ns = 0u64
+                power_next_ns = 0u64
                 state.last_battery_ns = 0u64
                 state.last_fan_ns = 0u64
                 weather_last_ns = 0u64
@@ -328,6 +386,9 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
             }
             if action == ACTION_UPDATE_CHECK {
                 update_probe.start_job(now, now_unix)
+                dirty = true
+            }
+            if action == ACTION_STATE_CHANGED {
                 dirty = true
             }
             match fan_preset_for_action(action) {
@@ -367,7 +428,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
             }
             SmcSys.close(smc)
         }
-        probe.stop()
+        PowerSys.close()
         weather_probe.stop()
         smart_probe.stop()
         net_probe.stop()

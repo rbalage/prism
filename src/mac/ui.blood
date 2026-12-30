@@ -8,6 +8,10 @@ pub shareable extern service UiSys {
     @target(os: "macos")
     priv fn set_snapshot(handle: u64, json: [u8]) -> i32 = "prism_ui_set_snapshot";
     @target(os: "macos")
+    priv fn set_status(handle: u64, json: [u8]) -> i32 = "prism_ui_set_status";
+    @target(os: "macos")
+    priv fn state(handle: u64) -> u32 = "prism_ui_state";
+    @target(os: "macos")
     priv fn pump(handle: u64, timeout_ms: i32) -> i32 = "prism_ui_pump";
     @target(os: "macos")
     priv fn stop(handle: u64) -> i32 = "prism_ui_stop";
