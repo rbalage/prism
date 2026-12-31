@@ -77,7 +77,7 @@ A vektoros vágás a hybrid forrásból készül: `namespace` + `VECTOR_VERSION 
 cserével (lásd `prism-showcase-60s-vector.blood`). A `VECTOR_VERSION` ágak a 2. fejezet minden
 paneljét vektorban rajzolják (`v_overview_detail`, `v_overview_minimal`, `v_sensors_groups`,
 `v_fan_card`, `v_battery_report`, `v_power_page`, `v_disk_page`, `v_network_page`, `v_rules_page`,
-`v_hovercard`), a hybrid vágás ugyanezeken a helyeken a valódi 1.7.1 screenshotokat használja.
+`v_hovercard`), a hybrid vágás ugyanezeken a helyeken a valódi 1.7.4 screenshotokat használja.
 
 ### Jelenetsor (30 ütem × 2,0 mp)
 
@@ -86,7 +86,7 @@ paneljét vektorban rajzolják (`v_overview_detail`, `v_overview_minimal`, `v_se
 | 0–2 | 1 | **See every side of your Mac.** | ikon, verzió-pirula `v1.7.4 · Native power · 1.44% idle CPU`, spectrum vonal, FREE · LIQUID GLASS · WRITTEN IN BLOOD |
 | 2–6 | 2–3 | **01 — OVERVIEW** | „Every side, at a glance.” + a valódi (hybrid) / vektoros (vector) 1.7.4 Overview panel, LIVE · 13 PANELS, 60-SAMPLE HISTORY, 8 CAPSULE MODULES, LIQUID GLASS calloutok, 13 panel neve |
 | 6–10 | 4–5 | **One capsule. Every vital.** (NEW IN 1.1) | 8 modul bekapcsol a menüsávban (CPU/MEM/DISK/NET/TEMP/GPU/BATT/PWR, sparkline-ok), hover → élő hover statistics card (valódi / vektoros), 8 modul-chip, 4 check, `150 ms · Liquid Glass` pirula |
-| 10–14 | 6–7 | **What's new since 1.0.** | 8 verzió-csomópontos release-sín (v1.1 → v1.7.1) rövid leírásokkal, alatta „Also new” sor (weather location, show/hide pages, update window & changelog, rule toggles) |
+| 10–14 | 6–7 | **What's new since 1.0.** | 8 verzió-csomópontos release-sín (v1.1 → v1.7.4) rövid leírásokkal, alatta „Also new” sor (fan slider, 1 Hz temps, energy mode, PWR total, weather location, show/hide pages, updates & changelog, rule toggles) |
 | 14–18 | 8–9 | **Four themes.** (NEW IN 1.2) | menüsáv Glass → OLED → Graphite → Bare váltással (1 mp-enként), 4 téma-kártya aktív kiemeléssel, kapszula-élő példa |
 | 18–22 | 10–11 | **Two detail levels. One window.** (NEW IN 1.1 · 1.5) | Detailed (valódi / vektoros 400×756) ↔ Minimal (400×600) crossfade, `180 ms settle`, show/hide any page, GitHub update window + changelog |
 | 22–26 | 12–13 | **Every sensor, sorted.** (NEW IN 1.3 · 1.5) | csoportosított, kinyitható érzékelőlista (CPU 16 avg 40°, Graphics 34°, Storage 2 avg 26°, Samsung Portable SSD T5 26°, Airflow 29°) + élő ventilátor-kártya (a valódi 1.7.4-es képen fan slider is van) Auto → Balanced → Max → Quiet → Auto, `Fan control is ready` |
@@ -94,9 +94,9 @@ paneljét vektorban rajzolják (`v_overview_detail`, `v_overview_minimal`, `v_se
 | 30–34 | 16–17 | **Every volume. Every interface.** (NEW IN 1.4 · 1.5 · 1.6) | Disk (volumes, NVMe HEALTH 100% life left · 10,7 TB written) + Network (rates, interfaces: Ethernet, Wi-Fi, Tailscale VPN) döntött panelek |
 | 34–38 | 18–19 | **Rules that think ahead.** (NEW IN 1.1) | Rules panel 5 szabállyal és egyenkénti checkboxszal (Temperature Off), CPU 11% → 94% riasztás, natív macOS értesítés |
 | 38–42 | 20–21 | **Every part of your Mac, covered.** | hybrid: 5 nagy valódi panel legyezős galériája (Overview, CPU, Sensors, Battery report, Power) feliratokkal; vector: 13 színes SF Symbol csempe (7+6) |
-| 42–46 | 22–23 | **Liquid Glass. Native AppKit.** | éjszakai üveg jelenet: sima (bandamentes) teal→indigo fénytér + letisztult, lit-rimű frosted glass kártya, vektoros Prism ikonnal (Prism 1.7.1, „Real refraction, specular rim and depth — not a flat blur.”, NSGlassEffectView chip), 4 check (universal, macOS 15+, 13 panels · 4 themes, Blood 0.0.25) |
-| 46–50 | 24–25 | **Written in Blood.** (NEW IN 1.6 · 1.7 · 1.7.1) | benchmark oszlopok 1.5.0 ~3,3% → 1.6.0 2,49% → 1.7.0 1,48% → 1.7.1 1,44%; 1,44% · 7,8 · ~55 MB · 0; −42% CPU / −66% wakeups; 52 Blood tests, 41 native self-checks, No Electron/WebView |
-| 50–54 | 26–27 | **Free. Open source. Local-first.** | óriás „Free.”, site closing szövegek, NO ACCOUNT · NO TELEMETRY · NO SUBSCRIPTION · NO UPSELL, chipek: MIT license · 1.9 MB download · v1.7.1 · No account needed |
+| 42–46 | 22–23 | **Liquid Glass. Native AppKit.** | éjszakai üveg jelenet: sima (bandamentes) teal→indigo fénytér + letisztult, lit-rimű frosted glass kártya, vektoros Prism ikonnal (Prism 1.7.4, „Real refraction, specular rim and depth — not a flat blur.”, NSGlassEffectView chip), 4 check (universal, macOS 15+, 13 panels · 4 themes, Blood 0.0.25) |
+| 46–50 | 24–25 | **Written in Blood.** (NEW IN 1.6 → 1.7.4) | benchmark oszlopok 1.5.0 ~3,3% → 1.6.0 2,49% → 1.7.0 1,48% → 1.7.1 1,44%; 1,44% · 7,8 · ~55 MB · 0; −42% CPU / −66% wakeups; 52 Blood tests, 41 native self-checks, No Electron/WebView |
+| 50–54 | 26–27 | **Free. Open source. Local-first.** | óriás „Free.”, site closing szövegek, NO ACCOUNT · NO TELEMETRY · NO SUBSCRIPTION · NO UPSELL, chipek: MIT license · 1.9 MB download · v1.7.4 · No account needed |
 | 54–60 | 28–30 | **Finale lockup** | ikon + Prism + „See every side of your Mac.” + verzió/kompatibilitás pirula, `rbalage.github.io/prism · github.com/rbalage/prism`, „13 panels · 1.44% idle CPU · Liquid Glass · Written in Blood”, `Created by Balázs Rosta · @rbalazs_` |
 
 ### Bloodshot tanulságok (60 mp-es film)
@@ -109,10 +109,10 @@ paneljét vektorban rajzolják (`v_overview_detail`, `v_overview_minimal`, `v_se
   Mono arcot használnak (`pface()`), így a jobbra/ középre igazítás és a pirula-szélességek pontosak.
 - **Szín-kezelés**: `draw_panel_spec` áttetsző fehér rétegei lineáris térben keverednek, ezért a
   vektoros panelek sötét kártyái fix sRGB színek (`rgb(33,33,36)`, keret `rgb(46,46,49)`) a
-  `white(0.058)` helyett; így a vektoros panelek a valódi 1.7.1 screenshotok sötétjéhez illenek.
+  `white(0.058)` helyett; így a vektoros panelek a valódi 1.7.4 screenshotok sötétjéhez illenek.
 - **Kép-slotok**: 1–47 SF Symbolok (13 inaktív + 13 aktív tab ikon, pause/refresh/gear/alert/check/
-  fan/weather/spark/wifi/battery/checkmark/chevron/arrow), 60–75 a 16 használt 1.7.1 screenshot.
-- `--no-verify --shutter-samples 1`: 2D render ~230 fps; a `--lint` a stilizált UI miatt sok
+  fan/weather/spark/wifi/battery/checkmark/chevron/arrow), 60–75 a 16 használt 1.7.4 screenshot.
+- `--no-verify --shutter-samples 1`: 2D render ~117–133 fps; a `--lint` a stilizált UI miatt sok
   kontraszt/clip findingot ad, de a `dropped = 0`, `gpu_cap = 0`, `overflow = 0` mindkét vágáson.
 
 ---

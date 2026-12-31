@@ -1,4 +1,4 @@
-# Gemini zenei prompt — Prism 1.7.1 product film (60,0 mp)
+# Gemini zenei prompt — Prism 1.7.4 product film (60,0 mp)
 
 A 60 másodperces film **120 BPM-en, 4/4-ben, 30 ütemből** áll, pont **60,0 másodperc**.
 Minden jelenet- és zeneszerkezeti vágás ütemhatáron van (1 ütem = 0,5 mp, 1 ütem = 2,0 mp).
@@ -42,7 +42,7 @@ promptot is, amivel a következő szám generálható (a film végleges szerkeze
 ## 1. Fő prompt (a *következő* generáláshoz — pontosan a film 60,0 mp-es szerkezetére)
 
 ```text
-Compose an instrumental 60.0-second soundtrack for "Prism" v1.7.1, a free, native Liquid Glass
+Compose an instrumental 60.0-second soundtrack for "Prism" v1.7.4, a free, native Liquid Glass
 system monitor for macOS. Style: modern Apple-keynote product film — calm, bright, clean,
 optimistic, tactile, like light refracting through glass; precise and human, never aggressive.
 Instrumentation: glassy FM electric-piano plucks, luminous arpeggios, soft warm analog sub bass,
@@ -113,16 +113,16 @@ no abrupt ending.
 | Idő | Ütem | Filmjelenet | Zenei feladat |
 |---|---|---|---|
 | 0,0–2,0 | 1 | **See every side of your Mac.** címkártya | üveges intró, ping 0,10-nél |
-| 2,0–6,0 | 2–3 | Overview (valódi 1.7.1 felület) | lágy pad + pluck, csempetikkek 2,25–3,50 |
+| 2,0–6,0 | 2–3 | Overview (valódi 1.7.4 felület) | lágy pad + pluck, csempetikkek 2,25–3,50 |
 | 6,0–10,0 | 4–5 | One capsule. Every vital. (menüsáv + hover card) | építkezés, 8 modul-tikk 6,00–6,84, hover-chime 7,50 |
-| 10,0–14,0 | 6–7 | What's new since 1.0. (release-sín 1.1 → 1.7.1) | build a drophoz, sín-tikkek 10,30–12,68 |
+| 10,0–14,0 | 6–7 | What's new since 1.0. (release-sín 1.1 → 1.7.4) | build a drophoz, sín-tikkek 10,30–12,68 |
 | 14,0–18,0 | 8–9 | Four themes. (Glass / OLED / Graphite / Bare) | drop landol 14,0-nál, 4 témaklikk 14–17 |
 | 18,0–22,0 | 10–11 | Two detail levels. One window. | groove folytatás, detail-váltás 18,45 / 19,95 |
 | 22,0–26,0 | 12–13 | Every sensor, sorted. + élő ventilátor-kártya | shaker + második pluck 22,0-tól, fan-kattintások 22,75–24,25 |
 | 26,0–30,0 | 14–15 | Battery report. Native power. | akkureport-slide 26,0, UPS/stat popok |
 | 30,0–34,0 | 16–17 | Every volume. Every interface. | counter-melody/lift 30,0-tól, lemez/háló popok 30,0/30,08 |
 | 34,0–38,0 | 18–19 | Rules that think ahead. + értesítés | rules-klikk 34,0, értesítő chime 35,50, fill 38,0 előtt |
-| 38,0–42,0 | 20–21 | Every part of your Mac, covered. (13 panel) | chorus/lift 38,0-nál, üvegharang + szikrasor |
+| 38,0–42,0 | 20–21 | Every part of your Mac, covered. (5 valódi panel / 13 vektor csempe) | chorus/lift 38,0-nál, üvegharang + szikrasor |
 | 42,0–46,0 | 22–23 | Liquid Glass. Native AppKit. | fényes lift, 42,0-nál üvegharang, 42–44 közt lágy lélegzet |
 | 46,0–50,0 | 24–25 | Written in Blood. (1,44% · 7,8 · ~55 MB · 0) | csúcs 46,0-tól, impact + bar-tikkek + stat-popok |
 | 50,0–54,0 | 26–27 | Free. Open source. Local-first. | meleg feloldás, „Free” arpeggio 50,12-nél |

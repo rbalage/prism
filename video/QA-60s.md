@@ -1,6 +1,6 @@
-# QA — Prism 1.7.1, 60 mp-es film (hybrid + 100% vektoros)
+# QA — Prism 1.7.4, 60 mp-es film (hybrid + 100% vektoros)
 
-Minden szám a 2026-12-30-i végső renderből származik (`~/CODE/BLOODSHOT/target/ps60/render/`).
+Minden szám a 2026-12-31-i végső renderből származik (`~/CODE/BLOODSHOT/target/ps60/render/`).
 
 ## Render
 
@@ -56,21 +56,21 @@ f52070664932acb4af9082224a52c3e6554ff1e369714f0a73b02dc6b3627604  poster-vector.
 ## Tartalmi ellenőrzés
 
 - Nincs „iStat” és nincs „English & Magyar” / „EN · HU” a film szövegeiben (grep a forrásokon: 0 találat).
-- A számok egyeznek a 1.7.1-es CHANGELOG/README/product site értékeivel: 13 panels, 60 samples,
+- A számok egyeznek a 1.7.4-es CHANGELOG/README/product site értékeivel: 13 panels, 60 samples,
   8 modules, 4 themes, 1.44% idle CPU, 7.8 wakeups/s, ~55 MB footprint (~114 MB RSS), 0 helper
-  processes, 48 Blood tests, 41 native self-checks, 1.9 MB, macOS 15+, universal arm64 + x86_64,
-  Blood 0.0.25, MIT, v1.7.1.
-- A termékoldal (1.7.1-es `docs/index.html`) beágyazza a filmet: `assets/prism-film-hybrid.mp4`
-  (5,6 MB) és `assets/prism-film-vector.mp4` (4,3 MB), plakátokkal, váltóval.
+  processes, 52 Blood tests, 41 native self-checks, 1.9 MB, macOS 15+, universal arm64 + x86_64,
+  Blood 0.0.25, MIT, v1.7.4.
+- A termékoldal (1.7.4-es `docs/index.html`) beágyazza a filmet: `assets/prism-film-hybrid.mp4`
+  (4,7 MB) és `assets/prism-film-vector.mp4` (4,3 MB), plakátokkal, váltóval.
 
-## Terminálfelvétel (1.7.1)
+## Terminálfelvétel (1.7.4)
 
 - `prism-demo-1.7.4.mp4`: 1500×840, 25 fps, 29 s, 606 227 bájt; `prism-demo-1.7.4.gif`: 490 455 bájt; a felvétel a 1.7.4-es fán készült (52 Blood teszt, 41 native self-check, 26 screenshot).
 - A felvétel a `~/CODE/istat-perf` (1.7.4) fán készült `~/prism` symlinkkel, `shot`-tal:
   `scripts/build.sh --install` → `blood check ok`, `blood test: passed=52 failed=0`,
   `PRISM_SELFTEST=1`: 41 native self-check, `PRISM_RENDER_DIR=/tmp/prism-render`: 26 PNG
   (13 oldal × dark/light), `open ~/Applications/Prism.app`.
-- A product page (1.7.1) `#terminal` szekciója játssza le (autoplay/loop/muted + poster, tape letöltés).
+- A product page (1.7.4) `#terminal` szekciója játssza le (autoplay/loop/muted + poster, tape letöltés).
 
 
 ## 2026-12-31 javítások (visszajelzés után)
