@@ -1,3 +1,5 @@
+[![BloodPkg](https://bloodpkg.org/badge/rbalage/prism.svg)](https://bloodpkg.org/pkg/rbalage/prism/)
+
 <h1 align="center">Prism</h1>
 <p align="center">
   <img src="docs/assets/prism-icon.png" width="96" height="96" alt="Prism app icon">
