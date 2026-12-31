@@ -63,6 +63,7 @@
         <span>Prism</span><em>1.7.4</em>
       </a>
       <div class="nav-links">
+        <a href="#film">Film</a>
         <a href="#menubar">Menu bar</a>
         <a href="#features">Features</a>
         <a href="#panels">Panels</a>
@@ -152,6 +153,57 @@
               <button class="panel-tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-panel="rules">Rules</button>
             </div>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band film-band" id="film" aria-labelledby="film-title">
+      <div class="wrap">
+        <div class="section-head center" data-reveal>
+          <p class="kicker">Film · 60 seconds</p>
+          <h2 id="film-title">See every side of your Mac, in motion.</h2>
+          <p>One film, two cuts from the same timeline: the real Prism 1.7.1 surfaces cut with live vector motion — or every panel, chart and report redrawn in vectors. Features since 1.0, 1.44% idle CPU, zero helpers, free and open source.</p>
+        </div>
+        <div class="film-shell" data-reveal>
+          <div class="film-top">
+            <span class="stage-live"><span class="live-dot" aria-hidden="true"></span>60 s · 1080p60 · 120 BPM</span>
+            <div class="seg-toggle" role="group" aria-label="Film cut">
+              <button type="button" class="seg-btn is-active" data-film-cut="hybrid" aria-pressed="true">Real UI cut</button>
+              <button type="button" class="seg-btn" data-film-cut="vector" aria-pressed="false">100% vector cut</button>
+            </div>
+          </div>
+          <div class="film-frame">
+            <video id="filmVideo" controls playsinline preload="metadata" poster="assets/prism-film-hybrid.jpg" aria-label="Prism 1.7.1 — 60-second product film">
+              <source id="filmSource" src="assets/prism-film-hybrid.mp4" type="video/mp4">
+            </video>
+          </div>
+          <p class="film-note" id="filmNote">The real 1.7.1 app surfaces — panels, hover card, battery report, every page — with live vector motion: capsule, themes, fans, alerts and benchmark.</p>
+        </div>
+        <div class="film-facts" data-reveal>
+          <div><b>60 s</b><span>30 bars at 120 BPM</span></div>
+          <div><b>2 cuts</b><span>real UI + 100% vector</span></div>
+          <div><b>1.7.1</b><span>every feature since 1.0</span></div>
+          <div><b>Bloodshot</b><span>written in Blood</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="terminal-section" id="terminal" aria-labelledby="terminal-title">
+      <div class="wrap terminal-grid">
+        <div class="terminal-copy" data-reveal>
+          <p class="kicker">Terminal</p>
+          <h2 id="terminal-title">Built, tested and rendered in seconds.</h2>
+          <p>Clone, run <code>./scripts/build.sh --install</code>, watch 52 Blood tests and 41 native self-checks pass on both slices, render all 26 real screenshots and open the app — the whole run takes about half a minute. The recording was made on a real Mac with <code>shot</code>, the VHS-style terminal recorder written in Blood.</p>
+          <p class="terminal-meta">
+            <a class="btn btn-glass btn-sm" href="assets/prism-demo-1.7.4.tape" download><span>Download the tape</span></a>
+            <a class="btn btn-glass btn-sm" href="https://github.com/rbalage/prism#build-from-source" target="_blank" rel="noopener noreferrer"><span>Build from source</span></a>
+          </p>
+        </div>
+        <div class="terminal-frame" data-reveal>
+          <video autoplay loop muted playsinline preload="metadata" poster="assets/prism-demo-1.7.4-poster.jpg" aria-label="Terminal recording: Prism builds, runs 52 Blood tests and 41 self-checks, renders 26 screenshots and opens in 29 seconds">
+            <source src="assets/prism-demo-1.7.4.mp4" type="video/mp4">
+            <img src="assets/prism-demo-1.7.4.gif" width="1500" height="840" alt="Terminal recording of the Prism build, tests, self-checks and screenshot render">
+          </video>
         </div>
       </div>
     </section>

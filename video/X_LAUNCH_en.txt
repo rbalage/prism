@@ -1,0 +1,89 @@
+PRISM — X LAUNCH THREAD (English, each post <= 280 chars; URLs count as 23)
+Attach prism-showcase-1080p60.mp4 to post 1, add the alt text, then reply-chain 2-7.
+
+[1/7] (278)
+Meet Prism — a free, native system monitor for your Mac's menu bar.
+
+Twelve pages of Mac vitals in one Liquid Glass panel. The whole engine is written in @blood_lang. No Electron, no WebView, no helper daemons.
+
+1.28% CPU idle. Free & open source (MIT).
+
+https://rbalage.github.io/prism/
+
+[2/7] (267)
+12 pages, one panel:
+• CPU, memory, disk, network, GPU, battery
+• Sensors: real fan RPM + Auto / Quiet / Balanced / Max
+• 5 alert rules with native notifications
+• Weather, world clocks, calendar
+• English + Magyar, light & dark
+• Universal: arm64 + x86_64, macOS 15+
+
+[3/7] (271)
+Why is it this light? The engine is written in Blood — not wrapped in a browser.
+
+Collection, history, scheduling, fan decisions, the rule engine and snapshots are all Blood. AppKit only draws.
+
+1.28% CPU and 74.2 MB RAM with the panel closed. 1.72% with it open. M4 Max.
+
+[4/7] (276)
+Blood is a new programming language from @anomalyco (the team behind OpenCode), created and led by @kitlangton.
+
+Memory-safe, no GC, typed effects, built-in verification, native UI — and the compiler is written in Blood itself.
+
+https://blood-lang.org
+https://github.com/anomalyco/blood
+
+[5/7] (220)
+Blood is built in the open by @kitlangton and @anomalyco — with @thdxr, Adam Hearn, Luke Parker and a growing crew of contributors. Early pre-alpha, MIT licensed, moving fast.
+
+Follow @blood_lang for the language itself.
+
+[6/7] (251)
+The 30-second launch film is code too — rendered with Bloodshot, a code-first film studio written in Blood. White-stage cards, the dark Liquid Glass panel, SF Symbols. Score: Morning Aperture (Gemini), cut to 30.0s at 120 BPM.
+
+https://github.com/anomalyco/bloodshot
+
+[7/7] (227)
+Prism is free (MIT). Download the universal build, try it, and tell me what to add next.
+
+Product page: https://rbalage.github.io/prism/
+Download: https://github.com/rbalage/prism/releases/latest
+Source: https://github.com/rbalage/prism
+
+Built with @blood_lang + AppKit.
+
+ALT POST (single, no thread) (217)
+Meet Prism — a free, native macOS menu-bar system monitor written in @blood_lang.
+
+Twelve pages of Mac vitals in one Liquid Glass panel. No Electron. 1.28% CPU idle. MIT.
+
+30s film + download → https://rbalage.github.io/prism/
+
+--- PRISM 1.7.1 — 60-SECOND FILM (attach prism-showcase-60s-720p.mp4 or the vector cut) ---
+
+[1/3] (247)
+Prism 1.7.1 — 60 seconds, every side of your Mac.
+
+Since 1.0: custom capsule, 4 themes, grouped sensors, battery report, UPS, NVMe health, native power — and 1.44% idle CPU with zero helper processes.
+
+Free & open source, written in @blood_lang.
+
+https://rbalage.github.io/prism/#film
+
+[2/3] (216)
+One film, two cuts, same 120 BPM score.
+
+• Real UI cut: the actual 1.7.1 surfaces with live vector motion
+• 100% vector cut: every panel, chart and report redrawn in vectors
+
+Both are in the new Film section on the product page, with the score and Bloodshot source.
+
+[3/3] (198)
+Measured on an M4 Max, macOS 27.4, panel closed:
+• 1.44% idle CPU (was 2.49% in 1.6.0)
+• 7.8 wakeups/s (was 22.7)
+• ~55 MB physical footprint
+• 0 helper processes on the hot path
+
+48 Blood tests + 41 native self-checks.

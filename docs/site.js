@@ -607,4 +607,37 @@
     links.forEach((a) => a.addEventListener("click", () => activate(a.getAttribute("href").slice(1))));
     if (location.hash) activate(location.hash.slice(1));
   }
+  /* Home film: switch between the real-UI cut and the 100% vector cut */
+  const filmVideo = $("#filmVideo");
+  if (filmVideo) {
+    const filmSource = $("#filmSource");
+    const filmNote = $("#filmNote");
+    const cuts = {
+      hybrid: {
+        src: "assets/prism-film-hybrid.mp4",
+        poster: "assets/prism-film-hybrid.jpg",
+        note: "The real 1.7.1 app surfaces — panels, hover card, battery report, every page — with live vector motion: capsule, themes, fans, alerts and benchmark."
+      },
+      vector: {
+        src: "assets/prism-film-vector.mp4",
+        poster: "assets/prism-film-vector.jpg",
+        note: "100% vector cut: every panel, chart, report and the app icon redrawn in vectors — only type, SF Symbols and cards stay live."
+      }
+    };
+    $$("[data-film-cut]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const cut = cuts[btn.getAttribute("data-film-cut")];
+        if (!cut) return;
+        $$("[data-film-cut]").forEach((b) => {
+          const on = b === btn;
+          b.classList.toggle("is-active", on);
+          b.setAttribute("aria-pressed", on ? "true" : "false");
+        });
+        if (filmSource) filmSource.src = cut.src;
+        filmVideo.poster = cut.poster;
+        if (filmNote) filmNote.textContent = cut.note;
+        filmVideo.load();
+      });
+    });
+  }
 })();

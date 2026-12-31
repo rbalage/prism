@@ -29,6 +29,14 @@
 > [!NOTE]
 > **New in 1.7.4** — the menu bar PWR module shows the whole-system power total again, and Energy mode (Automatic / Low Power) appears on the Power page even on desktops without a battery. [Read the release notes →](https://github.com/rbalage/prism/releases/tag/v1.7.4)
 
+## 🎬 Prism in sixty seconds
+
+[![Prism — the 60-second product film](docs/assets/prism-film-hybrid.jpg)](https://rbalage.github.io/prism/#film)
+
+One film, two cuts, same 120 BPM score: the real **Prism 1.7.4** app surfaces with live vector motion — or every panel, chart and report redrawn in vectors. Every feature since 1.0, in sixty seconds.
+
+[**Watch the film →**](https://rbalage.github.io/prism/#film) · [720p film](https://github.com/rbalage/prism/releases/download/v1.7.4/Prism-film-60s-720p.mp4) · [100% vector cut](https://github.com/rbalage/prism/releases/download/v1.7.4/Prism-film-60s-vector-720p.mp4) · [1080p60 master](https://github.com/rbalage/prism/releases/download/v1.7.4/Prism-film-60s-1080p60.mp4) · [Source](video/prism-showcase-60s.blood) · [Film notes](video/README.md)
+
 ## Everything at a glance
 
 | | |
@@ -94,7 +102,7 @@ Needs Xcode Command Line Tools and the Blood 0.0.25 toolchain. The script looks 
 
 ## Links
 
-[Product page](https://rbalage.github.io/prism/) · [Feature tour](https://rbalage.github.io/prism/features.html) · [Releases](https://github.com/rbalage/prism/releases) · [Changelog](CHANGELOG.md) · [Technical reference](docs/REFERENCE.md) · [Issues](https://github.com/rbalage/prism/issues) · [Ko-fi](https://ko-fi.com/balazsrosta)
+[Product page](https://rbalage.github.io/prism/) · [Feature tour](https://rbalage.github.io/prism/features.html) · [Film](https://rbalage.github.io/prism/#film) · [Releases](https://github.com/rbalage/prism/releases) · [Changelog](CHANGELOG.md) · [Technical reference](docs/REFERENCE.md) · [Issues](https://github.com/rbalage/prism/issues) · [Ko-fi](https://ko-fi.com/balazsrosta)
 
 <p align="center">
   <sub>Created by <strong>Balázs Rosta</strong> · <a href="https://x.com/rbalazs_">@rbalazs_ on X</a> · MIT licensed</sub><br>
