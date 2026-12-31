@@ -33,9 +33,9 @@
 
 [![Prism — the 60-second product film](docs/assets/prism-film-hybrid.jpg)](https://rbalage.github.io/prism/#film)
 
-One film, two cuts, same 120 BPM score: the real **Prism 1.7.4** app surfaces with live vector motion — or every panel, chart and report redrawn in vectors. Every feature since 1.0, in sixty seconds.
+Sixty seconds through the real **Prism 1.7.4** app surfaces with live vector motion — every feature since 1.0, one 120 BPM score.
 
-[**Watch the film →**](https://rbalage.github.io/prism/#film) · [720p film](https://github.com/rbalage/prism/releases/download/v1.7.4/Prism-film-60s-720p.mp4) · [100% vector cut](https://github.com/rbalage/prism/releases/download/v1.7.4/Prism-film-60s-vector-720p.mp4) · [1080p60 master](https://github.com/rbalage/prism/releases/download/v1.7.4/Prism-film-60s-1080p60.mp4) · [Source](video/prism-showcase-60s.blood) · [Film notes](video/README.md)
+[**Watch the film →**](https://rbalage.github.io/prism/#film) · [720p film](https://github.com/rbalage/prism/releases/download/v1.7.4/Prism-film-60s-720p.mp4) · [1080p60 master](https://github.com/rbalage/prism/releases/download/v1.7.4/Prism-film-60s-1080p60.mp4) · [Source](video/prism-showcase-60s.blood) · [Film notes](video/README.md)
 
 ## Everything at a glance
 
