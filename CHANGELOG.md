@@ -1,5 +1,12 @@
 # Changelog
 
+## Prism 1.7.4 — 2026-12-31
+
+- **Menu bar PWR shows system total (issue #10):** `StatusPower` in the compact status snapshot now carries `sys_mw` (the whole-Mac total, matching the Power page’s System row) alongside `chip_mw`; the menu bar capsule image and accessibility summary display the system total, falling back to chip power only if no system rail is available. The Power page ring and history stay chip power.
+- **Energy mode on the Power page (including desktops):** the CLOCK & ACTIVITY card header now shows `Energy mode: Automatic` or `Energy mode: Low Power` in both the detailed and minimal Power pages. `battery_from_raw_lp` now preserves `low_power` when no battery is present, so a Mac mini/Studio reports its Low Power Mode setting correctly.
+- **Community:** README now includes the BloodPkg badge (PR #11 by TheCoderMage).
+- **Tests:** 52 Blood unit tests and 41 native self-checks pass on arm64, x86_64, legacy UI, EN/HU and SMC-fallback modes.
+
 ## Prism 1.7.3 — 2026-12-30
 
 - **Precise, foolproof fan slider:** each fan card on the Sensors page now includes a percentage slider (20–100%, rounded to 1% steps and written once on release) alongside the existing Auto / Quiet / Balanced / Max buttons. The displayed percentage reflects the target within the hardware fan range, matching Quiet = 20%, Balanced = 50% and Max = 100%. The safety floor is enforced in three layers: the slider clamps to 20%, `fan_target_percent` in Blood clamps to the same floor, and `prism_smc_clamp_for_key` in the SMC shim / privileged helper never writes a positive manual target below 20% of the range above the hardware minimum. The helper version is bumped to 3 so the updated clamp is installed on next fan control use. Auto mode shows “Auto” in the value slot; manual mode shows the exact percentage.

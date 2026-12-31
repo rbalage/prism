@@ -19,13 +19,13 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.7.3</string>
+    <string>1.7.4</string>
     <key>CFBundleGetInfoString</key>
-    <string>Prism 1.7.3 — menu-bar system monitor</string>
+    <string>Prism 1.7.4 — menu-bar system monitor</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.utilities</string>
     <key>CFBundleVersion</key>
-    <string>14</string>
+    <string>15</string>
     <key>LSMinimumSystemVersion</key>
     <string>15.0</string>
     <key>LSUIElement</key>

@@ -3911,8 +3911,10 @@ static PZPageView *PZBuildPower(PZApplyBlock *outApply) {
     PZCardView *clockCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 174, 368, 112)];
     [page addSubview:clockCard]; [content addObject:clockCard];
     NSTextField *clockCap = PZCaptionLabel(PZLoc(@"power.clock"), nil);
-    clockCap.frame = NSMakeRect(14, 10, 300, 14);
+    clockCap.frame = NSMakeRect(14, 10, 150, 14);
     [clockCard addSubview:clockCap];
+    NSTextField *energyVal = PZAddRightLabel(clockCard, NSMakeRect(160, 10, 194, 14), @"", PZText(9.0, NSFontWeightMedium), PZSecondaryText());
+    [clockCard addSubview:energyVal];
     NSArray<NSString *> *clockKeys = @[@"pcores", @"ecores", @"gpu"];
     NSMutableArray<NSTextField *> *clockVals = [NSMutableArray array];
     for (int i = 0; i < 3; i++) {
@@ -3974,6 +3976,9 @@ static PZPageView *PZBuildPower(PZApplyBlock *outApply) {
         clockVals[1].stringValue = smcSource ? @"—" : PZFormatFreq(PZNum(p, @"e_mhz"));
         clockVals[2].stringValue = smcSource ? @"—" : PZFormatFreq(PZNum(p, @"gpu_mhz"));
         activityVal.stringValue = smcSource ? @"" : [NSString stringWithFormat:@"%@ %@ · %@ %@", PZLoc(@"cpu.active"), PZFormatPercent(PZNum(p, @"cpu_active")), PZLoc(@"gpu.active"), PZFormatPercent(PZNum(p, @"gpu_active"))];
+        BOOL lowPower = PZBool(PZDict(snap, @"battery"), @"low_power");
+        energyVal.stringValue = [NSString stringWithFormat:@"%@: %@", PZLoc(@"battery.energy"), lowPower ? PZLoc(@"battery.energy.low") : PZLoc(@"battery.energy.auto")];
+        energyVal.textColor = lowPower ? [NSColor systemOrangeColor] : PZSecondaryText();
         histVal.stringValue = PZFormatWatts(chip);
         [chart updateValues:PZArr(p, @"history") second:nil];
         for (int i = 0; i < 4; i++) (void)rows[i];
@@ -5700,7 +5705,9 @@ static PZPageView *PZBuildDetailedPower(PZApplyBlock *outApply) {
     PZCardView *clockCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 164, 368, 112)];
     [page addSubview:clockCard]; [content addObject:clockCard];
     NSTextField *clockCap = PZCaptionLabel(PZLoc(@"power.clock"), nil);
-    clockCap.frame = NSMakeRect(12, 8, 300, 14); [clockCard addSubview:clockCap];
+    clockCap.frame = NSMakeRect(12, 8, 150, 14); [clockCard addSubview:clockCap];
+    NSTextField *energyVal = PZAddRightLabel(clockCard, NSMakeRect(160, 8, 196, 14), @"", PZText(9.0, NSFontWeightMedium), PZSecondaryText());
+    [clockCard addSubview:energyVal];
     NSArray<NSString *> *clockKeys = @[@"pcores", @"ecores", @"gpu"];
     NSMutableArray<NSTextField *> *clockVals = [NSMutableArray array];
     for (int i = 0; i < 3; i++) {
@@ -5764,6 +5771,9 @@ static PZPageView *PZBuildDetailedPower(PZApplyBlock *outApply) {
         clockVals[1].stringValue = smcSource ? @"—" : PZFormatFreq(PZNum(p, @"e_mhz"));
         clockVals[2].stringValue = smcSource ? @"—" : PZFormatFreq(PZNum(p, @"gpu_mhz"));
         activityVal.stringValue = smcSource ? @"" : [NSString stringWithFormat:@"%@ %@ · %@ %@", PZLoc(@"cpu.active"), PZFormatPercent(PZNum(p, @"cpu_active")), PZLoc(@"gpu.active"), PZFormatPercent(PZNum(p, @"gpu_active"))];
+        BOOL lowPower = PZBool(PZDict(snap, @"battery"), @"low_power");
+        energyVal.stringValue = [NSString stringWithFormat:@"%@: %@", PZLoc(@"battery.energy"), lowPower ? PZLoc(@"battery.energy.low") : PZLoc(@"battery.energy.auto")];
+        energyVal.textColor = lowPower ? [NSColor systemOrangeColor] : PZSecondaryText();
         histVal.stringValue = PZFormatWatts(chip);
         [chart updateValues:PZArr(p, @"history") second:nil];
         PZApplyMetricValues(gridVals, PZDetailFooterValues(9, snap));
@@ -6123,7 +6133,12 @@ static CAMediaTimingFunction *PZEaseOutTiming(void) {
 
 static NSString *PZEmbeddedChangelog(void) {
     if (PZIsHungarian()) {
-        return @"## Prism 1.7.3\n"
+        return @"## Prism 1.7.4\n"
+               "- A menüsáv PWR modulja mostantól a rendszer teljes fogyasztását (System) mutatja a chip teljesítménye helyett; a Power oldal köre továbbra is a chip teljesítményt mutatja. A kompakt státusz snapshot is hordozza a sys_mw értéket.\n"
+               "- Az Energiamód (Automatikus / Energiatakarékos) mostantól a Power oldal CLOCK & ACTIVITY kártyájának fejlécében is látszik, asztali Macen is, ahol nincs akkumulátor; a low_power állapot akkor is begyűjtésre kerül, ha nincs akkumulátor.\n"
+               "- A README megkapta a BloodPkg jelvényt (PR #11).\n"
+               "- Tesztek: 52 Blood egységteszt és 41 natív önellenőrzés arm64 és x86_64 futtatáson.\n\n"
+        @"## Prism 1.7.3\n"
                "- Precíz ventilátor-csúszka: a kézi fordulatszám 20–100% között, 1%-os pontossággal állítható minden ventilátorhoz, a megszokott Auto / Halk / Közepes / Max gombok megtartásával. A biztonsági alsó határ 20% (a Halk preset szintje), és három rétegben érvényesül: a csúszka, a Blood motor és az SMC/helper írási clamp.\n"
                "- Javítva: nyitott panelen a hőmérséklet-oldal mostantól ismét 1 Hz-en frissül (SMC hőmérsékletek, sorok és ventilátorok); zárt panelen marad a 10 s-os kímélő ütem. A nyitott felületű SMC-frissítés gyorsítótárazott SMC-kulcsmetaadatokat használ.\n"
                "- Tesztek: 51 Blood egységteszt és 41 natív önellenőrzés arm64 és x86_64 futtatáson.\n\n"
@@ -6186,7 +6201,12 @@ static NSString *PZEmbeddedChangelog(void) {
                "## Prism 1.0.0\n"
                "- Első nyilvános kiadás: 13 oldal, valós előzménygrafikonok, iStat-stílusú hover kártya, Liquid Glass panel és univerzális arm64 + x86_64 build.\n";
     }
-        return @"## Prism 1.7.3\n"
+        return @"## Prism 1.7.4\n"
+               "- The menu bar PWR module now shows the whole-system power total (System) instead of chip power; the Power page ring still shows chip power. The compact status snapshot now carries sys_mw.\n"
+               "- Energy mode (Automatic / Low Power) is now shown in the CLOCK & ACTIVITY card header on the Power page, including desktop Macs without a battery; low_power is collected even when no battery is present.\n"
+               "- README gained the BloodPkg badge (PR #11).\n"
+               "- Tests: 52 Blood unit tests and 41 native self-checks on arm64 and x86_64.\n\n"
+        @"## Prism 1.7.3\n"
                "- Precise fan slider: manual fan speed is adjustable from 20–100% in 1% steps for each fan, keeping the existing Auto / Quiet / Balanced / Max buttons. The 20% safety floor (the Quiet preset level) is enforced in the slider, in the Blood core and in the SMC/helper write clamp.\n"
                "- Fixed: the open Temperature page now refreshes at 1 Hz again (SMC temperatures, sensor rows and fans); while the panel is closed the gentle 10 s cadence stays. Open-surface SMC refresh uses cached SMC key metadata.\n"
                "- Tests: 51 Blood unit tests and 41 native self-checks on arm64 and x86_64.\n\n"
@@ -8744,7 +8764,7 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
 
 - (void)showChangelog:(id)sender {
     (void)sender;
-    NSString *ver = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.3";
+    NSString *ver = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.4";
     PZUpdateWindow *w = [self updateWindow];
     w.onDismiss = nil;
     [w showKicker:PZLoc(@"update.kicker.changelog") title:PZLoc(@"changelog.title")
@@ -8762,7 +8782,7 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     unsigned long long checked = PZU64(update, @"checked_at");
     if (checked == 0ULL || checked == _lastUpdateCheckedAt) return;
     _lastUpdateCheckedAt = checked;
-    NSString *current = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.3";
+    NSString *current = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.4";
     NSString *latest = PZStr(update, @"latest_version");
     NSString *changelog = PZStr(update, @"changelog");
     NSString *release = PZStr(update, @"release_url");
@@ -8810,7 +8830,7 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     (void)sender;
     NSAlert *alert = [[NSAlert alloc] init];
     alert.messageText = @"Prism";
-    NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.3";
+    NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.4";
     NSString *aboutText = PZLocFormat(@"about.body", version);
     NSDictionary *latestSnap = _statusSnapshot ?: _snapshot;
     if (latestSnap) {
@@ -9029,7 +9049,9 @@ static CGFloat PZStatusTextWidth(NSString *text, NSDictionary<NSAttributedString
     }
     if ((mask & (1u << 7)) != 0u) {
         BOOL ok = PZBool(power, @"available");
-        NSString *v = ok ? PZFormatWatts(PZNum(power, @"chip_mw")) : @"—";
+        double mw = PZNum(power, @"sys_mw");
+        if (mw <= 0.0) mw = PZNum(power, @"chip_mw");
+        NSString *v = ok ? PZFormatWatts(mw) : @"—";
         add(@{ @"label": abbr[7], @"value": v, @"reserve": @"888.8 W", @"history": @[], @"stacked": @NO,
                @"summary": [NSString stringWithFormat:@"%@ %@", abbr[7], v] });
     }
@@ -9207,7 +9229,9 @@ static CGFloat PZStatusTextWidth(NSString *text, NSDictionary<NSAttributedString
         [parts addObject:[NSString stringWithFormat:@"BAT %@", PZBool(batt, @"present") ? PZFormatPercent(PZNum(batt, @"percent")) : @"—"]];
     }
     if ((mask & (1u << 7)) != 0u) {
-        [parts addObject:[NSString stringWithFormat:@"PWR %@", PZBool(power, @"available") ? PZFormatWatts(PZNum(power, @"chip_mw")) : @"—"]];
+        double mw = PZNum(power, @"sys_mw");
+        if (mw <= 0.0) mw = PZNum(power, @"chip_mw");
+        [parts addObject:[NSString stringWithFormat:@"PWR %@", PZBool(power, @"available") ? PZFormatWatts(mw) : @"—"]];
     }
     return parts.count > 0 ? [parts componentsJoinedByString:@"  "] : @"Prism";
 }
@@ -10327,7 +10351,7 @@ static CGFloat PZStatusTextWidth(NSString *text, NSDictionary<NSAttributedString
             @"gpu": @{ @"available": @YES, @"device_util": @12.0, @"history": @[@12.0] },
             @"battery": @{ @"present": @NO, @"percent": @0u },
             @"sensors": @{ @"temps": @[] },
-            @"power": @{ @"available": @NO, @"status_key": @"power.unavailable", @"chip_mw": @0.0, @"source": @"" },
+            @"power": @{ @"available": @NO, @"status_key": @"power.unavailable", @"chip_mw": @0.0, @"sys_mw": @0.0, @"source": @"" },
             @"fired": @[],
             @"update": @{},
         };

@@ -53,7 +53,7 @@ fn battery_from_raw_lp(raw: BatteryInfoRaw, rc: i32, low_power: bool) -> Battery
             serial: "".clone(), manufacture_date: "".clone(), condition: "".clone(),
             health_text: "".clone(), controller: "".clone(),
             adapter_watts: 0i32, adapter_voltage_mv: 0i32, adapter_current_ma: 0i32,
-            adapter_name: "".clone(), low_power: false, error: .None,
+            adapter_name: "".clone(), low_power: low_power, error: .None,
         }
     }
     let pct: i32 = if raw.percent < 0i32 { 0i32 } else if raw.percent > 100i32 { 100i32 } else { raw.percent }
@@ -150,4 +150,14 @@ test "battery extra details decode" {
     assert b.adapter_current_ma == 4600i32
     assert b.serial == ""
     assert b.controller == ""
+}
+
+
+test "no battery still carries low power mode" {
+    let b: BatteryData = battery_from_raw_lp(BatteryInfoRaw {}, -1, true)
+    assert !b.present
+    assert b.low_power
+    let auto: BatteryData = battery_from_raw_lp(BatteryInfoRaw {}, -1, false)
+    assert !auto.present
+    assert !auto.low_power
 }
