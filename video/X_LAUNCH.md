@@ -168,34 +168,35 @@ https://rbalage.github.io/prism/#demo
 - **Blood:** „a stupidly fast language for building anything” — memóriabiztos, nincs GC, típusos effectek (`needs`/`provide`), beépített verifikáció (model checking, property tesztek), natív UI library, LLVM + WebAssembly, MIT, early pre-alpha; a fordító maga is Bloodban íródott; az Anomaly (OpenCode csapata) projektje, élén **Kit Langton** (@kitlangton); hozzájárulók: Adam Hearn, Dax Raad (@thdxr), Luke Parker és mások.
 - **A film:** 30,0 mp, 120 BPM, 15 ütem; 100% 2D vektor + SF Symbols, Bloodshot-tal renderelve (szintén Bloodban írt filmstúdió); zene: Gemini „Morning Aperture” 30,0 mp-es, ütemre vágott editje.
 
+
 ---
 
-## Prism 1.7.1 — 60 mp-es film (2026-12-30)
+## Prism 1.7.4 — 60 mp-es film (2026-12-31)
 
-**Fő poszt (videóval: `prism-showcase-60s-720p.mp4` vagy a vektoros változat)**
+**1/ (fő poszt, videóval: `Prism-film-60s-720p.mp4` vagy a vektoros változat)**
 
 ```text
-Prism 1.7.1 — 60 seconds, every side of your Mac. 🎬
+Prism 1.7.4 — 60 seconds, every side of your Mac. 🎬
 
-Since 1.0: custom capsule, 4 themes, grouped sensors, battery report, UPS, NVMe health, native power — and 1.44% idle CPU with zero helper processes.
+13 panels, 8 menu bar modules, 4 themes, grouped sensors with a fan slider, battery report, UPS, NVMe health, energy mode — at 1.44% idle CPU with zero helper processes.
 
 Free & open source, written in @blood_lang.
 
 https://rbalage.github.io/prism/#film
 ```
 
-**Válasz 2 (a két vágásról)**
+**2/ (két vágás)**
 
 ```text
 One film, two cuts, same 120 BPM score.
 
-• Real UI cut: the actual 1.7.1 surfaces with live vector motion
+• Real UI cut: the actual 1.7.4 surfaces with live vector motion
 • 100% vector cut: every panel, chart and report redrawn in vectors
 
-Both are in the new Film section on the product page, with the 60 s score and the Bloodshot source.
+Watch both on the product page — or download the 1080p60 master from the v1.7.4 release.
 ```
 
-**Válasz 3 (a számokról)**
+**3/ (számok + hála)**
 
 ```text
 Measured on an M4 Max, macOS 27.4, panel closed:
@@ -204,5 +205,5 @@ Measured on an M4 Max, macOS 27.4, panel closed:
 • ~55 MB physical footprint
 • 0 helper processes on the hot path
 
-48 Blood tests + 41 native self-checks pass on arm64 and x86_64.
+52 Blood tests + 41 native self-checks on arm64 and x86_64.
 ```

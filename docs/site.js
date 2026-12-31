@@ -616,7 +616,7 @@
       hybrid: {
         src: "assets/prism-film-hybrid.mp4",
         poster: "assets/prism-film-hybrid.jpg",
-        note: "The real 1.7.1 app surfaces — panels, hover card, battery report, every page — with live vector motion: capsule, themes, fans, alerts and benchmark."
+        note: "The real 1.7.4 app surfaces — panels, hover card, battery report, every page — with live vector motion: capsule, themes, fans, alerts and benchmark."
       },
       vector: {
         src: "assets/prism-film-vector.mp4",
