@@ -1317,6 +1317,25 @@ static NSTextField *PZCaptionLabel(NSString *text, NSColor *color) {
 }
 @end
 
+/// Fan slider that remembers when the user is dragging so a 1 Hz snapshot
+/// apply cannot overwrite the knob with the lagging SMC target mid-drag.
+@interface PZFanSlider : NSSlider
+@property (nonatomic, readonly) BOOL userDragging;
+@end
+@implementation PZFanSlider {
+    BOOL _userDragging;
+}
+- (BOOL)userDragging { return _userDragging; }
+- (void)mouseDown:(NSEvent *)event {
+    _userDragging = YES;
+    @try {
+        [super mouseDown:event];
+    } @finally {
+        _userDragging = NO;
+    }
+}
+@end
+
 @interface PZKeyValueRow : NSView
 @property (nonatomic, strong) NSTextField *titleLabel;
 @property (nonatomic, strong) NSTextField *valueLabel;
@@ -3662,7 +3681,7 @@ static PZPageView *PZBuildSensors(id target, PZApplyBlock *outApply) {
         PZRangeBarView *bar = [[PZRangeBarView alloc] initWithFrame:NSMakeRect(14, 44, 340, 8)];
         bar.accent = PZAccent(PZAccentCPU);
         [card addSubview:bar];
-        NSSlider *slider = [[NSSlider alloc] initWithFrame:NSMakeRect(14, 55, 280, 18)];
+        PZFanSlider *slider = [[PZFanSlider alloc] initWithFrame:NSMakeRect(14, 55, 280, 18)];
         slider.minValue = 20.0; slider.maxValue = 100.0; slider.doubleValue = 20.0;
         slider.continuous = YES;
         slider.controlSize = NSControlSizeSmall;
@@ -3755,14 +3774,18 @@ static PZPageView *PZBuildSensors(id target, PZApplyBlock *outApply) {
                 BOOL usable = canControl && mx > mn && mx > 0.0;
                 seg.enabled = usable;
                 seg.alphaValue = usable ? 1.0 : 0.55;
-                NSSlider *slider = fanSliders[i];
-                double pct = PZFanSliderPercent(target, mn, mx);
-                slider.minValue = 20.0; slider.maxValue = 100.0; slider.doubleValue = pct;
+                PZFanSlider *slider = fanSliders[i];
+                BOOL dragging = slider.userDragging || (NSEvent.pressedMouseButtons & 1u) != 0u;
+                double pct = dragging ? round(slider.doubleValue) : PZFanSliderPercent(target, mn, mx);
+                if (!isfinite(pct) || pct < 20.0) pct = 20.0;
+                if (pct > 100.0) pct = 100.0;
+                slider.minValue = 20.0; slider.maxValue = 100.0;
+                if (!dragging) slider.doubleValue = pct;
                 slider.enabled = usable;
                 slider.alphaValue = usable ? 1.0 : 0.55;
                 NSTextField *pctLabel = fanPctLabels[i];
                 BOOL manual = PZBool(f, @"manual");
-                pctLabel.stringValue = usable ? (manual ? [NSString stringWithFormat:@"%.0f%%", pct] : PZLoc(@"fan.auto")) : @"—";
+                pctLabel.stringValue = usable ? ((manual || dragging) ? [NSString stringWithFormat:@"%.0f%%", pct] : PZLoc(@"fan.auto")) : @"—";
                 pctLabel.textColor = usable ? NSColor.labelColor : PZTertiaryText();
             } else {
                 card.hidden = YES;
@@ -5526,7 +5549,7 @@ static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
         [card addSubview:sub];
         NSTextField *actual = PZAddLabel(card, NSMakeRect(12, 19, 220, 24), @"—", PZDigits(19.0, NSFontWeightSemibold), NSColor.labelColor);
         [card addSubview:actual];
-        NSSlider *slider = [[NSSlider alloc] initWithFrame:NSMakeRect(12, 48, 286, 18)];
+        PZFanSlider *slider = [[PZFanSlider alloc] initWithFrame:NSMakeRect(12, 48, 286, 18)];
         slider.minValue = 20.0; slider.maxValue = 100.0; slider.doubleValue = 20.0;
         slider.continuous = YES;
         slider.controlSize = NSControlSizeSmall;
@@ -5666,14 +5689,18 @@ static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
                 BOOL usable = canControl && mx > mn && mx > 0.0;
                 seg.enabled = usable;
                 seg.alphaValue = usable ? 1.0 : 0.55;
-                NSSlider *slider = fanSliders[i];
-                double pct = PZFanSliderPercent(target, mn, mx);
-                slider.minValue = 20.0; slider.maxValue = 100.0; slider.doubleValue = pct;
+                PZFanSlider *slider = fanSliders[i];
+                BOOL dragging = slider.userDragging || (NSEvent.pressedMouseButtons & 1u) != 0u;
+                double pct = dragging ? round(slider.doubleValue) : PZFanSliderPercent(target, mn, mx);
+                if (!isfinite(pct) || pct < 20.0) pct = 20.0;
+                if (pct > 100.0) pct = 100.0;
+                slider.minValue = 20.0; slider.maxValue = 100.0;
+                if (!dragging) slider.doubleValue = pct;
                 slider.enabled = usable;
                 slider.alphaValue = usable ? 1.0 : 0.55;
                 NSTextField *pctLabel = fanPctLabels[i];
                 BOOL manual = PZBool(f, @"manual");
-                pctLabel.stringValue = usable ? (manual ? [NSString stringWithFormat:@"%.0f%%", pct] : PZLoc(@"fan.auto")) : @"—";
+                pctLabel.stringValue = usable ? ((manual || dragging) ? [NSString stringWithFormat:@"%.0f%%", pct] : PZLoc(@"fan.auto")) : @"—";
                 pctLabel.textColor = usable ? NSColor.labelColor : PZTertiaryText();
             } else {
                 card.hidden = YES;
@@ -6133,7 +6160,10 @@ static CAMediaTimingFunction *PZEaseOutTiming(void) {
 
 static NSString *PZEmbeddedChangelog(void) {
     if (PZIsHungarian()) {
-        return @"## Prism 1.7.4\n"
+        return @"## Prism 1.7.5\n"
+               "- Javítva: a ventilátor-csúszka húzása közben a képernyőfrissítés többé nem írja vissza a lemaradó SMC-célértéket a csúszkára, és a húzás nem kerekíti egész százalékra a csúszka pozícióját. A fogantyú simán követi a mutatót, a százalékfelirat élőben frissül, elengedés után pedig beáll a jelentett célértékre.\n"
+               "- Tesztek: 52 Blood egységteszt és 41 natív önellenőrzés arm64 és x86_64 futtatáson.\n\n"
+        @"## Prism 1.7.4\n"
                "- A menüsáv PWR modulja mostantól a rendszer teljes fogyasztását (System) mutatja a chip teljesítménye helyett; a Power oldal köre továbbra is a chip teljesítményt mutatja. A kompakt státusz snapshot is hordozza a sys_mw értéket.\n"
                "- Az Energiamód (Automatikus / Energiatakarékos) mostantól a Power oldal CLOCK & ACTIVITY kártyájának fejlécében is látszik, asztali Macen is, ahol nincs akkumulátor; a low_power állapot akkor is begyűjtésre kerül, ha nincs akkumulátor.\n"
                "- A README megkapta a BloodPkg jelvényt (PR #11).\n"
@@ -6201,7 +6231,10 @@ static NSString *PZEmbeddedChangelog(void) {
                "## Prism 1.0.0\n"
                "- Első nyilvános kiadás: 13 oldal, valós előzménygrafikonok, iStat-stílusú hover kártya, Liquid Glass panel és univerzális arm64 + x86_64 build.\n";
     }
-        return @"## Prism 1.7.4\n"
+        return @"## Prism 1.7.5\n"
+               "- Fixed: while dragging the fan slider, a snapshot apply no longer writes the lagging SMC target back over the knob, and dragging no longer rounds the knob position to integer percent. The handle follows the pointer smoothly, the percentage label updates live, and the state settles to the reported target after release.\n"
+               "- Tests: 52 Blood unit tests and 41 native self-checks on arm64 and x86_64.\n\n"
+        @"## Prism 1.7.4\n"
                "- The menu bar PWR module now shows the whole-system power total (System) instead of chip power; the Power page ring still shows chip power. The compact status snapshot now carries sys_mw.\n"
                "- Energy mode (Automatic / Low Power) is now shown in the CLOCK & ACTIVITY card header on the Power page, including desktop Macs without a battery; low_power is collected even when no battery is present.\n"
                "- README gained the BloodPkg badge (PR #11).\n"
@@ -8687,10 +8720,15 @@ static BOOL PZStatusWindowVisible(NSWindow *window) {
 
 - (void)fanSliderChanged:(NSSlider *)sender {
     NSInteger widget = MAX(0, sender.tag);
-    double pct = round(sender.doubleValue);
-    if (!isfinite(pct)) pct = 20.0;
+    double raw = sender.doubleValue;
+    if (!isfinite(raw)) raw = 20.0;
+    if (raw < 20.0) raw = 20.0;
+    if (raw > 100.0) raw = 100.0;
+    // Only write back when the value is outside the safe range; inside the
+    // range leave the knob exactly where the pointer is so dragging is smooth.
+    if (sender.doubleValue != raw) sender.doubleValue = raw;
+    double pct = round(raw);
     pct = MAX(20.0, MIN(100.0, pct));
-    sender.doubleValue = pct;
     NSTextField *label = nil;
     for (NSView *v in sender.superview.subviews) {
         if ([v isKindOfClass:NSTextField.class] && v.tag == 1200 + widget) { label = (NSTextField *)v; break; }
@@ -8764,7 +8802,7 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
 
 - (void)showChangelog:(id)sender {
     (void)sender;
-    NSString *ver = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.4";
+    NSString *ver = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.5";
     PZUpdateWindow *w = [self updateWindow];
     w.onDismiss = nil;
     [w showKicker:PZLoc(@"update.kicker.changelog") title:PZLoc(@"changelog.title")
@@ -8782,7 +8820,7 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     unsigned long long checked = PZU64(update, @"checked_at");
     if (checked == 0ULL || checked == _lastUpdateCheckedAt) return;
     _lastUpdateCheckedAt = checked;
-    NSString *current = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.4";
+    NSString *current = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.5";
     NSString *latest = PZStr(update, @"latest_version");
     NSString *changelog = PZStr(update, @"changelog");
     NSString *release = PZStr(update, @"release_url");
@@ -8830,7 +8868,7 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     (void)sender;
     NSAlert *alert = [[NSAlert alloc] init];
     alert.messageText = @"Prism";
-    NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.4";
+    NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.5";
     NSString *aboutText = PZLocFormat(@"about.body", version);
     NSDictionary *latestSnap = _statusSnapshot ?: _snapshot;
     if (latestSnap) {
@@ -9718,6 +9756,10 @@ static CGFloat PZStatusTextWidth(NSString *text, NSDictionary<NSAttributedString
     fanSlider.doubleValue = 2.0;
     [self fanSliderChanged:fanSlider];
     sliderEncodingOK = sliderEncodingOK && _pendingAction == (int)((20u << 16u) | ((1u + 1u) << 8u) | 12u) && fanSlider.doubleValue == 20.0;
+    fanSlider.doubleValue = 55.4;
+    [self fanSliderChanged:fanSlider];
+    sliderEncodingOK = sliderEncodingOK && _pendingAction == (int)((55u << 16u) | ((1u + 1u) << 8u) | 12u) &&
+        fabs(fanSlider.doubleValue - 55.4) < 0.001;
     _pendingAction = 0;
     check(@"fan preset and safe percentage slider action encoding", presetEncodingOK && sliderEncodingOK);
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## Prism 1.7.5 — 2027-01-02
+
+- **Fixed fan slider stutter while dragging (issue #12):** the slider is now a `PZFanSlider` that tracks its own mouse-tracking state, and the Sensors-page apply block skips overwriting `slider.doubleValue` while it is dragging (or any mouse button is held). `fanSliderChanged:` no longer rounds the knob position to an integer percent during a drag; it only clamps outside 20–100%, updates the live percentage label and sends the rounded percent action. The knob follows the pointer smoothly and settles to the reported SMC target after release; Target/RPM readouts keep updating.
+- **Tests:** 52 Blood unit tests and 41 native self-checks pass on arm64, x86_64, legacy UI, EN/HU and SMC-fallback modes.
+
 ## Prism 1.7.4 — 2026-12-31
 
 - **Menu bar PWR shows system total (issue #10):** `StatusPower` in the compact status snapshot now carries `sys_mw` (the whole-Mac total, matching the Power page’s System row) alongside `chip_mw`; the menu bar capsule image and accessibility summary display the system total, falling back to chip power only if no system rail is available. The Power page ring and history stay chip power.

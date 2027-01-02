@@ -1,6 +1,6 @@
 # Prism — technical reference
 
-Full feature details, architecture, performance measurements, compatibility notes, build/test/render commands and known limitations for **Prism 1.7.4**.
+Full feature details, architecture, performance measurements, compatibility notes, build/test/render commands and known limitations for **Prism 1.7.5**.
 
 [← Back to README](../README.md) · [Product page](https://rbalage.github.io/prism/) · [Feature tour](https://rbalage.github.io/prism/features.html) · [Changelog](../CHANGELOG.md)
 

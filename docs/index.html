@@ -60,7 +60,7 @@
     <nav class="nav" aria-label="Main">
       <a class="brand" href="index.html">
         <img src="assets/prism-icon.png" width="30" height="30" alt="">
-        <span>Prism</span><em>1.7.4</em>
+        <span>Prism</span><em>1.7.5</em>
       </a>
       <div class="nav-links">
         <a href="#film">Film</a>
@@ -78,7 +78,7 @@
         <a class="btn btn-glass btn-sm nav-github" href="https://github.com/rbalage/prism" target="_blank" rel="noopener noreferrer" aria-label="Prism on GitHub">
           <svg class="icon-fill" width="16" height="16" aria-hidden="true"><use href="#i-github"/></svg>
         </a>
-        <a class="btn btn-primary btn-sm" href="https://github.com/rbalage/prism/releases/download/v1.7.4/Prism-1.7.4.zip">
+        <a class="btn btn-primary btn-sm" href="https://github.com/rbalage/prism/releases/download/v1.7.5/Prism-1.7.5.zip">
           <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download</span>
         </a>
       </div>
@@ -91,20 +91,20 @@
         <div class="hero-copy">
           <a class="version-pill" href="#changelog">
             <span class="pill-dot" aria-hidden="true"></span>
-            <span class="pill-new">v1.7.4</span>
+            <span class="pill-new">v1.7.5</span>
             <span>Native power · 1.5% idle</span>
             <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg>
           </a>
           <h1 id="hero-title">See <span class="grad">every side</span> of your Mac.</h1>
           <p class="lead">Prism is a native macOS menu-bar system monitor: 13 instrument panels, real 60-sample history, grouped temperature sensors, NVMe health, battery report, storage, network and power — all in one calm glass panel.</p>
           <div class="actions">
-            <a class="btn btn-primary" href="https://github.com/rbalage/prism/releases/download/v1.7.4/Prism-1.7.4.zip">
+            <a class="btn btn-primary" href="https://github.com/rbalage/prism/releases/download/v1.7.5/Prism-1.7.5.zip">
               <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download for macOS</span>
             </a>
             <a class="btn btn-glass" href="features.html">Explore features <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
           </div>
           <p class="hero-meta">
-            <span>v1.7.4</span><span>Universal arm64 + x86_64</span><span>1.9 MB</span><span>macOS 15+</span><span>MIT licensed</span>
+            <span>v1.7.5</span><span>Universal arm64 + x86_64</span><span>1.9 MB</span><span>macOS 15+</span><span>MIT licensed</span>
           </p>
           <dl class="hero-stats">
             <div><dt>pages in one window</dt><dd><span data-count="13" data-decimals="0">13</span></dd></div>
@@ -646,26 +646,31 @@
 
         <article class="release-latest glass-panel" data-reveal>
           <div class="release-head">
-            <h3>Prism 1.7.4</h3>
+            <h3>Prism 1.7.5</h3>
             <span class="badge">Latest</span>
-            <span class="date">2026-12-31</span>
+            <span class="date">2027-01-02</span>
           </div>
-          <p>Power clarity and community polish: the menu bar PWR module shows whole-system power, Energy mode is visible on the Power page even without a battery, and README carries the BloodPkg badge.</p>
+          <p>A focused fan-control polish release: dragging the percentage slider is now smooth and no longer pulled back by lagging SMC snapshots.</p>
           <ul class="release-cols">
-            <li><b>PWR = whole-Mac power:</b> the menu bar capsule and accessibility summary now use the System total from the snapshot (matching the Power page System row), instead of the chip-only share. The Power ring/history stay chip power.</li>
-            <li><b>Energy mode everywhere:</b> Automatic / Low Power appears in the CLOCK &amp; ACTIVITY header on both detailed and minimal Power pages; desktop Macs without a battery now report their Low Power Mode setting too.</li>
-            <li><b>Community:</b> merged the BloodPkg README badge (PR #11).</li>
+            <li><b>Smooth fan dragging (#12):</b> a drag-aware slider guards against snapshot apply overwriting the knob mid-drag, and dragging no longer snaps the knob position to integer percent. The handle follows the pointer, the percentage label updates live, and the state settles to the reported SMC target after release.</li>
+            <li><b>Unchanged safety:</b> the 20% safety floor remains enforced in the slider, Blood core and SMC/helper clamp.</li>
             <li><b>Verified:</b> 52 Blood unit tests and 41 native self-checks on arm64, x86_64, legacy UI, EN/HU and SMC-fallback modes.</li>
           </ul>
           <div class="release-actions">
-            <a class="btn btn-primary btn-sm" href="https://github.com/rbalage/prism/releases/download/v1.7.4/Prism-1.7.4.zip">
-              <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download 1.7.4</span>
+            <a class="btn btn-primary btn-sm" href="https://github.com/rbalage/prism/releases/download/v1.7.5/Prism-1.7.5.zip">
+              <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download 1.7.5</span>
             </a>
-            <a class="text-link" href="https://github.com/rbalage/prism/releases/tag/v1.7.4" target="_blank" rel="noopener noreferrer">Read the full release notes <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+            <a class="text-link" href="https://github.com/rbalage/prism/releases/tag/v1.7.5" target="_blank" rel="noopener noreferrer">Read the full release notes <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
           </div>
         </article>
 
         <div class="older-releases" data-reveal>
+          <details>
+            <summary><svg class="icon chev" aria-hidden="true"><use href="#i-chevron"/></svg>Prism 1.7.4 <span class="sum">— system-power PWR &amp; Energy mode</span><span class="mono">2026-12-31</span></summary>
+            <div class="older-body"><ul>
+              <li>Menu bar PWR shows whole-system power; Energy mode appears on the Power page including desktops without a battery; BloodPkg README badge.</li>
+            </ul></div>
+          </details>
           <details>
             <summary><svg class="icon chev" aria-hidden="true"><use href="#i-chevron"/></svg>Prism 1.7.3 <span class="sum">— safe fan slider &amp; 1 Hz open temperatures</span><span class="mono">2026-12-30</span></summary>
             <div class="older-body"><ul>
@@ -762,11 +767,11 @@
           <div class="download-card glass-panel" data-reveal>
             <div class="download-head">
               <img src="assets/prism-icon.png" width="60" height="60" alt="">
-              <div><h3>Prism 1.7.4 for macOS</h3><p>UNIVERSAL · MACOS 15+ · 1.9 MB</p></div>
+              <div><h3>Prism 1.7.5 for macOS</h3><p>UNIVERSAL · MACOS 15+ · 1.9 MB</p></div>
             </div>
             <p>Universal app for Apple Silicon and Intel, macOS 15 or later. Ad-hoc signed: if Gatekeeper asks, right-click Prism.app in Finder and choose Open.</p>
-            <a class="btn btn-primary" href="https://github.com/rbalage/prism/releases/download/v1.7.4/Prism-1.7.4.zip">
-              <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download Prism 1.7.4</span>
+            <a class="btn btn-primary" href="https://github.com/rbalage/prism/releases/download/v1.7.5/Prism-1.7.5.zip">
+              <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download Prism 1.7.5</span>
             </a>
             <div class="download-sub">
               <a href="https://github.com/rbalage/prism/releases" target="_blank" rel="noopener noreferrer">All releases on GitHub</a>
@@ -805,7 +810,7 @@ open ~/Applications/Prism.app</code></pre>
           <p>Free, open source and local-first. One small app in your menu bar, with the whole machine a glance away.</p>
         </div>
         <div class="closing-actions">
-          <a class="btn btn-mint" href="https://github.com/rbalage/prism/releases/download/v1.7.4/Prism-1.7.4.zip">
+          <a class="btn btn-mint" href="https://github.com/rbalage/prism/releases/download/v1.7.5/Prism-1.7.5.zip">
             <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download for macOS</span>
           </a>
           <a class="btn btn-night-glass" href="features.html">Explore features <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
@@ -843,7 +848,7 @@ open ~/Applications/Prism.app</code></pre>
       </div>
       <div class="footer-base">
         <p>Independent project. Inspired by the density of classic macOS system monitors; not affiliated with or endorsed by Bjango. Instrument Sans and JetBrains Mono are used under the SIL Open Font License. Third-party notices are bundled with the app (see THIRD_PARTY_NOTICES.md).</p>
-        <span class="mono">Prism 1.7.4 · 2026</span>
+        <span class="mono">Prism 1.7.5 · 2027</span>
       </div>
     </div>
   </footer>
