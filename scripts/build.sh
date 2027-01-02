@@ -40,22 +40,35 @@ APP="$ROOT/build/Prism.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-echo "== blood check"
-"$BLOOD" check
-echo "== blood test"
-"$BLOOD" test
-echo "== release build (arm64)"
-"$BLOOD" build --release -o "$APP/Contents/MacOS/prism-arm64"
+# Blood scans every .blood file under the workspace root. The repository also
+# contains standalone film generator scripts under video/ that depend on an
+# external Bloodshot package, so run the app check/tests/build from a small
+# shadow workspace containing only package.blood and src/.
+BUILD_WS="$ROOT/build/blood-src"
+rm -rf "$BUILD_WS"
+mkdir -p "$BUILD_WS"
+cp "$ROOT/package.blood" "$BUILD_WS/package.blood"
+cp -R "$ROOT/src" "$BUILD_WS/src"
 
-if "$BLOOD" build --release --target x86_64-apple-macos -o "$APP/Contents/MacOS/prism-x86_64" >/tmp/prism-x86-build.log 2>&1; then
-    echo "== release build (x86_64) + universal lipo"
-    lipo -create "$APP/Contents/MacOS/prism-arm64" "$APP/Contents/MacOS/prism-x86_64" -output "$APP/Contents/MacOS/prism"
-    rm -f "$APP/Contents/MacOS/prism-arm64" "$APP/Contents/MacOS/prism-x86_64"
-else
-    echo "warning: x86_64 slice unavailable with this compiler; shipping arm64 only" >&2
-    sed -n '1,5p' /tmp/prism-x86-build.log >&2 || true
-    mv "$APP/Contents/MacOS/prism-arm64" "$APP/Contents/MacOS/prism"
-fi
+(
+    cd "$BUILD_WS"
+    echo "== blood check"
+    "$BLOOD" check
+    echo "== blood test"
+    "$BLOOD" test
+    echo "== release build (arm64)"
+    "$BLOOD" build --release -o "$APP/Contents/MacOS/prism-arm64"
+
+    if "$BLOOD" build --release --target x86_64-apple-macos -o "$APP/Contents/MacOS/prism-x86_64" >/tmp/prism-x86-build.log 2>&1; then
+        echo "== release build (x86_64) + universal lipo"
+        lipo -create "$APP/Contents/MacOS/prism-arm64" "$APP/Contents/MacOS/prism-x86_64" -output "$APP/Contents/MacOS/prism"
+        rm -f "$APP/Contents/MacOS/prism-arm64" "$APP/Contents/MacOS/prism-x86_64"
+    else
+        echo "warning: x86_64 slice unavailable with this compiler; shipping arm64 only" >&2
+        sed -n '1,5p' /tmp/prism-x86-build.log >&2 || true
+        mv "$APP/Contents/MacOS/prism-arm64" "$APP/Contents/MacOS/prism"
+    fi
+)
 
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
