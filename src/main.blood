@@ -128,6 +128,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
         let drive_temps_list: Vec<DriveTemp> = drive_temps()
         let nvme_list: Vec<NvmeHealth> = nvme_drives()
         let smc_last_ns: u64 = power_started_ns
+        let smc_next_async_ns: u64 = 0u64
         let power: Option<PowerSample> = .None
         let fan_touched: bool = false
         let power_status_seen: str = "".clone()
@@ -150,9 +151,13 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                     state.last_sensor_ns = 0u64
                     state.last_battery_ns = 0u64
                     state.last_fan_ns = 0u64
+                    smc_next_async_ns = 0u64
+                    SmcSys.async_invalidate()
                     if last_power_sample_ns == 0u64 || now >= last_power_sample_ns.saturating_add(2_000_000_000u64) {
                         power_next_ns = now
                     }
+                } else if !next_full && full_mode {
+                    SmcSys.async_invalidate()
                 }
                 full_mode = next_full
                 dirty = true
@@ -373,6 +378,13 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                 dirty = false
             }
 
+            // While a surface is open, let the background SMC worker refresh
+            // temperatures/sensor rows during the AppKit pump sleep so pointer
+            // movement and the fan slider stay smooth on the main thread.
+            if full_mode && smc != 0u32 && now >= smc_next_async_ns {
+                let _ = SmcSys.async_kick(smc, smc_temp_family(sys.host.cpu_brand.clone()))
+                smc_next_async_ns = now.saturating_add(1_000_000_000u64)
+            }
             let pump_timeout: i32 = if state.paused { 60000i32 } else { 1000i32 }
             let raw: i32 = UiSys.pump(bar, pump_timeout)
             if raw < 0 { state.running = false; break }
@@ -387,6 +399,8 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
                 state.last_sensor_ns = 0u64
                 state.last_power_ns = 0u64
                 smc_last_ns = 0u64
+                smc_next_async_ns = 0u64
+                SmcSys.async_invalidate()
                 last_power_sample_ns = 0u64
                 power_next_ns = now.saturating_add(500_000_000u64)
                 state.last_battery_ns = 0u64

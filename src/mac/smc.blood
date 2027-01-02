@@ -19,6 +19,10 @@ pub shareable extern service SmcSys {
     priv fn read_power(handle: u32, @ptr mut out: [f32], max_values: i32) -> i32 = "prism_smc_read_power";
     @target(os: "macos")
     priv fn read_temp_rows(handle: u32, family: i32, gpu_avg: f32, @ptr mut kinds: [i32], @ptr mut indices: [i32], @ptr mut values: [f32], max_rows: i32) -> i32 = "prism_smc_read_temp_rows";
+    @target(os: "macos")
+    priv fn async_kick(handle: u32, family: i32) -> i32 = "prism_smc_async_kick";
+    @target(os: "macos")
+    priv fn async_invalidate() -> () = "prism_smc_async_invalidate";
 }
 
 pub struct SmcSensor {

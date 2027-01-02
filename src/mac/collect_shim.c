@@ -19,6 +19,7 @@
 #include <net/if_media.h>
 #include <net/route.h>
 #include <netinet/in.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -669,6 +670,164 @@ static void prism_disk_scan(void) {
     IOObjectRelease(it);
 }
 
+#define PRISM_VOLUME_CACHE_MAX 16
+#define PRISM_VOLUME_REFRESH_MS 5000ull
+#define PRISM_VOLUME_QUEUE_MAX 32
+
+typedef struct {
+    char mount[256];
+    uint64_t available;      // 0 means the volume does not expose the key (SMB)
+    uint64_t expires_ms;
+    int valid;
+    int fetching;
+} PrismVolumeCacheEntry;
+
+static PrismVolumeCacheEntry prism_volume_cache[PRISM_VOLUME_CACHE_MAX];
+static int prism_volume_cache_next = 0;
+static pthread_mutex_t prism_volume_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t prism_volume_cond = PTHREAD_COND_INITIALIZER;
+static int prism_volume_worker_started = 0;
+static char prism_volume_queue[PRISM_VOLUME_QUEUE_MAX][256];
+static int prism_volume_queue_head = 0;
+static int prism_volume_queue_tail = 0;
+static int prism_volume_queue_count = 0;
+
+static uint64_t prism_monotonic_ms(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0;
+    return (uint64_t)ts.tv_sec * 1000ull + (uint64_t)ts.tv_nsec / 1000000ull;
+}
+
+// CFURL lookup returns 1 with a positive byte count for Finder-style
+// "available for important usage"; 0 means unsupported/zero (SMB), so the
+// caller keeps statfs f_bavail.
+static int prism_volume_lookup_important(const char *mount, uint64_t *out) {
+    if (mount == NULL || mount[0] == '\0' || out == NULL) return 0;
+    int ok = 0;
+    CFURLRef url = CFURLCreateFromFileSystemRepresentation(kCFAllocatorDefault, (const UInt8 *)mount, (CFIndex)strlen(mount), true);
+    if (url != NULL) {
+        CFTypeRef value = NULL;
+        if (CFURLCopyResourcePropertyForKey(url, kCFURLVolumeAvailableCapacityForImportantUsageKey, &value, NULL) && value != NULL) {
+            if (CFGetTypeID(value) == CFNumberGetTypeID()) {
+                int64_t bytes = 0;
+                if (CFNumberGetValue((CFNumberRef)value, kCFNumberSInt64Type, &bytes) && bytes > 0) {
+                    *out = (uint64_t)bytes;
+                    ok = 1;
+                }
+            }
+        }
+        if (value != NULL) CFRelease(value);
+        CFRelease(url);
+    }
+    return ok;
+}
+
+static void *prism_volume_worker(void *arg) {
+    (void)arg;
+    for (;;) {
+        char mount[256];
+        pthread_mutex_lock(&prism_volume_lock);
+        while (prism_volume_queue_count <= 0) {
+            pthread_cond_wait(&prism_volume_cond, &prism_volume_lock);
+        }
+        memcpy(mount, prism_volume_queue[prism_volume_queue_head], sizeof(mount));
+        prism_volume_queue_head = (prism_volume_queue_head + 1) % PRISM_VOLUME_QUEUE_MAX;
+        prism_volume_queue_count -= 1;
+        pthread_mutex_unlock(&prism_volume_lock);
+
+        uint64_t available = 0;
+        int ok = prism_volume_lookup_important(mount, &available);
+        uint64_t now = prism_monotonic_ms();
+        pthread_mutex_lock(&prism_volume_lock);
+        for (int i = 0; i < PRISM_VOLUME_CACHE_MAX; ++i) {
+            PrismVolumeCacheEntry *e = &prism_volume_cache[i];
+            if (e->valid && strcmp(e->mount, mount) == 0) {
+                e->available = ok ? available : 0;
+                e->expires_ms = now + PRISM_VOLUME_REFRESH_MS;
+                e->fetching = 0;
+                break;
+            }
+        }
+        pthread_mutex_unlock(&prism_volume_lock);
+    }
+    return NULL;
+}
+
+static int prism_volume_enqueue_locked(const char *mount) {
+    if (!prism_volume_worker_started) {
+        pthread_t thread;
+        if (pthread_create(&thread, NULL, prism_volume_worker, NULL) != 0) return 0;
+        pthread_detach(thread);
+        prism_volume_worker_started = 1;
+    }
+    if (prism_volume_queue_count >= PRISM_VOLUME_QUEUE_MAX) return 0;
+    int tail = prism_volume_queue_tail;
+    memset(prism_volume_queue[tail], 0, sizeof(prism_volume_queue[tail]));
+    snprintf(prism_volume_queue[tail], sizeof(prism_volume_queue[tail]), "%s", mount);
+    prism_volume_queue_tail = (tail + 1) % PRISM_VOLUME_QUEUE_MAX;
+    prism_volume_queue_count += 1;
+    pthread_cond_signal(&prism_volume_cond);
+    return 1;
+}
+
+// Finder/macOS count purgeable space as available for important usage; statfs
+// f_bavail does not. The first lookup for a mount is synchronous (startup or
+// volume attach); later refreshes run on a worker thread and return the cached
+// value, so the 1 Hz UI loop never blocks on CacheDelete/CFURL (5-15 ms).
+static uint64_t prism_volume_available_important(const char *mount, uint64_t fallback, uint64_t total) {
+    if (mount == NULL || mount[0] == '\0') return fallback;
+    uint64_t now = prism_monotonic_ms();
+    PrismVolumeCacheEntry *entry = NULL;
+    int first = 0;
+    pthread_mutex_lock(&prism_volume_lock);
+    for (int i = 0; i < PRISM_VOLUME_CACHE_MAX; ++i) {
+        if (prism_volume_cache[i].valid && strcmp(prism_volume_cache[i].mount, mount) == 0) {
+            entry = &prism_volume_cache[i];
+            break;
+        }
+    }
+    if (entry == NULL) {
+        int slot = prism_volume_cache_next;
+        prism_volume_cache_next = (prism_volume_cache_next + 1) % PRISM_VOLUME_CACHE_MAX;
+        entry = &prism_volume_cache[slot];
+        memset(entry, 0, sizeof(*entry));
+        snprintf(entry->mount, sizeof(entry->mount), "%s", mount);
+        entry->valid = 1;
+        entry->fetching = 1;
+        entry->expires_ms = 0;
+        first = 1;
+    } else if (now >= entry->expires_ms && !entry->fetching) {
+        if (prism_volume_enqueue_locked(entry->mount)) {
+            entry->fetching = 1;
+        } else {
+            // Worker could not start or queue was full; retry on a later tick.
+            entry->expires_ms = now + 500ull;
+        }
+    }
+    uint64_t cached = entry->available;
+    pthread_mutex_unlock(&prism_volume_lock);
+
+    if (first) {
+        uint64_t available = 0;
+        int ok = prism_volume_lookup_important(mount, &available);
+        pthread_mutex_lock(&prism_volume_lock);
+        // The slot could have been reused if many mounts appeared at once;
+        // only update it when it still belongs to this mount.
+        if (entry->valid && strcmp(entry->mount, mount) == 0) {
+            entry->available = ok ? available : 0;
+            entry->expires_ms = prism_monotonic_ms() + PRISM_VOLUME_REFRESH_MS;
+            entry->fetching = 0;
+        }
+        pthread_mutex_unlock(&prism_volume_lock);
+        uint64_t result = ok ? available : fallback;
+        if (total > 0 && result > total) result = total;
+        return result;
+    }
+    uint64_t result = cached > 0 ? cached : fallback;
+    if (total > 0 && result > total) result = total;
+    return result;
+}
+
 int prism_disk_info(PrismDiskInfo *out) {
     if (out == NULL) return -1;
     memset(out, 0, sizeof(*out));
@@ -696,7 +855,8 @@ int prism_disk_info(PrismDiskInfo *out) {
     if (statfs("/", &sfs) == 0) {
         uint64_t bsize = (uint64_t)sfs.f_bsize;
         out->capacity_total = (uint64_t)sfs.f_blocks * bsize;
-        out->capacity_available = (uint64_t)sfs.f_bavail * bsize;
+        uint64_t fallback = (uint64_t)sfs.f_bavail * bsize;
+        out->capacity_available = prism_volume_available_important("/", fallback, out->capacity_total);
     }
     return 0;
 }
@@ -738,8 +898,10 @@ int32_t prism_disk_volumes(char *names, char *mounts, char *fstypes,
         strncpy(dstM, mnt, 255);
         strncpy(dstF, s->f_fstypename, 31);
         kinds[n] = kind;
-        totals[n] = (uint64_t)s->f_blocks * (uint64_t)s->f_bsize;
-        available[n] = (uint64_t)s->f_bavail * (uint64_t)s->f_bsize;
+        uint64_t total = (uint64_t)s->f_blocks * (uint64_t)s->f_bsize;
+        uint64_t fallback = (uint64_t)s->f_bavail * (uint64_t)s->f_bsize;
+        totals[n] = total;
+        available[n] = prism_volume_available_important(mnt, fallback, total);
         ++n;
     }
     free(buf);

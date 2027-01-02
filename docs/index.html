@@ -60,7 +60,7 @@
     <nav class="nav" aria-label="Main">
       <a class="brand" href="index.html">
         <img src="assets/prism-icon.png" width="30" height="30" alt="">
-        <span>Prism</span><em>1.7.5</em>
+        <span>Prism</span><em>1.7.6</em>
       </a>
       <div class="nav-links">
         <a href="#film">Film</a>
@@ -78,7 +78,7 @@
         <a class="btn btn-glass btn-sm nav-github" href="https://github.com/rbalage/prism" target="_blank" rel="noopener noreferrer" aria-label="Prism on GitHub">
           <svg class="icon-fill" width="16" height="16" aria-hidden="true"><use href="#i-github"/></svg>
         </a>
-        <a class="btn btn-primary btn-sm" href="https://github.com/rbalage/prism/releases/download/v1.7.5/Prism-1.7.5.zip">
+        <a class="btn btn-primary btn-sm" href="https://github.com/rbalage/prism/releases/download/v1.7.6/Prism-1.7.6.zip">
           <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download</span>
         </a>
       </div>
@@ -91,20 +91,20 @@
         <div class="hero-copy">
           <a class="version-pill" href="#changelog">
             <span class="pill-dot" aria-hidden="true"></span>
-            <span class="pill-new">v1.7.5</span>
+            <span class="pill-new">v1.7.6</span>
             <span>Native power · 1.5% idle</span>
             <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg>
           </a>
           <h1 id="hero-title">See <span class="grad">every side</span> of your Mac.</h1>
           <p class="lead">Prism is a native macOS menu-bar system monitor: 13 instrument panels, real 60-sample history, grouped temperature sensors, NVMe health, battery report, storage, network and power — all in one calm glass panel.</p>
           <div class="actions">
-            <a class="btn btn-primary" href="https://github.com/rbalage/prism/releases/download/v1.7.5/Prism-1.7.5.zip">
+            <a class="btn btn-primary" href="https://github.com/rbalage/prism/releases/download/v1.7.6/Prism-1.7.6.zip">
               <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download for macOS</span>
             </a>
             <a class="btn btn-glass" href="features.html">Explore features <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
           </div>
           <p class="hero-meta">
-            <span>v1.7.5</span><span>Universal arm64 + x86_64</span><span>1.9 MB</span><span>macOS 15+</span><span>MIT licensed</span>
+            <span>v1.7.6</span><span>Universal arm64 + x86_64</span><span>2.0 MB</span><span>macOS 15+</span><span>MIT licensed</span>
           </p>
           <dl class="hero-stats">
             <div><dt>pages in one window</dt><dd><span data-count="13" data-decimals="0">13</span></dd></div>
@@ -178,7 +178,7 @@
         <div class="terminal-copy" data-reveal>
           <p class="kicker">Terminal</p>
           <h2 id="terminal-title">Built, tested and rendered in seconds.</h2>
-          <p>Clone, run <code>./scripts/build.sh --install</code>, watch 52 Blood tests and 41 native self-checks pass on both slices, render all 26 real screenshots and open the app — the whole run takes about half a minute. The recording was made on a real Mac with <code>shot</code>, the VHS-style terminal recorder written in Blood.</p>
+          <p>Clone, run <code>./scripts/build.sh --install</code>, watch 52 Blood tests and 43 native self-checks pass on both slices, render all 26 real screenshots and open the app — the whole run takes about half a minute. The recording was made on a real Mac with <code>shot</code>, the VHS-style terminal recorder written in Blood.</p>
           <p class="terminal-meta">
             <a class="btn btn-glass btn-sm" href="assets/prism-demo-1.7.4.tape" download><span>Download the tape</span></a>
             <a class="btn btn-glass btn-sm" href="https://github.com/rbalage/prism#build-from-source" target="_blank" rel="noopener noreferrer"><span>Build from source</span></a>
@@ -392,7 +392,7 @@
             <div class="bento-copy">
               <span class="bento-tag">Storage</span>
               <h3>All volumes, live SMART &amp; NVMe health.</h3>
-              <p>Every mounted volume — internal, external SSD/HDD/NVMe and network shares — plus decimal sizing, read/write history, SMART, NVMe life/TB written and external SSD temperatures.</p>
+              <p>Every mounted volume — internal, external SSD/HDD/NVMe and network shares — plus decimal sizing, Finder-matching free space, read/write history, SMART, NVMe life/TB written and external SSD temperatures.</p>
               <a class="bento-link" href="features.html#storage">Storage details <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
             </div>
             <div class="visual">
@@ -540,7 +540,7 @@
           <p class="kicker">Performance</p>
           <h2 id="perf-title">Measured, not promised.</h2>
           <p>On an M4 Max running macOS 27.4, Prism 1.7.3 idles at <strong>1.44% CPU</strong> with the panel closed — down from 2.49% for 1.6.0 and ~3.3% for 1.5.0 — with a <strong>3.0% max single-second</strong> bucket instead of 15.4%, <strong>7.8 wakeups/s</strong> instead of 22.7, and ~55 MB physical footprint (~114 MB RSS).</p>
-          <p>The hot path spawns no child processes: temperatures, IOReport power/clock/activity, disk, network, battery and sensors are read in-process via SMC, IOReport, IOKit, sysctl and IOPowerSources. While the panel is closed only a compact menu-bar snapshot is sent each second; detailed page collectors refresh immediately when it opens. Only curl and diskutil run as timed, non-blocking probes.</p>
+          <p>The hot path spawns no child processes: temperatures, IOReport power/clock/activity, disk, network, battery and sensors are read in-process via SMC, IOReport, IOKit, sysctl and IOPowerSources. While the panel is closed only a compact menu-bar snapshot is sent each second; detailed page collectors refresh immediately when it opens, with SMC temperatures/rows/power and free-space lookups running on background workers so the open Sensors page stays smooth. Only curl and diskutil run as timed, non-blocking probes.</p>
           <p class="footnote">Prism 1.6.0 averaged 2.49% combined CPU (1.65% parent + 0.85% old helper child) with 12.9% p95 / 15.4% max spikes and 22.7 wakeups/s. Prism 1.7.3: 1.44%, p95 2.3%, max 3.0%, 7.8 wakeups/s, zero child processes (closed-panel idle unchanged from 1.7.1). Open panel now refreshes SMC temperatures at 1 Hz: ~2.47% CPU, p95 4.1%, 5.7 wakeups/s. Prism 1.5.0 averaged ~3.3%. The first text-protocol prototype used 4.5–6.3% CPU.</p>
         </div>
         <div class="perf-card glass-panel" data-reveal>
@@ -567,7 +567,7 @@
             <div><dt>Helpers on the hot path</dt><dd>0</dd></div>
             <div><dt>Snapshot cadence</dt><dd>1 Hz</dd></div>
           </dl>
-          <p class="perf-foot mono">52 Blood tests · 41 native self-check items on arm64 + x86_64 · 1 Hz snapshot</p>
+          <p class="perf-foot mono">52 Blood tests · 43 native self-check items on arm64 + x86_64 · 1 Hz snapshot</p>
         </div>
       </div>
     </section>
@@ -625,7 +625,7 @@
             <div><dt>Bridge</dt><dd>Callback-free: UiSys.pump returns one integer action</dd></div>
             <div><dt>Probes</dt><dd>SMC direct · IOReport 15 s (in-process) · weather 10 min · public IP 5 min · SMART 5 min · battery / UPS / interfaces / SSD temps 10 s</dd></div>
             <div><dt>Build</dt><dd>Universal arm64 + x86_64, minimum macOS 15.0, Liquid Glass on macOS 26+</dd></div>
-            <div><dt>Verification</dt><dd>52 unit tests, 41 native self-check items on arm64 and x86_64</dd></div>
+            <div><dt>Verification</dt><dd>52 unit tests, 43 native self-check items on arm64 and x86_64</dd></div>
           </dl>
         </div>
 
@@ -646,25 +646,32 @@
 
         <article class="release-latest glass-panel" data-reveal>
           <div class="release-head">
-            <h3>Prism 1.7.5</h3>
+            <h3>Prism 1.7.6</h3>
             <span class="badge">Latest</span>
             <span class="date">2027-01-02</span>
           </div>
-          <p>A focused fan-control polish release: dragging the percentage slider is now smooth and no longer pulled back by lagging SMC snapshots.</p>
+          <p>Issue #13 polish: the fan knob now stays under the pointer through main-thread stalls, the open Sensors panel refreshes smoothly, and free space matches Finder/macOS.</p>
           <ul class="release-cols">
-            <li><b>Smooth fan dragging (#12):</b> a drag-aware slider guards against snapshot apply overwriting the knob mid-drag, and dragging no longer snaps the knob position to integer percent. The handle follows the pointer, the percentage label updates live, and the state settles to the reported SMC target after release.</li>
-            <li><b>Unchanged safety:</b> the 20% safety floor remains enforced in the slider, Blood core and SMC/helper clamp.</li>
-            <li><b>Verified:</b> 52 Blood unit tests and 41 native self-checks on arm64, x86_64, legacy UI, EN/HU and SMC-fallback modes.</li>
+            <li><b>Fan slider (#13):</b> coalesced mouse tracking drains queued drag events to the newest pointer position while preserving the grab offset and 20–100% safe range; the knob settles to the reported SMC target after release.</li>
+            <li><b>Smooth Sensors panel (#13):</b> 1 Hz SMC temperatures, sensor rows and power rails are read on a background worker, Sensors rows/graphics update incrementally, and the menu bar status item stays quiet while a surface is open, refreshing on close.</li>
+            <li><b>Finder-matching free space (#13):</b> uses <code>kCFURLVolumeAvailableCapacityForImportantUsageKey</code> with <code>statfs</code> fallback for SMB/exFAT, cached per mount and refreshed on a worker thread; verified byte-for-byte against macOS and on fallback volumes.</li>
+            <li><b>Verified:</b> 52 Blood unit tests and 43 native self-checks on arm64, x86_64, legacy UI, EN/HU and SMC-fallback modes; open Sensors <code>sample</code> shows no main-thread SMC temperature/power, CFURL or status-item replicant work.</li>
           </ul>
           <div class="release-actions">
-            <a class="btn btn-primary btn-sm" href="https://github.com/rbalage/prism/releases/download/v1.7.5/Prism-1.7.5.zip">
-              <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download 1.7.5</span>
+            <a class="btn btn-primary btn-sm" href="https://github.com/rbalage/prism/releases/download/v1.7.6/Prism-1.7.6.zip">
+              <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download 1.7.6</span>
             </a>
-            <a class="text-link" href="https://github.com/rbalage/prism/releases/tag/v1.7.5" target="_blank" rel="noopener noreferrer">Read the full release notes <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+            <a class="text-link" href="https://github.com/rbalage/prism/releases/tag/v1.7.6" target="_blank" rel="noopener noreferrer">Read the full release notes <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
           </div>
         </article>
 
         <div class="older-releases" data-reveal>
+          <details>
+            <summary><svg class="icon chev" aria-hidden="true"><use href="#i-chevron"/></svg>Prism 1.7.5 <span class="sum">— smooth fan slider drag</span><span class="mono">2027-01-02</span></summary>
+            <div class="older-body"><ul>
+              <li>Drag-aware fan slider guard and no integer percent snap during drag; knob follows the pointer and settles to the reported SMC target after release.</li>
+            </ul></div>
+          </details>
           <details>
             <summary><svg class="icon chev" aria-hidden="true"><use href="#i-chevron"/></svg>Prism 1.7.4 <span class="sum">— system-power PWR &amp; Energy mode</span><span class="mono">2026-12-31</span></summary>
             <div class="older-body"><ul>
@@ -767,11 +774,11 @@
           <div class="download-card glass-panel" data-reveal>
             <div class="download-head">
               <img src="assets/prism-icon.png" width="60" height="60" alt="">
-              <div><h3>Prism 1.7.5 for macOS</h3><p>UNIVERSAL · MACOS 15+ · 1.9 MB</p></div>
+              <div><h3>Prism 1.7.6 for macOS</h3><p>UNIVERSAL · MACOS 15+ · 2.0 MB</p></div>
             </div>
             <p>Universal app for Apple Silicon and Intel, macOS 15 or later. Ad-hoc signed: if Gatekeeper asks, right-click Prism.app in Finder and choose Open.</p>
-            <a class="btn btn-primary" href="https://github.com/rbalage/prism/releases/download/v1.7.5/Prism-1.7.5.zip">
-              <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download Prism 1.7.5</span>
+            <a class="btn btn-primary" href="https://github.com/rbalage/prism/releases/download/v1.7.6/Prism-1.7.6.zip">
+              <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download Prism 1.7.6</span>
             </a>
             <div class="download-sub">
               <a href="https://github.com/rbalage/prism/releases" target="_blank" rel="noopener noreferrer">All releases on GitHub</a>
@@ -810,7 +817,7 @@ open ~/Applications/Prism.app</code></pre>
           <p>Free, open source and local-first. One small app in your menu bar, with the whole machine a glance away.</p>
         </div>
         <div class="closing-actions">
-          <a class="btn btn-mint" href="https://github.com/rbalage/prism/releases/download/v1.7.5/Prism-1.7.5.zip">
+          <a class="btn btn-mint" href="https://github.com/rbalage/prism/releases/download/v1.7.6/Prism-1.7.6.zip">
             <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download for macOS</span>
           </a>
           <a class="btn btn-night-glass" href="features.html">Explore features <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
@@ -848,7 +855,7 @@ open ~/Applications/Prism.app</code></pre>
       </div>
       <div class="footer-base">
         <p>Independent project. Inspired by the density of classic macOS system monitors; not affiliated with or endorsed by Bjango. Instrument Sans and JetBrains Mono are used under the SIL Open Font License. Third-party notices are bundled with the app (see THIRD_PARTY_NOTICES.md).</p>
-        <span class="mono">Prism 1.7.5 · 2027</span>
+        <span class="mono">Prism 1.7.6 · 2027</span>
       </div>
     </div>
   </footer>

@@ -4,6 +4,8 @@
 #include <IOKit/IOKitLib.h>
 #include <mach/mach.h>
 #include <math.h>
+#include <pthread.h>
+#include <time.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -405,7 +407,7 @@ static int prism_smc_temp_read_one(io_connect_t connection, int index, float *ou
 // read a representative subset (all E-core keys + evenly spaced P/GPU keys +
 // the previous hottest sensors), which cuts a 10 s thermal refresh from ~34 ms
 // to ~10 ms without visibly changing the averages.
-int32_t prism_smc_read_thermal(uint32_t handle, float *summary, float *values,
+static int32_t prism_smc_read_thermal_sync(uint32_t handle, float *summary, float *values,
                                char *names, int32_t max_sensors) {
     if (summary == NULL || values == NULL || names == NULL || max_sensors <= 0 || max_sensors > PRISM_SMC_MAX_TEMP_SENSORS)
         return PRISM_SMC_ERR_INVALID;
@@ -590,7 +592,7 @@ static void prism_smc_emit_core_rows(int32_t *n, int32_t max_rows, int32_t kind,
     }
 }
 
-int32_t prism_smc_read_temp_rows(uint32_t handle, int32_t family, float gpu_avg,
+static int32_t prism_smc_read_temp_rows_sync(uint32_t handle, int32_t family, float gpu_avg,
                                  int32_t *kinds, int32_t *indices, float *values, int32_t max_rows) {
     if (kinds == NULL || indices == NULL || values == NULL || max_rows <= 0)
         return PRISM_SMC_ERR_INVALID;
@@ -700,10 +702,212 @@ int32_t prism_smc_read_temp_rows(uint32_t handle, int32_t family, float gpu_avg,
     return n;
 }
 
+// --- Background SMC temperature refresh -------------------------------------
+// Reading the ~100 temperature keys takes 12-20 ms; blocking the main/UI loop
+// for that every second makes pointer movement and the fan slider stutter.
+// While a surface is open Blood kicks one refresh just before entering the
+// AppKit event pump; this worker reads the SMC during the sleep and the next
+// Blood tick consumes the cache instantly. The temp I/O mutex also protects
+// the rare immediate synchronous open refresh.
+#define PRISM_ASYNC_MAX_SENSORS 16
+static pthread_mutex_t g_prism_async_cache_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t g_prism_temp_io_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_prism_async_cond = PTHREAD_COND_INITIALIZER;
+static pthread_cond_t g_prism_async_idle_cond = PTHREAD_COND_INITIALIZER;
+static int g_prism_async_started = 0;
+static int g_prism_async_pending = 0;
+static int g_prism_async_active = 0;
+static uint32_t g_prism_async_active_handle = 0;
+static uint32_t g_prism_async_req_handle = 0;
+static int32_t g_prism_async_req_family = 0;
+static uint64_t g_prism_async_epoch = 1;
+static int g_prism_async_cache_valid = 0;
+static int g_prism_async_cache_power_valid = 0;
+static uint32_t g_prism_async_cache_handle = 0;
+static int32_t g_prism_async_cache_family = -1;
+static int32_t g_prism_cache_thermal_count = 0;
+static float g_prism_cache_summary[3];
+static float g_prism_cache_values[PRISM_ASYNC_MAX_SENSORS];
+static char g_prism_cache_names[PRISM_ASYNC_MAX_SENSORS * 8];
+static int32_t g_prism_cache_row_count = 0;
+static int32_t g_prism_cache_kinds[64];
+static int32_t g_prism_cache_indices[64];
+static float g_prism_cache_row_values[64];
+static float g_prism_cache_power[6];
+
+static int32_t prism_smc_read_power_sync(uint32_t handle, float *out, int32_t max_values);
+
+static void *prism_smc_async_worker(void *arg) {
+    (void)arg;
+    for (;;) {
+        pthread_mutex_lock(&g_prism_async_cache_lock);
+        while (!g_prism_async_pending) pthread_cond_wait(&g_prism_async_cond, &g_prism_async_cache_lock);
+        uint32_t handle = g_prism_async_req_handle;
+        int32_t family = g_prism_async_req_family;
+        uint64_t epoch = g_prism_async_epoch;
+        g_prism_async_pending = 0;
+        g_prism_async_active = 1;
+        g_prism_async_active_handle = handle;
+        pthread_mutex_unlock(&g_prism_async_cache_lock);
+
+        float summary[3] = { -1.0f, -1.0f, -1.0f };
+        float values[PRISM_ASYNC_MAX_SENSORS] = { 0 };
+        char names[PRISM_ASYNC_MAX_SENSORS * 8] = { 0 };
+        int32_t kinds[64], indices[64];
+        float row_values[64];
+        float power[6] = { 0 };
+        int32_t tcount = -1;
+        int32_t rcount = -1;
+        int32_t power_rc = -1;
+        if (handle != 0) {
+            // The worker and main thread share the same SMC connection; IOKit
+            // serializes user-client messages. The temp lock also excludes the
+            // synchronous fallback temp read while the temp key/live caches are
+            // shared. Main-thread fan/power/action calls do not touch them.
+            pthread_mutex_lock(&g_prism_temp_io_lock);
+            tcount = prism_smc_read_thermal_sync(handle, summary, values, names, 9);
+            if (tcount >= 0) {
+                float gpu_avg = summary[1];
+                rcount = prism_smc_read_temp_rows_sync(handle, family, gpu_avg, kinds, indices, row_values, 64);
+            }
+            power_rc = prism_smc_read_power_sync(handle, power, 6);
+            pthread_mutex_unlock(&g_prism_temp_io_lock);
+        }
+        pthread_mutex_lock(&g_prism_async_cache_lock);
+        if (epoch == g_prism_async_epoch) {
+            if (tcount >= 0 && rcount >= 0) {
+                memset(g_prism_cache_values, 0, sizeof(g_prism_cache_values));
+                memset(g_prism_cache_names, 0, sizeof(g_prism_cache_names));
+                memcpy(g_prism_cache_summary, summary, sizeof(summary));
+                int tc = tcount > 9 ? 9 : tcount;
+                if (tc > PRISM_ASYNC_MAX_SENSORS) tc = PRISM_ASYNC_MAX_SENSORS;
+                memcpy(g_prism_cache_values, values, (size_t)tc * sizeof(float));
+                memcpy(g_prism_cache_names, names, (size_t)tc * 8);
+                g_prism_cache_thermal_count = tc;
+                int rc = rcount > 64 ? 64 : rcount;
+                if (rc < 0) rc = 0;
+                memset(g_prism_cache_kinds, 0, sizeof(g_prism_cache_kinds));
+                memset(g_prism_cache_indices, 0, sizeof(g_prism_cache_indices));
+                memset(g_prism_cache_row_values, 0, sizeof(g_prism_cache_row_values));
+                memcpy(g_prism_cache_kinds, kinds, (size_t)rc * sizeof(int32_t));
+                memcpy(g_prism_cache_indices, indices, (size_t)rc * sizeof(int32_t));
+                memcpy(g_prism_cache_row_values, row_values, (size_t)rc * sizeof(float));
+                g_prism_cache_row_count = rc;
+                g_prism_async_cache_handle = handle;
+                g_prism_async_cache_family = family;
+                g_prism_async_cache_valid = 1;
+            }
+            if (power_rc == 0) {
+                memcpy(g_prism_cache_power, power, sizeof(power));
+                g_prism_async_cache_handle = handle;
+                g_prism_async_cache_power_valid = 1;
+            } else {
+                g_prism_async_cache_power_valid = 0;
+            }
+        }
+        g_prism_async_active = 0;
+        g_prism_async_active_handle = 0;
+        pthread_cond_broadcast(&g_prism_async_idle_cond);
+        pthread_mutex_unlock(&g_prism_async_cache_lock);
+    }
+    return NULL;
+}
+
+int32_t prism_smc_async_kick(uint32_t handle, int32_t family) {
+    if (handle == 0) return -1;
+    pthread_mutex_lock(&g_prism_async_cache_lock);
+    if (!g_prism_async_started) {
+        pthread_t thread;
+        if (pthread_create(&thread, NULL, prism_smc_async_worker, NULL) != 0) {
+            pthread_mutex_unlock(&g_prism_async_cache_lock);
+            return -1;
+        }
+        pthread_detach(thread);
+        g_prism_async_started = 1;
+    }
+    // Invalidation clears pending, so the next kick queues a fresh refresh.
+    if (g_prism_async_req_handle != handle || !g_prism_async_pending) {
+        g_prism_async_pending = 1;
+        g_prism_async_req_handle = handle;
+        g_prism_async_req_family = family;
+        pthread_cond_signal(&g_prism_async_cond);
+    }
+    pthread_mutex_unlock(&g_prism_async_cache_lock);
+    return 0;
+}
+
+void prism_smc_async_invalidate(void) {
+    pthread_mutex_lock(&g_prism_async_cache_lock);
+    g_prism_async_epoch += 1;
+    g_prism_async_cache_valid = 0;
+    g_prism_async_cache_power_valid = 0;
+    g_prism_async_pending = 0;
+    pthread_mutex_unlock(&g_prism_async_cache_lock);
+}
+
+int32_t prism_smc_read_thermal(uint32_t handle, float *summary, float *values,
+                               char *names, int32_t max_sensors) {
+    if (summary == NULL || values == NULL || names == NULL || max_sensors <= 0 || max_sensors > PRISM_SMC_MAX_TEMP_SENSORS)
+        return PRISM_SMC_ERR_INVALID;
+    int used_cache = 0;
+    int32_t count = 0;
+    pthread_mutex_lock(&g_prism_async_cache_lock);
+    if (g_prism_async_cache_valid && g_prism_async_cache_handle == handle) {
+        summary[0] = g_prism_cache_summary[0];
+        summary[1] = g_prism_cache_summary[1];
+        summary[2] = g_prism_cache_summary[2];
+        for (int32_t i = 0; i < max_sensors; ++i) {
+            values[i] = 0.0f;
+            memset(names + i * 8, 0, 8);
+        }
+        count = g_prism_cache_thermal_count;
+        if (count > max_sensors) count = max_sensors;
+        for (int32_t i = 0; i < count; ++i) {
+            values[i] = g_prism_cache_values[i];
+            memcpy(names + i * 8, g_prism_cache_names + i * 8, 8);
+        }
+        used_cache = 1;
+    }
+    pthread_mutex_unlock(&g_prism_async_cache_lock);
+    if (used_cache) return count;
+    pthread_mutex_lock(&g_prism_temp_io_lock);
+    count = prism_smc_read_thermal_sync(handle, summary, values, names, max_sensors);
+    pthread_mutex_unlock(&g_prism_temp_io_lock);
+    return count;
+}
+
+static int32_t prism_smc_read_temp_rows_cached(uint32_t handle, int32_t family, float gpu_avg,
+                                               int32_t *kinds, int32_t *indices, float *values, int32_t max_rows) {
+    pthread_mutex_lock(&g_prism_async_cache_lock);
+    if (g_prism_async_cache_valid && g_prism_async_cache_handle == handle && g_prism_async_cache_family == family) {
+        int32_t count = g_prism_cache_row_count;
+        if (count > max_rows) count = max_rows;
+        for (int32_t i = 0; i < count; ++i) {
+            kinds[i] = g_prism_cache_kinds[i];
+            indices[i] = g_prism_cache_indices[i];
+            values[i] = g_prism_cache_row_values[i];
+        }
+        pthread_mutex_unlock(&g_prism_async_cache_lock);
+        return count;
+    }
+    pthread_mutex_unlock(&g_prism_async_cache_lock);
+    pthread_mutex_lock(&g_prism_temp_io_lock);
+    int32_t count = prism_smc_read_temp_rows_sync(handle, family, gpu_avg, kinds, indices, values, max_rows);
+    pthread_mutex_unlock(&g_prism_temp_io_lock);
+    return count;
+}
+
+int32_t prism_smc_read_temp_rows(uint32_t handle, int32_t family, float gpu_avg,
+                                 int32_t *kinds, int32_t *indices, float *values, int32_t max_rows) {
+    if (kinds == NULL || indices == NULL || values == NULL || max_rows <= 0)
+        return PRISM_SMC_ERR_INVALID;
+    return prism_smc_read_temp_rows_cached(handle, family, gpu_avg, kinds, indices, values, max_rows);
+}
+
 // Direct SMC power rails. Output order: PSTR system total W, PDTR DC-in W,
 // VD0R adapter voltage V, ID0R adapter current A, PMVC memory rail W, PHPC
 // heatpipe/SoC heat W. Returns 0 when at least one primary power key answered.
-int32_t prism_smc_read_power(uint32_t handle, float *out, int32_t max_values) {
+static int32_t prism_smc_read_power_sync(uint32_t handle, float *out, int32_t max_values) {
     if (out == NULL || max_values < 6) return PRISM_SMC_ERR_INVALID;
     for (int i = 0; i < 6; ++i) out[i] = 0.0f;
     if (handle == 0) return PRISM_SMC_ERR_UNAVAILABLE;
@@ -740,6 +944,27 @@ int32_t prism_smc_read_power(uint32_t handle, float *out, int32_t max_values) {
     out[5] = values[5];
     int any = ok[0] || ok[1] || ok[2] || ok[3] || ok[4] || ok[5] || ram_keys > 0;
     return any ? 0 : PRISM_SMC_ERR_KEY;
+}
+
+int32_t prism_smc_read_power(uint32_t handle, float *out, int32_t max_values) {
+    if (out == NULL || max_values < 6) return PRISM_SMC_ERR_INVALID;
+    if (handle == 0) return PRISM_SMC_ERR_UNAVAILABLE;
+    int hit = 0;
+    float cached[6];
+    pthread_mutex_lock(&g_prism_async_cache_lock);
+    if (g_prism_async_cache_power_valid && g_prism_async_cache_handle == handle) {
+        memcpy(cached, g_prism_cache_power, sizeof(cached));
+        hit = 1;
+    }
+    pthread_mutex_unlock(&g_prism_async_cache_lock);
+    if (hit) {
+        for (int i = 0; i < 6; ++i) out[i] = cached[i];
+        return 0;
+    }
+    pthread_mutex_lock(&g_prism_temp_io_lock);
+    int32_t rc = prism_smc_read_power_sync(handle, out, max_values);
+    pthread_mutex_unlock(&g_prism_temp_io_lock);
+    return rc;
 }
 
 static void prism_smc_aux_key(const char actual[5], char suffix[2], char out[5]) {
@@ -882,6 +1107,17 @@ uint32_t prism_smc_open(void) {
 
 void prism_smc_close(uint32_t handle) {
     if (handle != 0) {
+        // Stop the background temperature/power worker from using this
+        // connection, then wait for an in-flight read to finish before close.
+        pthread_mutex_lock(&g_prism_async_cache_lock);
+        g_prism_async_epoch += 1;
+        g_prism_async_cache_valid = 0;
+        g_prism_async_cache_power_valid = 0;
+        if (g_prism_async_pending && g_prism_async_req_handle == handle) g_prism_async_pending = 0;
+        while (g_prism_async_active && g_prism_async_active_handle == handle) {
+            pthread_cond_wait(&g_prism_async_idle_cond, &g_prism_async_cache_lock);
+        }
+        pthread_mutex_unlock(&g_prism_async_cache_lock);
         IOServiceClose((io_connect_t)handle);
         if (prism_smc_cache_handle == handle) {
             prism_smc_cache_handle = 0;

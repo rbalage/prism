@@ -1285,10 +1285,20 @@ static NSTextField *PZCaptionLabel(NSString *text, NSColor *color) {
 @property (nonatomic, strong) NSColor *accent;
 @end
 @implementation PZRangeBarView
+@synthesize minValue = _minValue, maxValue = _maxValue, actual = _actual, target = _target, accent = _accent;
 - (instancetype)initWithFrame:(NSRect)frame {
     self = [super initWithFrame:frame];
     if (self) { _accent = PZAccent(PZAccentNeutral); self.accessibilityElement = YES; self.accessibilityRole = NSAccessibilityProgressIndicatorRole; }
     return self;
+}
+- (void)setMinValue:(double)minValue { if (_minValue == minValue) return; _minValue = minValue; self.needsDisplay = YES; }
+- (void)setMaxValue:(double)maxValue { if (_maxValue == maxValue) return; _maxValue = maxValue; self.needsDisplay = YES; }
+- (void)setActual:(double)actual { if (_actual == actual) return; _actual = actual; self.needsDisplay = YES; }
+- (void)setTarget:(double)target { if (_target == target) return; _target = target; self.needsDisplay = YES; }
+- (void)setAccent:(NSColor *)accent {
+    if (_accent == accent || [_accent isEqual:accent]) return;
+    _accent = accent;
+    self.needsDisplay = YES;
 }
 - (void)viewDidChangeEffectiveAppearance { [super viewDidChangeEffectiveAppearance]; self.needsDisplay = YES; }
 - (void)drawRect:(NSRect)dirtyRect {
@@ -1317,22 +1327,147 @@ static NSTextField *PZCaptionLabel(NSString *text, NSColor *color) {
 }
 @end
 
-/// Fan slider that remembers when the user is dragging so a 1 Hz snapshot
-/// apply cannot overwrite the knob with the lagging SMC target mid-drag.
+/// Fan slider with coalesced custom mouse tracking. AppKit's stock tracking
+/// walks every queued mouseDragged event in order, so after a main-thread
+/// stall the knob visibly trails behind the pointer. This loop drains the
+/// queued drag backlog immediately and jumps straight to the newest pointer
+/// position while preserving the grab offset, keeping the knob under the
+/// pointer for the whole drag. It also remembers userDragging so a 1 Hz
+/// snapshot apply cannot overwrite the knob with the lagging SMC target.
 @interface PZFanSlider : NSSlider
 @property (nonatomic, readonly) BOOL userDragging;
+- (double)pzValueForPointerX:(CGFloat)pointerX grabOffset:(CGFloat)grabOffset;
 @end
 @implementation PZFanSlider {
     BOOL _userDragging;
+    CGFloat _dragGrabOffset;
+    NSInteger _lastSentPercent;
+    BOOL _sentDuringDrag;
 }
 - (BOOL)userDragging { return _userDragging; }
+- (CGFloat)pzTravelWidth {
+    NSSliderCell *cell = (NSSliderCell *)self.cell;
+    if (![cell isKindOfClass:NSSliderCell.class]) return MAX(1.0, NSWidth(self.bounds) - 18.0);
+    NSRect track = cell.trackRect;
+    CGFloat knob = cell.knobThickness;
+    if (!isfinite(knob) || knob <= 0.0) knob = 18.0;
+    return MAX(1.0, NSWidth(track) - knob);
+}
+- (double)pzValueForPointerX:(CGFloat)pointerX grabOffset:(CGFloat)grabOffset {
+    double mn = self.minValue, mx = self.maxValue;
+    if (!(mx > mn)) return mn;
+    NSSliderCell *cell = (NSSliderCell *)self.cell;
+    NSRect track = [cell isKindOfClass:NSSliderCell.class] ? cell.trackRect : self.bounds;
+    CGFloat knobLeft = pointerX - grabOffset;
+    CGFloat fraction = (knobLeft - NSMinX(track)) / [self pzTravelWidth];
+    fraction = MAX(0.0, MIN(1.0, fraction));
+    double value = mn + (double)fraction * (mx - mn);
+    return isfinite(value) ? value : mn;
+}
+- (void)pzApplyPointerX:(CGFloat)pointerX forceSend:(BOOL)forceSend {
+    double value = [self pzValueForPointerX:pointerX grabOffset:_dragGrabOffset];
+    BOOL changed = fabs(self.doubleValue - value) > 0.0001;
+    if (changed) {
+        self.doubleValue = value;
+        self.needsDisplay = YES;
+    }
+    NSInteger rounded = (NSInteger)llround(value);
+    if (rounded < 20) rounded = 20;
+    if (rounded > 100) rounded = 100;
+    BOOL percentChanged = !_sentDuringDrag || rounded != _lastSentPercent;
+    BOOL shouldSend = forceSend || (self.isContinuous && percentChanged);
+    if (shouldSend && self.action != NULL) {
+        _lastSentPercent = rounded;
+        _sentDuringDrag = YES;
+        [self sendAction:self.action to:self.target];
+    }
+}
 - (void)mouseDown:(NSEvent *)event {
+    if (!self.isEnabled || self.isVertical) {
+        [super mouseDown:event];
+        return;
+    }
+    NSSliderCell *cell = (NSSliderCell *)self.cell;
+    if (![cell isKindOfClass:NSSliderCell.class]) {
+        [super mouseDown:event];
+        return;
+    }
+    NSWindow *window = self.window;
+    if (window == nil) {
+        [super mouseDown:event];
+        return;
+    }
+    NSPoint p = [self convertPoint:event.locationInWindow fromView:nil];
+    NSRect knob = [cell knobRectFlipped:self.isFlipped];
+    CGFloat knobWidth = NSWidth(knob);
+    if (!isfinite(knobWidth) || knobWidth <= 0.0) {
+        CGFloat thickness = cell.knobThickness;
+        knobWidth = (isfinite(thickness) && thickness > 0.0) ? thickness : 18.0;
+    }
+    if (NSPointInRect(p, NSInsetRect(knob, -1.0, -3.0))) {
+        _dragGrabOffset = p.x - NSMinX(knob);
+    } else {
+        // Clicking the track centers the knob under the pointer, then it
+        // follows the pointer with that center grab offset.
+        _dragGrabOffset = knobWidth / 2.0;
+    }
+    _dragGrabOffset = MAX(0.0, MIN(knobWidth, _dragGrabOffset));
+    _sentDuringDrag = NO;
+    _lastSentPercent = NSIntegerMin;
     _userDragging = YES;
     @try {
-        [super mouseDown:event];
+        [self pzApplyPointerX:p.x forceSend:self.isContinuous];
+        NSEventMask mask = NSEventMaskLeftMouseDragged | NSEventMaskLeftMouseUp;
+        for (;;) {
+            if (window == nil) break;
+            NSEvent *ev = [window nextEventMatchingMask:mask
+                                               untilDate:[NSDate distantFuture]
+                                                  inMode:NSEventTrackingRunLoopMode
+                                                 dequeue:YES];
+            if (ev == nil) break;
+            NSEvent *latest = ev;
+            CGFloat x = [self convertPoint:ev.locationInWindow fromView:nil].x;
+            if (ev.type == NSEventTypeLeftMouseDragged) {
+                // Drain everything already queued without waiting, using the
+                // newest pointer position rather than replaying stale moves.
+                for (;;) {
+                    NSEvent *next = [window nextEventMatchingMask:mask
+                                                         untilDate:[NSDate distantPast]
+                                                            inMode:NSEventTrackingRunLoopMode
+                                                           dequeue:YES];
+                    if (next == nil) break;
+                    latest = next;
+                    x = [self convertPoint:next.locationInWindow fromView:nil].x;
+                    if (next.type == NSEventTypeLeftMouseUp) break;
+                }
+            }
+            BOOL isUp = latest.type == NSEventTypeLeftMouseUp;
+            [self pzApplyPointerX:x forceSend:NO];
+            if (isUp) {
+                if (!self.isContinuous && self.action != NULL) {
+                    _sentDuringDrag = YES;
+                    [self sendAction:self.action to:self.target];
+                }
+                break;
+            }
+        }
     } @finally {
         _userDragging = NO;
     }
+}
+@end
+
+/// Tiny target used by the selftest to count continuous fan-slider actions
+/// without depending on the controller's pending-action side effects.
+@interface PZSliderProbeTarget : NSObject
+@property (nonatomic) NSInteger actionCount;
+@property (nonatomic) double lastValue;
+- (void)sliderChanged:(NSSlider *)sender;
+@end
+@implementation PZSliderProbeTarget
+- (void)sliderChanged:(NSSlider *)sender {
+    _actionCount += 1;
+    _lastValue = sender.doubleValue;
 }
 @end
 
@@ -1381,10 +1516,58 @@ static NSView *PZLegendDot(NSColor *color, CGFloat size) {
 }
 
 static NSImage *PZSymbol(NSString *name, CGFloat size, NSFontWeight weight) {
+    static NSMutableDictionary<NSString *, NSImage *> *cache;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{ cache = [NSMutableDictionary dictionary]; });
+    NSString *key = [NSString stringWithFormat:@"%@|%.2f|%.2f", name, size, weight];
+    NSImage *cached = cache[key];
+    if (cached != nil) return cached;
     NSImage *img = [NSImage imageWithSystemSymbolName:name accessibilityDescription:name];
     if (!img) img = [NSImage imageWithSystemSymbolName:@"circle.fill" accessibilityDescription:name];
     NSImageSymbolConfiguration *cfg = [NSImageSymbolConfiguration configurationWithPointSize:size weight:weight];
-    return [img imageWithSymbolConfiguration:cfg];
+    NSImage *configured = [img imageWithSymbolConfiguration:cfg];
+    if (configured != nil) cache[key] = configured;
+    return configured;
+}
+
+// Snapshot apply runs once per second for the open panel. Assigning an
+// unchanged frame/visibility/string/image still wakes AppKit layout and
+// display paths, so only touch properties that actually changed.
+static inline void PZAssignHidden(NSView *view, BOOL hidden) {
+    if (view != nil && view.hidden != hidden) view.hidden = hidden;
+}
+static inline void PZAssignFrame(NSView *view, NSRect frame) {
+    if (view != nil && !NSEqualRects(view.frame, frame)) view.frame = frame;
+}
+static inline void PZAssignText(NSTextField *label, NSString *text) {
+    if (label == nil) return;
+    NSString *value = text != nil ? text : @"";
+    if (![label.stringValue isEqualToString:value]) label.stringValue = value;
+}
+static inline void PZAssignTextColor(NSTextField *label, NSColor *color) {
+    if (label == nil || color == nil) return;
+    if (label.textColor == color || [label.textColor isEqual:color]) return;
+    label.textColor = color;
+}
+static inline void PZAssignImage(NSImageView *view, NSImage *image) {
+    if (view != nil && view.image != image) view.image = image;
+}
+static inline void PZAssignTint(NSImageView *view, NSColor *color) {
+    if (view == nil || color == nil) return;
+    if (view.contentTintColor == color || [view.contentTintColor isEqual:color]) return;
+    view.contentTintColor = color;
+}
+static inline void PZAssignA11yLabel(NSView *view, NSString *label) {
+    if (view == nil) return;
+    NSString *value = label != nil ? label : @"";
+    if (![view.accessibilityLabel isEqualToString:value]) view.accessibilityLabel = value;
+}
+static inline void PZAssignA11yValue(NSView *view, id value) {
+    if (view == nil) return;
+    if (value == nil) return;
+    id current = view.accessibilityValue;
+    if (current == value || [current isEqual:value]) return;
+    view.accessibilityValue = value;
 }
 
 static NSColor *PZSecondarySeriesColor(void) {
@@ -3665,7 +3848,7 @@ static PZPageView *PZBuildSensors(id target, PZApplyBlock *outApply) {
     NSMutableArray<NSView *> *fanMaxLabels = [NSMutableArray array];
     NSMutableArray<PZRangeBarView *> *fanBars = [NSMutableArray array];
     NSMutableArray<NSSegmentedControl *> *fanControls = [NSMutableArray array];
-    NSMutableArray<NSSlider *> *fanSliders = [NSMutableArray array];
+    NSMutableArray<PZFanSlider *> *fanSliders = [NSMutableArray array];
     NSMutableArray<NSTextField *> *fanPctLabels = [NSMutableArray array];
     for (int i = 0; i < 2; i++) {
         PZCardView *card = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 104 + i * 126, 368, 118)];
@@ -3745,12 +3928,14 @@ static PZPageView *PZBuildSensors(id target, PZApplyBlock *outApply) {
             if ([label isEqualToString:@"gpu"]) gpuT = v;
         }
         BOOL haveTemps = PZValidHardwareTemp(cpuT) || PZValidHardwareTemp(gpuT);
-        cpuTempTitle.hidden = !haveTemps; cpuTempVal.hidden = !haveTemps;
-        gpuTempTitle.hidden = !haveTemps; gpuTempVal.hidden = !haveTemps;
-        tempNote.hidden = haveTemps;
+        PZAssignHidden(cpuTempTitle, !haveTemps);
+        PZAssignHidden(cpuTempVal, !haveTemps);
+        PZAssignHidden(gpuTempTitle, !haveTemps);
+        PZAssignHidden(gpuTempVal, !haveTemps);
+        PZAssignHidden(tempNote, haveTemps);
         if (haveTemps) {
-            cpuTempVal.stringValue = PZValidHardwareTemp(cpuT) ? PZFormatTemp(cpuT, YES) : @"—";
-            gpuTempVal.stringValue = PZValidHardwareTemp(gpuT) ? PZFormatTemp(gpuT, YES) : @"—";
+            PZAssignText(cpuTempVal, PZValidHardwareTemp(cpuT) ? PZFormatTemp(cpuT, YES) : @"—");
+            PZAssignText(gpuTempVal, PZValidHardwareTemp(gpuT) ? PZFormatTemp(gpuT, YES) : @"—");
         }
         NSArray *fans = PZArr(s, @"fans");
         BOOL canControl = PZBool(s, @"can_control");
@@ -3758,60 +3943,55 @@ static PZPageView *PZBuildSensors(id target, PZApplyBlock *outApply) {
             PZCardView *card = fanCards[i];
             if (i < (int)fans.count && [fans[i] isKindOfClass:NSDictionary.class]) {
                 NSDictionary *f = fans[i];
-                card.hidden = NO;
+                PZAssignHidden(card, NO);
                 double actual = PZNum(f, @"actual"), target = PZNum(f, @"target"), mn = PZNum(f, @"min"), mx = PZNum(f, @"max");
-                fanActualLabels[i].stringValue = PZFormatRPM(actual);
-                fanActualLabels[i].accessibilityLabel = fanActualLabels[i].stringValue;
-                fanSubLabels[i].stringValue = [NSString stringWithFormat:@"%@ · %@", PZLocFormat(@"fan.target", (int)round(target)), PZLocFormat(@"fan.range", (int)round(mn), (int)round(mx))];
+                PZAssignText(fanActualLabels[i], PZFormatRPM(actual));
+                PZAssignA11yLabel(fanActualLabels[i], fanActualLabels[i].stringValue);
+                PZAssignText(fanSubLabels[i], [NSString stringWithFormat:@"%@ · %@", PZLocFormat(@"fan.target", (int)round(target)), PZLocFormat(@"fan.range", (int)round(mn), (int)round(mx))]);
                 PZRangeBarView *bar = fanBars[i];
                 bar.minValue = mn; bar.maxValue = mx; bar.actual = actual; bar.target = target;
-                bar.accessibilityLabel = PZLocFormat(@"fans", i + 1);
-                bar.accessibilityValue = @(actual);
-                bar.needsDisplay = YES;
-                ((NSTextField *)fanMinLabels[i]).stringValue = PZFormatRPM(mn);
-                ((NSTextField *)fanMaxLabels[i]).stringValue = PZFormatRPM(mx);
+                PZAssignA11yLabel(bar, PZLocFormat(@"fans", i + 1));
+                PZAssignA11yValue(bar, @(actual));
+                PZAssignText((NSTextField *)fanMinLabels[i], PZFormatRPM(mn));
+                PZAssignText((NSTextField *)fanMaxLabels[i], PZFormatRPM(mx));
                 NSSegmentedControl *seg = fanControls[i];
                 BOOL usable = canControl && mx > mn && mx > 0.0;
-                seg.enabled = usable;
-                seg.alphaValue = usable ? 1.0 : 0.55;
+                if (seg.enabled != usable) seg.enabled = usable;
+                CGFloat dim = usable ? 1.0 : 0.55;
+                if (seg.alphaValue != dim) seg.alphaValue = dim;
                 PZFanSlider *slider = fanSliders[i];
                 BOOL dragging = slider.userDragging || (NSEvent.pressedMouseButtons & 1u) != 0u;
                 double pct = dragging ? round(slider.doubleValue) : PZFanSliderPercent(target, mn, mx);
                 if (!isfinite(pct) || pct < 20.0) pct = 20.0;
                 if (pct > 100.0) pct = 100.0;
-                slider.minValue = 20.0; slider.maxValue = 100.0;
-                if (!dragging) slider.doubleValue = pct;
-                slider.enabled = usable;
-                slider.alphaValue = usable ? 1.0 : 0.55;
+                if (slider.minValue != 20.0) slider.minValue = 20.0;
+                if (slider.maxValue != 100.0) slider.maxValue = 100.0;
+                if (!dragging && fabs(slider.doubleValue - pct) > 0.0005) slider.doubleValue = pct;
+                if (slider.enabled != usable) slider.enabled = usable;
+                if (slider.alphaValue != dim) slider.alphaValue = dim;
                 NSTextField *pctLabel = fanPctLabels[i];
                 BOOL manual = PZBool(f, @"manual");
-                pctLabel.stringValue = usable ? ((manual || dragging) ? [NSString stringWithFormat:@"%.0f%%", pct] : PZLoc(@"fan.auto")) : @"—";
-                pctLabel.textColor = usable ? NSColor.labelColor : PZTertiaryText();
+                PZAssignText(pctLabel, usable ? ((manual || dragging) ? [NSString stringWithFormat:@"%.0f%%", pct] : PZLoc(@"fan.auto")) : @"—");
+                PZAssignTextColor(pctLabel, usable ? NSColor.labelColor : PZTertiaryText());
             } else {
-                card.hidden = YES;
+                PZAssignHidden(card, YES);
             }
         }
         BOOL pwrOK = PZBool(power, @"available");
         BOOL clockOK = pwrOK && [PZStr(power, @"source") isEqualToString:@"ioreport"];
-        miniVals[0].stringValue = clockOK ? PZFormatFreq(PZNum(power, @"p_mhz")) : @"—";
-        miniVals[1].stringValue = clockOK ? PZFormatFreq(PZNum(power, @"e_mhz")) : @"—";
-        miniVals[2].stringValue = clockOK ? PZFormatFreq(PZNum(power, @"gpu_mhz")) : @"—";
-        miniVals[3].stringValue = clockOK ? PZFormatPercent(PZNum(power, @"cpu_active")) : @"—";
-        miniVals[4].stringValue = clockOK ? PZFormatPercent(PZNum(power, @"gpu_active")) : @"—";
+        PZAssignText(miniVals[0], clockOK ? PZFormatFreq(PZNum(power, @"p_mhz")) : @"—");
+        PZAssignText(miniVals[1], clockOK ? PZFormatFreq(PZNum(power, @"e_mhz")) : @"—");
+        PZAssignText(miniVals[2], clockOK ? PZFormatFreq(PZNum(power, @"gpu_mhz")) : @"—");
+        PZAssignText(miniVals[3], clockOK ? PZFormatPercent(PZNum(power, @"cpu_active")) : @"—");
+        PZAssignText(miniVals[4], clockOK ? PZFormatPercent(PZNum(power, @"gpu_active")) : @"—");
         double chipMw = PZNum(power, @"chip_mw");
-        miniVals[5].stringValue = pwrOK && chipMw > 0.0 ? PZFormatWatts(chipMw) : @"—";
+        PZAssignText(miniVals[5], pwrOK && chipMw > 0.0 ? PZFormatWatts(chipMw) : @"—");
 
         NSString *statusKey = PZStr(s, @"status_key");
-        statusLabel.stringValue = PZLoc(statusKey);
+        PZAssignText(statusLabel, PZLoc(statusKey));
         BOOL bad = [statusKey isEqualToString:@"fan.write_failed"] || [statusKey isEqualToString:@"fan.unsupported"] || [statusKey isEqualToString:@"fan.no_sensor"] || [statusKey isEqualToString:@"fan.range_unknown"];
-        statusLabel.textColor = bad ? PZAccent(PZAccentTemperature) : PZSecondaryText();
-        if ([statusKey isEqualToString:@"fan.write_failed"]) {
-            statusSub.stringValue = PZLoc(@"fan.readonly.hint");
-        } else if (fans.count == 0) {
-            statusSub.stringValue = @"";
-        } else {
-            statusSub.stringValue = @"";
-        }
+        PZAssignTextColor(statusLabel, bad ? PZAccent(PZAccentTemperature) : PZSecondaryText());
+        PZAssignText(statusSub, [statusKey isEqualToString:@"fan.write_failed"] ? PZLoc(@"fan.readonly.hint") : @"");
         (void)fanCapLabels;
     };
     return page;
@@ -5310,6 +5490,7 @@ static void PZTemperatureGroupStats(NSDictionary *snap, NSInteger *outHeaders, N
 @property (nonatomic, strong) NSColor *accent;
 @end
 @implementation PZTinyRingView
+@synthesize progress = _progress, accent = _accent;
 - (instancetype)initWithFrame:(NSRect)frame {
     self = [super initWithFrame:frame];
     if (self) {
@@ -5321,11 +5502,19 @@ static void PZTemperatureGroupStats(NSDictionary *snap, NSInteger *outHeaders, N
     return self;
 }
 - (void)setProgress:(double)progress {
-    _progress = MAX(0.0, MIN(1.0, progress));
-    self.needsDisplay = YES;
-    self.accessibilityValue = @(_progress * 100.0);
+    double clamped = MAX(0.0, MIN(1.0, progress));
+    if (_progress != clamped) {
+        _progress = clamped;
+        self.needsDisplay = YES;
+    }
+    NSNumber *value = @(_progress * 100.0);
+    if (![self.accessibilityValue isEqual:value]) self.accessibilityValue = value;
 }
-- (void)setAccent:(NSColor *)accent { _accent = accent; self.needsDisplay = YES; }
+- (void)setAccent:(NSColor *)accent {
+    if (_accent == accent || [_accent isEqual:accent]) return;
+    _accent = accent;
+    self.needsDisplay = YES;
+}
 - (void)viewDidChangeEffectiveAppearance { [super viewDidChangeEffectiveAppearance]; self.needsDisplay = YES; }
 - (void)drawRect:(NSRect)dirtyRect {
     (void)dirtyRect;
@@ -5368,6 +5557,10 @@ static void PZTemperatureGroupStats(NSDictionary *snap, NSInteger *outHeaders, N
     PZTinyRingView *_ring;
     BOOL _hovered;
     NSTrackingArea *_tracking;
+    BOOL _configured;
+    NSInteger _lastExpanded;
+    NSString *_lastSymbol;
+    NSString *_lastTooltip;
 }
 - (BOOL)isFlipped { return YES; }
 - (instancetype)initWithFrame:(NSRect)frame {
@@ -5395,20 +5588,31 @@ static void PZTemperatureGroupStats(NSDictionary *snap, NSInteger *outHeaders, N
 }
 - (void)configureTitle:(NSString *)title symbol:(NSString *)symbol color:(NSColor *)color
                  count:(NSInteger)count avg:(double)avg expanded:(BOOL)expanded tooltip:(NSString *)tooltip {
-    _titleLabel.stringValue = title ?: @"";
-    _countLabel.stringValue = [NSString stringWithFormat:@"%ld", (long)count];
-    NSString *avgText = [NSString stringWithFormat:@"%@ %@", PZLoc(@"sensor.avg"), PZFormatTempShort(avg)];
-    _avgLabel.stringValue = avgText;
-    _chevron.image = PZSymbol(expanded ? @"chevron.down" : @"chevron.right", 8.5, NSFontWeightSemibold);
-    _chevron.contentTintColor = PZTertiaryText();
-    _icon.image = PZSymbol(symbol, 12.0, NSFontWeightMedium);
-    _icon.contentTintColor = color ?: PZSecondaryText();
+    NSString *titleText = title ?: @"";
+    PZAssignText(_titleLabel, titleText);
+    PZAssignText(_countLabel, [NSString stringWithFormat:@"%ld", (long)count]);
+    PZAssignText(_avgLabel, [NSString stringWithFormat:@"%@ %@", PZLoc(@"sensor.avg"), PZFormatTempShort(avg)]);
+    NSInteger expandedBit = expanded ? 1 : 0;
+    if (!_configured || _lastExpanded != expandedBit) {
+        _lastExpanded = expandedBit;
+        _chevron.image = PZSymbol(expanded ? @"chevron.down" : @"chevron.right", 8.5, NSFontWeightSemibold);
+    }
+    PZAssignTint(_chevron, PZTertiaryText());
+    if (!_configured || _lastSymbol == nil || ![_lastSymbol isEqualToString:symbol]) {
+        _lastSymbol = [symbol copy];
+        _icon.image = PZSymbol(symbol, 12.0, NSFontWeightMedium);
+    }
+    PZAssignTint(_icon, color ?: PZSecondaryText());
     _ring.progress = PZValidHardwareTemp(avg) ? MAX(0.03, MIN(1.0, avg / 100.0)) : 0.0;
     _ring.accent = PZTemperatureRingColor(avg);
-    _ring.accessibilityLabel = title;
-    _ring.accessibilityValue = PZValidHardwareTemp(avg) ? PZFormatTemp(avg, YES) : @"—";
-    self.toolTip = tooltip;
-    self.accessibilityLabel = tooltip;
+    PZAssignA11yLabel(_ring, titleText);
+    PZAssignA11yValue(_ring, PZValidHardwareTemp(avg) ? PZFormatTemp(avg, YES) : @"—");
+    if (!_configured || _lastTooltip == nil || ![_lastTooltip isEqualToString:tooltip]) {
+        _lastTooltip = [tooltip copy];
+        self.toolTip = tooltip;
+        self.accessibilityLabel = tooltip;
+    }
+    _configured = YES;
 }
 - (void)updateTrackingAreas {
     [super updateTrackingAreas];
@@ -5536,7 +5740,7 @@ static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
     NSMutableArray<NSTextField *> *fanSubLabels = [NSMutableArray array];
     NSMutableArray<PZRangeBarView *> *fanBars = [NSMutableArray array];
     NSMutableArray<NSSegmentedControl *> *fanControls = [NSMutableArray array];
-    NSMutableArray<NSSlider *> *fanSliders = [NSMutableArray array];
+    NSMutableArray<PZFanSlider *> *fanSliders = [NSMutableArray array];
     NSMutableArray<NSTextField *> *fanPctLabels = [NSMutableArray array];
     for (int i = 0; i < 2; i++) {
         PZCardView *card = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 0, 368, 118)];
@@ -5588,17 +5792,11 @@ static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
             NSInteger cat = PZTempCategoryForKind(PZStr(item, @"kind"));
             if (cat >= 0 && cat < PZTempCategoryCount) [byCat[(NSUInteger)cat] addObject:item];
         }
-        for (NSInteger i = 0; i < maxRows; i++) {
-            rowNames[(NSUInteger)i].hidden = YES;
-            rowVals[(NSUInteger)i].hidden = YES;
-            ((PZTinyRingView *)rowRings[(NSUInteger)i]).hidden = YES;
-            ((NSImageView *)rowIcons[(NSUInteger)i]).hidden = YES;
-        }
-        for (PZTemperatureCategoryHeaderView *h in categoryHeaders) h.hidden = YES;
 
         NSInteger expanded = PZTemperatureExpandedMask();
         CGFloat y = 28.0;
         NSInteger rowIdx = 0, headerCount = 0, visibleRowCount = 0;
+        NSUInteger visibleHeaderMask = 0u;
         for (NSInteger c = 0; c < PZTempCategoryCount; c++) {
             NSArray<NSDictionary *> *group = byCat[(NSUInteger)c];
             NSInteger count = (NSInteger)group.count;
@@ -5611,21 +5809,27 @@ static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
                 NSDictionary *t = group[0];
                 double celsius = PZNum(t, @"celsius");
                 NSString *name = PZSensorRowName(t);
+                BOOL validTemp = PZValidHardwareTemp(celsius);
                 NSImageView *ri = rowIcons[(NSUInteger)rowIdx];
-                ri.hidden = NO;
-                ri.frame = NSMakeRect(14, y + 3.0, 13, 13);
-                ri.image = PZSymbol(symbol, 11.0, NSFontWeightMedium);
-                ri.contentTintColor = color;
+                PZAssignHidden(ri, NO);
+                PZAssignFrame(ri, NSMakeRect(14, y + 3.0, 13, 13));
+                PZAssignImage(ri, PZSymbol(symbol, 11.0, NSFontWeightMedium));
+                PZAssignTint(ri, color);
                 NSTextField *nl = rowNames[(NSUInteger)rowIdx];
-                nl.hidden = NO; nl.frame = NSMakeRect(32, y, 226, 16); nl.stringValue = name;
+                PZAssignHidden(nl, NO);
+                PZAssignFrame(nl, NSMakeRect(32, y, 226, 16));
+                PZAssignText(nl, name);
                 NSTextField *vl = rowVals[(NSUInteger)rowIdx];
-                vl.hidden = NO; vl.frame = NSMakeRect(262, y, 60, 16); vl.stringValue = PZFormatTempShort(celsius);
+                PZAssignHidden(vl, NO);
+                PZAssignFrame(vl, NSMakeRect(262, y, 60, 16));
+                PZAssignText(vl, PZFormatTempShort(celsius));
                 PZTinyRingView *ring = rowRings[(NSUInteger)rowIdx];
-                ring.hidden = NO; ring.frame = NSMakeRect(340, y + 1.5, 14, 14);
-                ring.progress = PZValidHardwareTemp(celsius) ? MAX(0.03, MIN(1.0, celsius / 100.0)) : 0.0;
+                PZAssignHidden(ring, NO);
+                PZAssignFrame(ring, NSMakeRect(340, y + 1.5, 14, 14));
+                ring.progress = validTemp ? MAX(0.03, MIN(1.0, celsius / 100.0)) : 0.0;
                 ring.accent = PZTemperatureRingColor(celsius);
-                ring.accessibilityLabel = name;
-                ring.accessibilityValue = PZValidHardwareTemp(celsius) ? PZFormatTemp(celsius, YES) : @"—";
+                PZAssignA11yLabel(ring, name);
+                PZAssignA11yValue(ring, validTemp ? PZFormatTemp(celsius, YES) : @"—");
                 rowIdx++; visibleRowCount++; y += rowH;
                 continue;
             }
@@ -5639,8 +5843,9 @@ static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
             }
             double avg = valid > 0 ? sum / (double)valid : -1000.0;
             PZTemperatureCategoryHeaderView *header = categoryHeaders[(NSUInteger)c];
-            header.hidden = NO;
-            header.frame = NSMakeRect(10, y, 348, headerH);
+            PZAssignHidden(header, NO);
+            PZAssignFrame(header, NSMakeRect(10, y, 348, headerH));
+            visibleHeaderMask |= (1u << c);
             NSString *summary = [NSString stringWithFormat:@"%@ %@ · %@", title, PZFormatTempShort(avg), [NSString stringWithFormat:@"%ld", (long)count]];
             NSString *tooltip = [NSString stringWithFormat:@"%@ — %@", summary, PZLocFormat(isExpanded ? @"sensor.group.hide" : @"sensor.group.show", title)];
             [header configureTitle:title symbol:symbol color:color count:count avg:avg expanded:isExpanded tooltip:tooltip];
@@ -5650,23 +5855,40 @@ static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
                 if (rowIdx >= maxRows) break;
                 double celsius = PZNum(t, @"celsius");
                 NSString *name = PZSensorRowName(t);
+                BOOL validTemp = PZValidHardwareTemp(celsius);
                 NSTextField *nl = rowNames[(NSUInteger)rowIdx];
-                nl.hidden = NO; nl.frame = NSMakeRect(48, y, 210, 16); nl.stringValue = name;
+                PZAssignHidden(nl, NO);
+                PZAssignFrame(nl, NSMakeRect(48, y, 210, 16));
+                PZAssignText(nl, name);
                 NSTextField *vl = rowVals[(NSUInteger)rowIdx];
-                vl.hidden = NO; vl.frame = NSMakeRect(262, y, 60, 16); vl.stringValue = PZFormatTempShort(celsius);
+                PZAssignHidden(vl, NO);
+                PZAssignFrame(vl, NSMakeRect(262, y, 60, 16));
+                PZAssignText(vl, PZFormatTempShort(celsius));
                 PZTinyRingView *ring = rowRings[(NSUInteger)rowIdx];
-                ring.hidden = NO; ring.frame = NSMakeRect(340, y + 1.5, 14, 14);
-                ring.progress = PZValidHardwareTemp(celsius) ? MAX(0.03, MIN(1.0, celsius / 100.0)) : 0.0;
+                PZAssignHidden(ring, NO);
+                PZAssignFrame(ring, NSMakeRect(340, y + 1.5, 14, 14));
+                ring.progress = validTemp ? MAX(0.03, MIN(1.0, celsius / 100.0)) : 0.0;
                 ring.accent = PZTemperatureRingColor(celsius);
-                ring.accessibilityLabel = name;
-                ring.accessibilityValue = PZValidHardwareTemp(celsius) ? PZFormatTemp(celsius, YES) : @"—";
+                PZAssignA11yLabel(ring, name);
+                PZAssignA11yValue(ring, validTemp ? PZFormatTemp(celsius, YES) : @"—");
                 rowIdx++; visibleRowCount++; y += rowH;
             }
         }
+        // Hide stale rows/headers from a previous layout without toggling the
+        // currently visible ones hidden/visible on every tick.
+        for (NSInteger i = rowIdx; i < maxRows; i++) {
+            PZAssignHidden(rowNames[(NSUInteger)i], YES);
+            PZAssignHidden(rowVals[(NSUInteger)i], YES);
+            PZAssignHidden(rowRings[(NSUInteger)i], YES);
+            PZAssignHidden(rowIcons[(NSUInteger)i], YES);
+        }
+        for (NSInteger c = 0; c < PZTempCategoryCount; c++) {
+            if ((visibleHeaderMask & (1u << c)) == 0u) PZAssignHidden(categoryHeaders[(NSUInteger)c], YES);
+        }
         BOOL hasTemps = headerCount > 0 || visibleRowCount > 0;
         CGFloat tempH = hasTemps ? (36.0 + (CGFloat)headerCount * headerH + (CGFloat)visibleRowCount * rowH) : 64.0;
-        tempCard.frame = NSMakeRect(0, 0, 368, tempH);
-        emptyLabel.hidden = hasTemps;
+        PZAssignFrame(tempCard, NSMakeRect(0, 0, 368, tempH));
+        PZAssignHidden(emptyLabel, hasTemps);
         NSArray *fans = PZArr(s, @"fans");
         BOOL canControl = PZBool(s, @"can_control");
         CGFloat fy = tempH + 10.0;
@@ -5674,44 +5896,45 @@ static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
             PZCardView *card = fanCards[i];
             if (i < (int)fans.count && [fans[i] isKindOfClass:NSDictionary.class]) {
                 NSDictionary *f = fans[i];
-                card.hidden = NO;
-                card.frame = NSMakeRect(0, fy, 368, 118);
+                PZAssignHidden(card, NO);
+                PZAssignFrame(card, NSMakeRect(0, fy, 368, 118));
                 fy += 126.0;
                 double actual = PZNum(f, @"actual"), target = PZNum(f, @"target"), mn = PZNum(f, @"min"), mx = PZNum(f, @"max");
-                fanActualLabels[i].stringValue = PZFormatRPM(actual);
-                fanSubLabels[i].stringValue = [NSString stringWithFormat:@"%@ · %@", PZLocFormat(@"fan.target", (int)round(target)), PZLocFormat(@"fan.range", (int)round(mn), (int)round(mx))];
+                PZAssignText(fanActualLabels[i], PZFormatRPM(actual));
+                PZAssignText(fanSubLabels[i], [NSString stringWithFormat:@"%@ · %@", PZLocFormat(@"fan.target", (int)round(target)), PZLocFormat(@"fan.range", (int)round(mn), (int)round(mx))]);
                 PZRangeBarView *bar = fanBars[i];
                 bar.minValue = mn; bar.maxValue = mx; bar.actual = actual; bar.target = target;
-                bar.accessibilityLabel = PZLocFormat(@"fans", i + 1);
-                bar.accessibilityValue = @(actual);
-                bar.needsDisplay = YES;
+                PZAssignA11yLabel(bar, PZLocFormat(@"fans", i + 1));
+                PZAssignA11yValue(bar, @(actual));
                 NSSegmentedControl *seg = fanControls[i];
                 BOOL usable = canControl && mx > mn && mx > 0.0;
-                seg.enabled = usable;
-                seg.alphaValue = usable ? 1.0 : 0.55;
+                if (seg.enabled != usable) seg.enabled = usable;
+                CGFloat dim = usable ? 1.0 : 0.55;
+                if (seg.alphaValue != dim) seg.alphaValue = dim;
                 PZFanSlider *slider = fanSliders[i];
                 BOOL dragging = slider.userDragging || (NSEvent.pressedMouseButtons & 1u) != 0u;
                 double pct = dragging ? round(slider.doubleValue) : PZFanSliderPercent(target, mn, mx);
                 if (!isfinite(pct) || pct < 20.0) pct = 20.0;
                 if (pct > 100.0) pct = 100.0;
-                slider.minValue = 20.0; slider.maxValue = 100.0;
-                if (!dragging) slider.doubleValue = pct;
-                slider.enabled = usable;
-                slider.alphaValue = usable ? 1.0 : 0.55;
+                if (slider.minValue != 20.0) slider.minValue = 20.0;
+                if (slider.maxValue != 100.0) slider.maxValue = 100.0;
+                if (!dragging && fabs(slider.doubleValue - pct) > 0.0005) slider.doubleValue = pct;
+                if (slider.enabled != usable) slider.enabled = usable;
+                if (slider.alphaValue != dim) slider.alphaValue = dim;
                 NSTextField *pctLabel = fanPctLabels[i];
                 BOOL manual = PZBool(f, @"manual");
-                pctLabel.stringValue = usable ? ((manual || dragging) ? [NSString stringWithFormat:@"%.0f%%", pct] : PZLoc(@"fan.auto")) : @"—";
-                pctLabel.textColor = usable ? NSColor.labelColor : PZTertiaryText();
+                PZAssignText(pctLabel, usable ? ((manual || dragging) ? [NSString stringWithFormat:@"%.0f%%", pct] : PZLoc(@"fan.auto")) : @"—");
+                PZAssignTextColor(pctLabel, usable ? NSColor.labelColor : PZTertiaryText());
             } else {
-                card.hidden = YES;
+                PZAssignHidden(card, YES);
             }
         }
-        fanStatusLabel.frame = NSMakeRect(12, fy + 4.0, 344, 14);
+        PZAssignFrame(fanStatusLabel, NSMakeRect(12, fy + 4.0, 344, 14));
         NSString *fanKey = PZStr(s, @"status_key");
-        fanStatusLabel.stringValue = fanKey.length > 0 ? PZLoc(fanKey) : @"";
+        PZAssignText(fanStatusLabel, fanKey.length > 0 ? PZLoc(fanKey) : @"");
         BOOL warn = [fanKey isEqualToString:@"fan.auth_needed"] || [fanKey isEqualToString:@"fan.write_failed"];
         BOOL ok = [fanKey isEqualToString:@"fan.ready"] || [fanKey isEqualToString:@"fan.updated"];
-        fanStatusLabel.textColor = warn ? PZAccent(PZAccentTemperature) : (ok ? NSColor.systemGreenColor : PZSecondaryText());
+        PZAssignTextColor(fanStatusLabel, warn ? PZAccent(PZAccentTemperature) : (ok ? NSColor.systemGreenColor : PZSecondaryText()));
     };
     return page;
 }
@@ -6160,7 +6383,12 @@ static CAMediaTimingFunction *PZEaseOutTiming(void) {
 
 static NSString *PZEmbeddedChangelog(void) {
     if (PZIsHungarian()) {
-        return @"## Prism 1.7.5\n"
+        return @"## Prism 1.7.6\n"
+               "- Javítva (#13): a ventilátor-csúszka egyedi, összevont egérmozgás-követéssel a legfrissebb mutatópozícióra ugrik, megtartva a fogási eltolást és a 20–100% biztonsági határt; a főszál késése után nem halad végig az elavult eseményeken, elengedés után pedig a jelentett SMC-célra áll be.\n"
+               "- Javítva (#13): nyitott felületen az SMC hőmérséklet-összegzés, a részletes érzékelősorok és az SMC energiasínek háttérszálon frissülnek, a főszál gyorsítótárból olvassa őket; a zárt 10 s-os SMC ütem és a nyitott 1 Hz-es hőmérsékletfrissítés megmarad. Az Érzékelők oldal csak a változott sorokat/értékeket frissíti, az SF Symbol képek gyorsítótárazottak; nyitott panel/hover kártya/akkumulátor-jelentés mellett a menüsáv ikon nem rajzolódik újra másodpercenként, záráskor azonnal frissül.\n"
+               "- Javítva (#13): a szabad hely a Finder/macOS értékét követi (`kCFURLVolumeAvailableCapacityForImportantUsageKey`), 0 érték esetén (pl. SMB, exFAT) `statfs` fallbackkel; a kötetenkénti lekérés 5 s-os gyorsítótárral és háttérszálas frissítéssel fut, így a főszál nem akad meg a CacheDelete/CFURL híváson.\n"
+               "- Tesztek: 52 Blood egységteszt és 43 natív önellenőrzés arm64 és x86_64 futtatáson.\n\n"
+        @"## Prism 1.7.5\n"
                "- Javítva: a ventilátor-csúszka húzása közben a képernyőfrissítés többé nem írja vissza a lemaradó SMC-célértéket a csúszkára, és a húzás nem kerekíti egész százalékra a csúszka pozícióját. A fogantyú simán követi a mutatót, a százalékfelirat élőben frissül, elengedés után pedig beáll a jelentett célértékre.\n"
                "- Tesztek: 52 Blood egységteszt és 41 natív önellenőrzés arm64 és x86_64 futtatáson.\n\n"
         @"## Prism 1.7.4\n"
@@ -6231,7 +6459,12 @@ static NSString *PZEmbeddedChangelog(void) {
                "## Prism 1.0.0\n"
                "- Első nyilvános kiadás: 13 oldal, valós előzménygrafikonok, iStat-stílusú hover kártya, Liquid Glass panel és univerzális arm64 + x86_64 build.\n";
     }
-        return @"## Prism 1.7.5\n"
+        return @"## Prism 1.7.6\n"
+               "- Fixed (#13): the fan slider uses a coalesced custom mouse-tracking loop that jumps straight to the newest pointer position after a main-thread stall while preserving the grab offset and the 20–100% safe range; it no longer walks through stale queued events, and settles to the reported SMC target after release.\n"
+               "- Fixed (#13): while a surface is open, the 1 Hz SMC temperature summary, detailed sensor rows and SMC power rails are read on a background worker and consumed from cache on the main loop; the closed 10 s SMC cadence and open 1 Hz temperature refresh stay unchanged. The Sensors page updates only changed rows/values, caches SF Symbols, and the menu bar status item skips periodic image updates while the panel, hover card or battery report is open and refreshes immediately on close.\n"
+               "- Fixed (#13): free space follows Finder/macOS via `kCFURLVolumeAvailableCapacityForImportantUsageKey`, with a `statfs` fallback when the key returns 0 (SMB, exFAT); per-mount lookups are cached for 5 s and refreshed on a background worker so the UI loop never blocks on CacheDelete/CFURL.\n"
+               "- Tests: 52 Blood unit tests and 43 native self-checks on arm64 and x86_64.\n\n"
+        @"## Prism 1.7.5\n"
                "- Fixed: while dragging the fan slider, a snapshot apply no longer writes the lagging SMC target back over the knob, and dragging no longer rounds the knob position to integer percent. The handle follows the pointer smoothly, the percentage label updates live, and the state settles to the reported target after release.\n"
                "- Tests: 52 Blood unit tests and 41 native self-checks on arm64 and x86_64.\n\n"
         @"## Prism 1.7.4\n"
@@ -8802,7 +9035,7 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
 
 - (void)showChangelog:(id)sender {
     (void)sender;
-    NSString *ver = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.5";
+    NSString *ver = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.6";
     PZUpdateWindow *w = [self updateWindow];
     w.onDismiss = nil;
     [w showKicker:PZLoc(@"update.kicker.changelog") title:PZLoc(@"changelog.title")
@@ -8820,7 +9053,7 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     unsigned long long checked = PZU64(update, @"checked_at");
     if (checked == 0ULL || checked == _lastUpdateCheckedAt) return;
     _lastUpdateCheckedAt = checked;
-    NSString *current = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.5";
+    NSString *current = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.6";
     NSString *latest = PZStr(update, @"latest_version");
     NSString *changelog = PZStr(update, @"changelog");
     NSString *release = PZStr(update, @"release_url");
@@ -8868,7 +9101,7 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     (void)sender;
     NSAlert *alert = [[NSAlert alloc] init];
     alert.messageText = @"Prism";
-    NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.5";
+    NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.6";
     NSString *aboutText = PZLocFormat(@"about.body", version);
     NSDictionary *latestSnap = _statusSnapshot ?: _snapshot;
     if (latestSnap) {
@@ -9434,7 +9667,11 @@ static CGFloat PZStatusTextWidth(NSString *text, NSDictionary<NSAttributedString
     _paused = PZBool(app, @"paused");
     if (_renderDir.length == 0) [self handleUpdateFromSnapshot:PZDict(snap, @"update")];
     [self deliverAlertsFromSnapshot:snap];
-    [self updateStatusItem];
+    // While a surface is open the menu bar icon is hidden behind it and a
+    // 1 Hz image/accessibility update makes AppKit refresh status-item
+    // replicants and layout work on the same main thread as the panel. The
+    // close path immediately requests a status snapshot and refreshes it.
+    if (([self surfaceState] & 7u) == 0u) [self updateStatusItem];
     if (_popoverShown || _renderDir.length > 0) {
         [self applyHeader:snap];
         if (_renderDir.length == 0) [self applyVisiblePage];
@@ -9762,6 +9999,86 @@ static CGFloat PZStatusTextWidth(NSString *text, NSDictionary<NSAttributedString
         fabs(fanSlider.doubleValue - 55.4) < 0.001;
     _pendingAction = 0;
     check(@"fan preset and safe percentage slider action encoding", presetEncodingOK && sliderEncodingOK);
+
+    // Fan slider tracking keeps the knob under the pointer with its grab
+    // offset across the full travel and clamps to the 20-100% safe range.
+    {
+        PZFanSlider *geomSlider = [[PZFanSlider alloc] initWithFrame:NSMakeRect(0, 0, 286, 18)];
+        geomSlider.minValue = 20.0; geomSlider.maxValue = 100.0; geomSlider.doubleValue = 20.0;
+        geomSlider.controlSize = NSControlSizeSmall;
+        NSSliderCell *geomCell = (NSSliderCell *)geomSlider.cell;
+        NSRect geomTrack = geomCell.trackRect;
+        CGFloat knobW = geomCell.knobThickness > 0.0 ? geomCell.knobThickness : 18.0;
+        CGFloat travel = MAX(1.0, NSWidth(geomTrack) - knobW);
+        BOOL geomOK = travel > 100.0;
+        for (int step = 0; step <= 4; step++) {
+            double fraction = (double)step / 4.0;
+            CGFloat pointerX = NSMinX(geomTrack) + knobW / 2.0 + (CGFloat)fraction * travel;
+            double got = [geomSlider pzValueForPointerX:pointerX grabOffset:knobW / 2.0];
+            double expected = 20.0 + fraction * 80.0;
+            geomOK = geomOK && fabs(got - expected) < 0.01;
+        }
+        geomSlider.doubleValue = 50.0;
+        NSRect knob50 = [geomCell knobRectFlipped:geomSlider.isFlipped];
+        CGFloat grab = 4.0;
+        CGFloat pointer = NSMinX(knob50) + grab;
+        double atGrab = [geomSlider pzValueForPointerX:pointer grabOffset:grab];
+        double quarter = [geomSlider pzValueForPointerX:pointer + travel / 4.0 grabOffset:grab];
+        geomOK = geomOK && fabs(atGrab - 50.0) < 0.6 && fabs((quarter - atGrab) - 20.0) < 0.02;
+        double atMin = [geomSlider pzValueForPointerX:NSMinX(geomTrack) - 40.0 grabOffset:grab];
+        double atMax = [geomSlider pzValueForPointerX:NSMaxX(geomTrack) + 40.0 grabOffset:grab];
+        geomOK = geomOK && fabs(atMin - 20.0) < 0.001 && fabs(atMax - 100.0) < 0.001;
+        geomSlider.doubleValue = quarter;
+        NSRect movedKnob = [geomCell knobRectFlipped:geomSlider.isFlipped];
+        geomOK = geomOK && fabs(NSMinX(movedKnob) - (pointer + travel / 4.0 - grab)) < 1.0;
+        check(@"fan slider tracking preserves grab offset and safe range", geomOK);
+    }
+
+    // Queued pointer backlog: a burst of stale drag events after a stall must
+    // collapse to the newest pointer position instead of replaying each one.
+    {
+        NSWindow *dragWindow = [[NSWindow alloc] initWithContentRect:NSMakeRect(-2000, -2000, 320, 80)
+                                                           styleMask:NSWindowStyleMaskBorderless
+                                                             backing:NSBackingStoreBuffered
+                                                               defer:NO];
+        PZFanSlider *dragSlider = [[PZFanSlider alloc] initWithFrame:NSMakeRect(10, 20, 286, 18)];
+        dragSlider.minValue = 20.0; dragSlider.maxValue = 100.0; dragSlider.doubleValue = 20.0;
+        dragSlider.controlSize = NSControlSizeSmall;
+        dragSlider.continuous = YES;
+        PZSliderProbeTarget *probe = [[PZSliderProbeTarget alloc] init];
+        dragSlider.target = probe;
+        dragSlider.action = @selector(sliderChanged:);
+        [dragWindow.contentView addSubview:dragSlider];
+        NSSliderCell *dragCell = (NSSliderCell *)dragSlider.cell;
+        NSRect dragKnob = [dragCell knobRectFlipped:dragSlider.isFlipped];
+        NSRect dragTrack = dragCell.trackRect;
+        CGFloat knobW = dragCell.knobThickness > 0.0 ? dragCell.knobThickness : 18.0;
+        CGFloat travel = MAX(1.0, NSWidth(dragTrack) - knobW);
+        NSPoint downLocal = NSMakePoint(NSMinX(dragKnob) + knobW / 2.0, NSMidY(dragKnob));
+        NSPoint downWin = [dragSlider convertPoint:downLocal toView:nil];
+        NSEvent *down = [NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:downWin
+                                      modifierFlags:0 timestamp:0 windowNumber:dragWindow.windowNumber
+                                            context:nil eventNumber:1 clickCount:1 pressure:1.0];
+        for (int i = 1; i <= 50; i++) {
+            CGFloat x = NSMinX(dragTrack) + knobW / 2.0 + travel * (CGFloat)i / 50.0;
+            NSPoint winPt = [dragSlider convertPoint:NSMakePoint(x, NSMidY(dragKnob)) toView:nil];
+            NSEvent *ev = [NSEvent mouseEventWithType:NSEventTypeLeftMouseDragged location:winPt
+                                        modifierFlags:0 timestamp:(NSTimeInterval)i windowNumber:dragWindow.windowNumber
+                                              context:nil eventNumber:i + 1 clickCount:1 pressure:1.0];
+            [NSApp postEvent:ev atStart:NO];
+        }
+        NSPoint upLocal = NSMakePoint(NSMinX(dragTrack) + knobW / 2.0 + travel, NSMidY(dragKnob));
+        NSEvent *up = [NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:[dragSlider convertPoint:upLocal toView:nil]
+                                    modifierFlags:0 timestamp:52 windowNumber:dragWindow.windowNumber
+                                          context:nil eventNumber:100 clickCount:1 pressure:1.0];
+        [NSApp postEvent:up atStart:NO];
+        [dragSlider mouseDown:down];
+        BOOL dragOK = probe.actionCount <= 2 && fabs(probe.lastValue - 100.0) < 0.5 &&
+            fabs(dragSlider.doubleValue - 100.0) < 0.5;
+        dragSlider.target = nil;
+        [dragWindow close];
+        check(@"fan slider coalesces queued drag backlog to newest pointer", dragOK);
+    }
 
     NSInteger savedSite = [[NSUserDefaults standardUserDefaults] integerForKey:@"PZWeatherLocation"];
     NSMenuItem *mi = [[NSMenuItem alloc] init];

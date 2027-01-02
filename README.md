@@ -11,7 +11,7 @@
   Written in <strong>Blood</strong> and <strong>AppKit</strong>, with real Liquid Glass on macOS 26+.
 </p>
 <p align="center">
-  <a href="https://github.com/rbalage/prism/releases/download/v1.7.5/Prism-1.7.5.zip"><img src="https://img.shields.io/badge/Download-Prism%201.7.5%20for%20macOS-0b1b20?style=for-the-badge&logo=apple&logoColor=white" alt="Download Prism 1.7.5 for macOS" height="42"></a>
+  <a href="https://github.com/rbalage/prism/releases/download/v1.7.6/Prism-1.7.6.zip"><img src="https://img.shields.io/badge/Download-Prism%201.7.6%20for%20macOS-0b1b20?style=for-the-badge&logo=apple&logoColor=white" alt="Download Prism 1.7.6 for macOS" height="42"></a>
   <a href="https://rbalage.github.io/prism/features.html"><img src="https://img.shields.io/badge/Feature_tour-Explore-087a63?style=for-the-badge" alt="Explore the feature tour" height="42"></a>
   <a href="https://rbalage.github.io/prism/"><img src="https://img.shields.io/badge/Product_page-Visit-0b1b20?style=for-the-badge" alt="Visit the product page" height="42"></a>
 </p>
@@ -20,14 +20,14 @@
   <img src="https://img.shields.io/badge/universal-arm64%20%2B%20x86__64-0b1b20?style=flat-square" alt="Universal binary: arm64 + x86_64">
   <a href="https://github.com/rbalage/prism/releases"><img src="https://img.shields.io/github/v/release/rbalage/prism?style=flat-square&color=087a63" alt="Latest release"></a>
   <a href="https://github.com/rbalage/prism/releases"><img src="https://img.shields.io/github/downloads/rbalage/prism/total?style=flat-square&color=2fa58a" alt="Downloads"></a>
-  <img src="https://img.shields.io/badge/tests-52%20Blood%20%2B%2041%20native-087a63?style=flat-square" alt="52 Blood tests and 41 native self-checks">
+  <img src="https://img.shields.io/badge/tests-52%20Blood%20%2B%2043%20native-087a63?style=flat-square" alt="52 Blood tests and 43 native self-checks">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0b1b20?style=flat-square" alt="MIT license"></a>
 </p>
 
 ![Prism dashboard in Liquid Glass](docs/assets/og.png)
 
 > [!NOTE]
-> **New in 1.7.5** — the fan slider now tracks the pointer smoothly while dragging and no longer gets pulled back by lagging SMC target snapshots; after release it settles to the reported target. [Read the release notes →](https://github.com/rbalage/prism/releases/tag/v1.7.5)
+> **New in 1.7.6** — issue #13 fixed: the fan knob now tracks the pointer through main-thread stalls, the open Sensors panel refreshes SMC data off the main thread with incremental row updates, and free space now matches Finder/macOS (with a `statfs` fallback for SMB/exFAT). [Read the release notes →](https://github.com/rbalage/prism/releases/tag/v1.7.6)
 
 ## 🎬 Prism in sixty seconds
 
@@ -67,7 +67,7 @@ More in [`docs/screenshots/`](docs/screenshots/) — all 13 pages in light and d
 
 ### Download
 
-[**Download Prism 1.7.5 for macOS →**](https://github.com/rbalage/prism/releases/download/v1.7.5/Prism-1.7.5.zip) — direct zip, 1.9 MB.
+[**Download Prism 1.7.6 for macOS →**](https://github.com/rbalage/prism/releases/download/v1.7.6/Prism-1.7.6.zip) — direct zip, 2.0 MB.
 
 - **Universal:** Apple Silicon and Intel (`arm64` + `x86_64`), minimum **macOS 15.0**.
 - **Ad-hoc signed:** if Gatekeeper asks on first open, right-click `Prism.app` in Finder and choose **Open**.

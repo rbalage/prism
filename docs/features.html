@@ -56,7 +56,7 @@
     <nav class="nav" aria-label="Main">
       <a class="brand" href="index.html">
         <img src="assets/prism-icon.png" width="30" height="30" alt="">
-        <span>Prism</span><em>1.7.5</em>
+        <span>Prism</span><em>1.7.6</em>
       </a>
       <div class="nav-links">
         <a href="index.html">Product</a>
@@ -73,7 +73,7 @@
         <a class="btn btn-glass btn-sm nav-github" href="https://github.com/rbalage/prism" target="_blank" rel="noopener noreferrer" aria-label="Prism on GitHub">
           <svg class="icon-fill" width="16" height="16" aria-hidden="true"><use href="#i-github"/></svg>
         </a>
-        <a class="btn btn-primary btn-sm" href="https://github.com/rbalage/prism/releases/download/v1.7.5/Prism-1.7.5.zip">
+        <a class="btn btn-primary btn-sm" href="https://github.com/rbalage/prism/releases/download/v1.7.6/Prism-1.7.6.zip">
           <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download</span>
         </a>
       </div>
@@ -87,7 +87,7 @@
         <h1 id="tour-title">Everything Prism knows about your Mac.</h1>
         <p class="lead">Thirteen panels, one quiet menu bar capsule and a core that stays out of the way. Here is the whole instrument, grouped the way you use it.</p>
         <div class="actions">
-          <a class="btn btn-primary" href="https://github.com/rbalage/prism/releases/download/v1.7.5/Prism-1.7.5.zip">
+          <a class="btn btn-primary" href="https://github.com/rbalage/prism/releases/download/v1.7.6/Prism-1.7.6.zip">
             <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download for macOS</span>
           </a>
           <a class="btn btn-glass" href="#panels">Jump to the panels <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
@@ -277,7 +277,7 @@
               </div>
               <div class="panel-info">
                 <div class="panel-info-head"><span class="p-ico"><svg class="icon" aria-hidden="true"><use href="#i-storage"/></svg></span><h3>Disk</h3></div>
-                <p>Every mounted volume with icon, filesystem, type, usage bar and free space, plus read/write graph, SMART and storage totals.</p>
+                <p>Every mounted volume with icon, filesystem, type, usage bar and Finder-matching free space, plus read/write graph, SMART and storage totals.</p>
                 <div class="panel-tags"><span>all volumes</span><span>SMART</span></div>
               </div>
             </article>
@@ -317,7 +317,7 @@
               </div>
               <div class="panel-info">
                 <div class="panel-info-head"><span class="p-ico"><svg class="icon" aria-hidden="true"><use href="#i-thermo"/></svg></span><h3>Sensors</h3></div>
-                <p>Grouped temperatures with icons and average rows, expandable per-core CPU and external SSD SMART temps, plus fan cards with presets.</p>
+                <p>Grouped temperatures with icons and average rows, expandable per-core CPU and external SSD SMART temps, plus smooth background-refreshed fan cards with presets.</p>
                 <div class="panel-tags"><span>grouped</span><span>fan control</span></div>
               </div>
             </article>
@@ -466,7 +466,7 @@
                 <li><b>All mounted volumes at once:</b> up to 32 browsable volumes with drive icon, filesystem, Boot / External / Network type, used percentage, free-of-total space and a usage bar.</li>
                 <li><b>Read/write activity:</b> mirrored 60-sample graph summing all block storage, plus totals and peaks since launch.</li>
                 <li><b>S.M.A.R.T. &amp; NVMe health:</b> boot-volume status checked every five minutes in the background; internal and external NVMe drives get an NVMe HEALTH card with life left, percentage used, TB written/read and spare/critical warnings.</li>
-                <li><b>Decimal sizing:</b> storage uses 1000-based units matching Finder and diskutil, with the boot-volume percentage labelled as its APFS container.</li>
+                <li><b>Decimal sizing:</b> storage uses 1000-based units matching Finder and diskutil, with the boot-volume percentage labelled as its APFS container; free space uses <code>kCFURLVolumeAvailableCapacityForImportantUsageKey</code> (with <code>statfs</code> fallback for SMB/exFAT) so purgeable space matches Finder.</li>
                 <li><b>External SSD temperatures:</b> SMART values for ATA-bridged and NVMe external drives are read in-process and shown in the Sensors list without duplicating the internal Apple SSD.</li>
                 <li><b>Grows to fit:</b> the Disk page expands the panel so the whole volume list and cards sit together, scrolling only if the screen is too short.</li>
               </ul>
@@ -628,12 +628,12 @@
             <article class="craft-card" data-reveal>
               <div class="ico-badge"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg></div>
               <h3>Verified every change</h3>
-              <p>52 Blood unit tests and 41 native self-check items run on both arm64 and x86_64, covering UI, collectors, compact status/surface state, native power decode/fallback, GPU temperature/SMC sentinel handling, USB-SATA SMART detection, fan slider safety clamp, pages, themes and update flow.</p>
+              <p>52 Blood unit tests and 43 native self-check items run on both arm64 and x86_64, covering UI, collectors, compact status/surface state, native power decode/fallback, GPU temperature/SMC sentinel handling, USB-SATA SMART detection, fan slider safety clamp and coalesced drag tracking, Finder-matching free space, pages, themes and update flow.</p>
             </article>
           </div>
           <div class="verify-strip" data-reveal aria-label="Project facts">
             <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>52 Blood tests</span>
-            <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>41 native self-checks × 2 slices</span>
+            <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>43 native self-checks × 2 slices</span>
             <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>1.4% idle CPU</span>
             <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>1 Hz snapshot</span>
             <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>EN / HU</span>
@@ -644,10 +644,10 @@
         <section class="closing feature-cta" aria-labelledby="f-cta-title" data-reveal>
           <div>
             <h2 id="f-cta-title">Ready to look closer?</h2>
-            <p>Download Prism 1.7.5 for macOS 15 or later — universal, free and open source.</p>
+            <p>Download Prism 1.7.6 for macOS 15 or later — universal, free and open source.</p>
           </div>
           <div class="closing-actions">
-            <a class="btn btn-mint" href="https://github.com/rbalage/prism/releases/download/v1.7.5/Prism-1.7.5.zip">
+            <a class="btn btn-mint" href="https://github.com/rbalage/prism/releases/download/v1.7.6/Prism-1.7.6.zip">
               <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download for macOS</span>
             </a>
             <a class="btn btn-night-glass" href="index.html">Back to product page <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
@@ -686,7 +686,7 @@
       </div>
       <div class="footer-base">
         <p>Independent project. Inspired by the density of classic macOS system monitors; not affiliated with or endorsed by Bjango. Instrument Sans and JetBrains Mono are used under the SIL Open Font License. Third-party notices are bundled with the app (see THIRD_PARTY_NOTICES.md).</p>
-        <span class="mono">Prism 1.7.5 · 2027</span>
+        <span class="mono">Prism 1.7.6 · 2027</span>
       </div>
     </div>
   </footer>
