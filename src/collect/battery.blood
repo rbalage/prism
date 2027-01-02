@@ -46,28 +46,28 @@ pub fn battery_from_raw(raw: BatteryInfoRaw, rc: i32) -> BatteryData {
 fn battery_from_raw_lp(raw: BatteryInfoRaw, rc: i32, low_power: bool) -> BatteryData {
     if rc != 0 || raw.present == 0 {
         return BatteryData {
-            present: false, percent: 0u8, source: "AC Power".clone(), state: "ac".clone(),
+            present: false, percent: 0u8, source: "AC Power", state: "ac",
             charging: false, on_ac: true, minutes_remaining: -1i64, health_percent: 0u8,
             cycle_count: 0u32, power_mw: 0i32, temperature_c: -1.0, full_mah: 0u32, design_mah: 0u32,
             charge_mah: 0u32, voltage_mv: 0i32, amperage_ma: 0i32, design_cycles: 0u32,
-            serial: "".clone(), manufacture_date: "".clone(), condition: "".clone(),
-            health_text: "".clone(), controller: "".clone(),
+            serial: "", manufacture_date: "", condition: "",
+            health_text: "", controller: "",
             adapter_watts: 0i32, adapter_voltage_mv: 0i32, adapter_current_ma: 0i32,
-            adapter_name: "".clone(), low_power: low_power, error: .None,
+            adapter_name: "", low_power: low_power, error: .None,
         }
     }
     let pct: i32 = if raw.percent < 0i32 { 0i32 } else if raw.percent > 100i32 { 100i32 } else { raw.percent }
     let pct8: u8 = pct.to_u8()
     let on_ac: bool = raw.on_ac != 0i32
     let charging: bool = raw.charging != 0i32
-    let state: str = if charging { "charging".clone() }
-        else if !on_ac { "discharging".clone() }
-        else if pct8 >= 100u8 { "charged".clone() }
-        else { "ac".clone() }
+    let state: str = if charging { "charging" }
+        else if !on_ac { "discharging" }
+        else if pct8 >= 100u8 { "charged" }
+        else { "ac" }
     BatteryData {
         present: true,
         percent: pct8,
-        source: if on_ac { "AC Power".clone() } else { "Battery Power".clone() },
+        source: if on_ac { "AC Power" } else { "Battery Power" },
         state,
         charging,
         on_ac,

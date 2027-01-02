@@ -630,10 +630,6 @@ static NSString *PZFormatWatts(double milliwatts) {
     return [NSString stringWithFormat:@"%.1f W", tenths / 10.0];
 }
 
-static NSString *PZFormatWattsValue(double milliwatts) {
-    return PZFormatWatts(milliwatts);
-}
-
 static NSString *PZFormatBatteryPower(double mw) {
     if (!isfinite(mw) || mw == 0.0) return @"—";
     NSString *base = PZFormatWatts(fabs(mw));
@@ -1505,16 +1501,6 @@ static NSTextField *PZCaptionLabel(NSString *text, NSColor *color) {
 
 
 
-static NSView *PZCard(NSRect frame) {
-    return [[PZCardView alloc] initWithFrame:frame];
-}
-
-static NSView *PZLegendDot(NSColor *color, CGFloat size) {
-    PZDotView *dot = [[PZDotView alloc] initWithFrame:NSMakeRect(0, 0, size, size)];
-    dot.color = color;
-    return dot;
-}
-
 static NSImage *PZSymbol(NSString *name, CGFloat size, NSFontWeight weight) {
     static NSMutableDictionary<NSString *, NSImage *> *cache;
     static dispatch_once_t onceToken;
@@ -1568,6 +1554,54 @@ static inline void PZAssignA11yValue(NSView *view, id value) {
     id current = view.accessibilityValue;
     if (current == value || [current isEqual:value]) return;
     view.accessibilityValue = value;
+}
+
+// Date formatters and calendars are expensive to allocate; the detailed and
+// compact Clock/Weather pages rebuild their text at 1 Hz, so cache one object
+// per format/locale/timezone combination on the main thread.
+static NSDateFormatter *PZFormatterWithFormat(NSString *format, NSLocale *locale, NSTimeZone *tz) {
+    static NSMutableDictionary<NSString *, NSDateFormatter *> *cache;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{ cache = [NSMutableDictionary dictionary]; });
+    NSString *key = [NSString stringWithFormat:@"p|%@|%@|%@", format ?: @"", locale.localeIdentifier ?: @"", tz.name ?: @""];
+    NSDateFormatter *formatter = cache[key];
+    if (formatter == nil) {
+        formatter = [[NSDateFormatter alloc] init];
+        if (locale != nil) formatter.locale = locale;
+        if (tz != nil) formatter.timeZone = tz;
+        formatter.dateFormat = format ?: @"";
+        cache[key] = formatter;
+    }
+    return formatter;
+}
+static NSDateFormatter *PZFormatterWithTemplate(NSString *tmpl, NSLocale *locale, NSTimeZone *tz) {
+    static NSMutableDictionary<NSString *, NSDateFormatter *> *cache;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{ cache = [NSMutableDictionary dictionary]; });
+    NSString *key = [NSString stringWithFormat:@"t|%@|%@|%@", tmpl ?: @"", locale.localeIdentifier ?: @"", tz.name ?: @""];
+    NSDateFormatter *formatter = cache[key];
+    if (formatter == nil) {
+        formatter = [[NSDateFormatter alloc] init];
+        NSLocale *loc = locale ?: NSLocale.currentLocale;
+        formatter.locale = loc;
+        if (tz != nil) formatter.timeZone = tz;
+        formatter.dateFormat = [NSDateFormatter dateFormatFromTemplate:tmpl ?: @"" options:0 locale:loc];
+        cache[key] = formatter;
+    }
+    return formatter;
+}
+static NSCalendar *PZGregorianCalendar(NSLocale *locale) {
+    static NSMutableDictionary<NSString *, NSCalendar *> *cache;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{ cache = [NSMutableDictionary dictionary]; });
+    NSString *key = locale.localeIdentifier ?: @"";
+    NSCalendar *cal = cache[key];
+    if (cal == nil) {
+        cal = [[NSCalendar alloc] initWithCalendarIdentifier:NSCalendarIdentifierGregorian];
+        if (locale != nil) cal.locale = locale;
+        cache[key] = cal;
+    }
+    return cal;
 }
 
 static NSColor *PZSecondarySeriesColor(void) {
@@ -1647,9 +1681,7 @@ static NSString *PZVolumeFSLabel(NSString *fs) {
     _percentLabel.stringValue = percent;
     _percentLabel.textColor = color;
     _icon.contentTintColor = color;
-    NSImageSymbolConfiguration *cfg = [NSImageSymbolConfiguration configurationWithPointSize:13 weight:NSFontWeightMedium];
-    NSImage *img = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil];
-    _icon.image = [img imageWithSymbolConfiguration:cfg];
+    _icon.image = PZSymbol(symbol, 13.0, NSFontWeightMedium);
     if (fraction >= 0.0) {
         double clamped = MIN(1.0, MAX(0.0, fraction));
         [_bar setValues:@[@(clamped), @(MAX(0.0, 1.0 - clamped))] colors:@[color]];
@@ -1786,9 +1818,7 @@ static NSString *PZVolumeFSLabel(NSString *fs) {
     _percentLabel.stringValue = percent ?: @"";
     _percentLabel.textColor = color;
     _icon.contentTintColor = color;
-    NSImageSymbolConfiguration *cfg = [NSImageSymbolConfiguration configurationWithPointSize:13 weight:NSFontWeightMedium];
-    NSImage *img = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil];
-    _icon.image = [img imageWithSymbolConfiguration:cfg];
+    _icon.image = PZSymbol(symbol, 13.0, NSFontWeightMedium);
     if (fraction >= 0.0) {
         double clamped = MIN(1.0, MAX(0.0, fraction));
         [_bar setValues:@[@(clamped), @(MAX(0.0, 1.0 - clamped))] colors:@[color]];
@@ -1915,9 +1945,7 @@ static NSString *PZNetInterfaceTypeLabel(NSInteger kind) {
     _addressLabel.stringValue = address ?: @"";
     _addressLabel.textColor = active ? (color ?: PZAccent(PZAccentNetwork)) : PZTertiaryText();
     _icon.contentTintColor = color ?: PZSecondaryText();
-    NSImageSymbolConfiguration *cfg = [NSImageSymbolConfiguration configurationWithPointSize:13 weight:NSFontWeightMedium];
-    NSImage *img = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil];
-    _icon.image = [img imageWithSymbolConfiguration:cfg];
+    _icon.image = PZSymbol(symbol, 13.0, NSFontWeightMedium);
     self.toolTip = tooltip;
     _nameLabel.accessibilityLabel = name;
     _detailLabel.accessibilityLabel = detail;
@@ -2251,16 +2279,11 @@ static NSArray<NSString *> *PZDetailFooterValues(NSInteger index, NSDictionary *
             NSDate *now = [NSDate date];
             NSTimeZone *local = [NSTimeZone localTimeZone];
             NSInteger off = [local secondsFromGMTForDate:now];
-            NSDateFormatter *utcFmt = [[NSDateFormatter alloc] init];
-            utcFmt.timeZone = [NSTimeZone timeZoneWithAbbreviation:@"UTC"];
-            utcFmt.dateFormat = @"HH:mm:ss";
-            NSCalendar *cal = [[NSCalendar alloc] initWithCalendarIdentifier:NSCalendarIdentifierGregorian];
-            cal.locale = PZLocale();
+            NSDateFormatter *utcFmt = PZFormatterWithFormat(@"HH:mm:ss", nil, [NSTimeZone timeZoneWithAbbreviation:@"UTC"]);
+            NSCalendar *cal = PZGregorianCalendar(PZLocale());
             NSInteger week = [cal component:NSCalendarUnitWeekOfYear fromDate:now];
             NSInteger dayOfYear = [cal ordinalityOfUnit:NSCalendarUnitDay inUnit:NSCalendarUnitYear forDate:now];
-            NSDateFormatter *weekdayFmt = [[NSDateFormatter alloc] init];
-            weekdayFmt.locale = PZLocale();
-            weekdayFmt.dateFormat = [NSDateFormatter dateFormatFromTemplate:@"EEEE" options:0 locale:PZLocale()];
+            NSDateFormatter *weekdayFmt = PZFormatterWithTemplate(@"EEEE", PZLocale(), nil);
             NSString *localeId = [PZLocale().localeIdentifier stringByReplacingOccurrencesOfString:@"_" withString:@"-"];
             NSRange atRange = [localeId rangeOfString:@"@"];
             if (atRange.location != NSNotFound) localeId = [localeId substringToIndex:atRange.location];
@@ -2307,52 +2330,6 @@ static NSArray<NSString *> *PZDetailFooterValues(NSInteger index, NSDictionary *
     }
 }
 
-static PZApplyBlock PZAddDetailFooter(PZPageView *page, NSInteger index) {
-    static NSArray<NSString *> *captionKeys = nil;
-    if (!captionKeys) {
-        captionKeys = @[@"detail.cap.overview", @"detail.cap.dashboard", @"detail.cap.cpu", @"detail.cap.memory",
-                        @"detail.cap.disk", @"detail.cap.network", @"detail.cap.gpu", @"detail.cap.battery",
-                        @"detail.cap.sensors", @"detail.cap.power", @"detail.cap.weather", @"detail.cap.clock",
-                        @"detail.cap.rules"];
-    }
-    PZCardView *card = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 481, 368, 119)];
-    [page addSubview:card];
-    NSTextField *cap = PZCaptionLabel(PZLoc(captionKeys[index]), nil);
-    cap.frame = NSMakeRect(14, 4, 300, 14);
-    [card addSubview:cap];
-    NSArray<NSString *> *labelKeys = PZDetailFooterLabelKeys(index);
-    NSMutableArray<NSTextField *> *vals = [NSMutableArray arrayWithCapacity:8];
-    for (int i = 0; i < 8; i++) {
-        CGFloat x = 14 + (i % 2) * 176;
-        CGFloat y = 20 + (i / 2) * 23;
-        PZAddLabel(card, NSMakeRect(x, y, 162, 10), [PZLoc(labelKeys[i]) uppercaseString],
-                   PZText(7.8, NSFontWeightSemibold), PZTertiaryText());
-        NSTextField *v = PZAddLabel(card, NSMakeRect(x, y + 10, 162, 15), @"—",
-                                    PZDigits(10.8, NSFontWeightSemibold), NSColor.labelColor);
-        [vals addObject:v];
-    }
-    return ^(NSDictionary *snap) {
-        BOOL hide = NO;
-        if (index == 7) hide = !PZBool(PZDict(snap, @"battery"), @"present");
-        if (index == 9) hide = !PZBool(PZDict(snap, @"power"), @"available");
-        if (index == 10) hide = !PZBool(PZDict(snap, @"weather"), @"available");
-        card.hidden = hide;
-        NSArray<NSString *> *values = PZDetailFooterValues(index, snap);
-        for (NSUInteger i = 0; i < vals.count && i < values.count; i++) {
-            vals[i].stringValue = values[i];
-        }
-    };
-}
-
-static PZPageView *PZMakeDetailedPage(PZPageView *page, PZApplyBlock base, NSInteger index, PZApplyBlock *outApply) {
-    page.frame = NSMakeRect(0, 0, 368, 600);
-    PZApplyBlock footer = PZAddDetailFooter(page, index);
-    *outApply = ^(NSDictionary *snap) {
-        base(snap);
-        footer(snap);
-    };
-    return page;
-}
 
 #pragma mark - Overview page
 
@@ -2394,7 +2371,7 @@ static PZPageView *PZBuildOverview(PZApplyBlock *outApply) {
     memRing.accent = PZAccent(PZAccentMemory);
     memRing.a11yTitle = PZLoc(@"memory");
     [memCard addSubview:memRing];
-    NSTextField *memUsedCap = PZAddLabel(memCard, NSMakeRect(104, 44, 68, 12), PZLoc(@"used"), PZText(9.0, NSFontWeightMedium), PZTertiaryText());
+    PZAddLabel(memCard, NSMakeRect(104, 44, 68, 12), PZLoc(@"used"), PZText(9.0, NSFontWeightMedium), PZTertiaryText());
     NSTextField *memUsedVal = PZAddLabel(memCard, NSMakeRect(104, 56, 68, 18), @"—", PZDigits(13.0, NSFontWeightSemibold), NSColor.labelColor);
     NSTextField *memTotalVal = PZAddLabel(memCard, NSMakeRect(104, 76, 68, 14), @"", PZText(9.5, NSFontWeightRegular), PZSecondaryText());
     PZDotView *memPressureDot = [[PZDotView alloc] initWithFrame:NSMakeRect(104, 102, 7, 7)];
@@ -2623,7 +2600,7 @@ static PZPageView *PZBuildDashboard(PZApplyBlock *outApply) {
     NSDictionary *volumeValues = [volumeURL resourceValuesForKeys:@[NSURLVolumeNameKey] error:NULL];
     id volumeValue = volumeValues[NSURLVolumeNameKey];
     NSString *volumeName = [volumeValue isKindOfClass:NSString.class] && [(NSString *)volumeValue length] > 0 ? volumeValue : PZLoc(@"disk");
-    NSTextField *diskName = PZAddLabel(diskCard, NSMakeRect(50, 5, 240, 15), volumeName, PZText(11.5, NSFontWeightSemibold), NSColor.labelColor);
+    PZAddLabel(diskCard, NSMakeRect(50, 5, 240, 15), volumeName, PZText(11.5, NSFontWeightSemibold), NSColor.labelColor);
     NSTextField *diskAvailable = PZAddLabel(diskCard, NSMakeRect(50, 21, 256, 14), @"—", PZText(9.8, NSFontWeightRegular), PZSecondaryText());
     PZDotView *readDot = [[PZDotView alloc] initWithFrame:NSMakeRect(338, 10, 7, 7)];
     readDot.color = PZAccent(PZAccentTemperature);
@@ -2645,12 +2622,12 @@ static PZPageView *PZBuildDashboard(PZApplyBlock *outApply) {
     PZDotView *txDot = [[PZDotView alloc] initWithFrame:NSMakeRect(12, 29, 6, 6)];
     txDot.color = PZAccent(PZAccentCPU);
     [netCard addSubview:txDot];
-    NSTextField *txLabel = PZAddLabel(netCard, NSMakeRect(22, 23, 140, 14), PZLoc(@"upload"), PZText(9.5, NSFontWeightMedium), PZSecondaryText());
+    PZAddLabel(netCard, NSMakeRect(22, 23, 140, 14), PZLoc(@"upload"), PZText(9.5, NSFontWeightMedium), PZSecondaryText());
     NSTextField *rxVal = PZAddLabel(netCard, NSMakeRect(190, 7, 166, 18), @"—", PZDigits(14.0, NSFontWeightSemibold), NSColor.labelColor);
     PZDotView *rxDot = [[PZDotView alloc] initWithFrame:NSMakeRect(190, 29, 6, 6)];
     rxDot.color = PZAccent(PZAccentMemory);
     [netCard addSubview:rxDot];
-    NSTextField *rxLabel = PZAddLabel(netCard, NSMakeRect(200, 23, 150, 14), PZLoc(@"download"), PZText(9.5, NSFontWeightMedium), PZSecondaryText());
+    PZAddLabel(netCard, NSMakeRect(200, 23, 150, 14), PZLoc(@"download"), PZText(9.5, NSFontWeightMedium), PZSecondaryText());
     PZBarChartView *netChart = [[PZBarChartView alloc] initWithFrame:NSMakeRect(12, 44, 344, 32)];
     netChart.sideBySide = YES;
     netChart.minScale = 1024.0;
@@ -2905,7 +2882,7 @@ static PZPageView *PZBuildHoverCard(PZApplyBlock *outApply) {
     NSDictionary *volumeValues = [volumeURL resourceValuesForKeys:@[NSURLVolumeNameKey] error:NULL];
     id volumeValue = volumeValues[NSURLVolumeNameKey];
     NSString *volumeName = [volumeValue isKindOfClass:NSString.class] && [(NSString *)volumeValue length] > 0 ? volumeValue : PZLoc(@"disk");
-    NSTextField *diskName = PZAddLabel(diskCard, NSMakeRect(12, 22, 156, 15), volumeName, PZText(11.0, NSFontWeightSemibold), NSColor.labelColor);
+    PZAddLabel(diskCard, NSMakeRect(12, 22, 156, 15), volumeName, PZText(11.0, NSFontWeightSemibold), NSColor.labelColor);
     NSTextField *diskAvailable = PZAddLabel(diskCard, NSMakeRect(12, 39, 156, 13), @"—", PZText(9.0, NSFontWeightRegular), PZSecondaryText());
     NSTextField *diskRead = PZAddLabel(diskCard, NSMakeRect(12, 57, 76, 14), @"R —", PZDigits(9.5, NSFontWeightSemibold), PZAccent(PZAccentGPU));
     NSTextField *diskWrite = PZAddLabel(diskCard, NSMakeRect(92, 57, 76, 14), @"W —", PZDigits(9.5, NSFontWeightSemibold), PZAccent(PZAccentMemory));
@@ -3100,7 +3077,7 @@ static PZPageView *PZBuildCPU(PZApplyBlock *outApply) {
     loadCap.frame = NSMakeRect(136, 24, 218, 14);
     [top addSubview:loadCap];
     NSTextField *loadVal = PZAddLabel(top, NSMakeRect(136, 40, 218, 22), @"—", PZDigits(17.0, NSFontWeightSemibold), NSColor.labelColor);
-    NSTextField *loadSub = PZAddLabel(top, NSMakeRect(136, 64, 218, 14), @"1m · 5m · 15m", PZText(10.0, NSFontWeightRegular), PZTertiaryText());
+    PZAddLabel(top, NSMakeRect(136, 64, 218, 14), @"1m · 5m · 15m", PZText(10.0, NSFontWeightRegular), PZTertiaryText());
     NSTextField *coresCap = PZCaptionLabel(PZLoc(@"cores"), nil);
     coresCap.frame = NSMakeRect(136, 86, 218, 14);
     [top addSubview:coresCap];
@@ -3517,13 +3494,10 @@ static NSString *PZFormatBatteryCurrentSigned(double ma) {
 
 static NSString *PZFormatBatteryAge(NSString *dateStr) {
     if (dateStr.length == 0) return @"—";
-    NSDateFormatter *fmt = [[NSDateFormatter alloc] init];
-    fmt.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
-    fmt.dateFormat = @"yyyy-MM-dd";
-    fmt.timeZone = [NSTimeZone timeZoneWithAbbreviation:@"UTC"];
+    NSDateFormatter *fmt = PZFormatterWithFormat(@"yyyy-MM-dd", [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"], [NSTimeZone timeZoneWithAbbreviation:@"UTC"]);
     NSDate *date = [fmt dateFromString:dateStr];
     if (date == nil) return @"—";
-    NSCalendar *cal = [[NSCalendar alloc] initWithCalendarIdentifier:NSCalendarIdentifierGregorian];
+    NSCalendar *cal = PZGregorianCalendar(nil);
     NSDateComponents *comp = [cal components:NSCalendarUnitDay fromDate:date toDate:[NSDate date] options:0];
     NSInteger days = comp.day;
     if (days < 0) return @"—";
@@ -3708,7 +3682,7 @@ static PZPageView *PZBuildBattery(id target, PZApplyBlock *outApply) {
     }
 
     PZCardView *btCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 416, 368, 60)];
-    [page addSubview:btCard];
+    [page addSubview:btCard]; [batteryContent addObject:btCard];
     NSTextField *btCap = PZCaptionLabel(PZLoc(@"bt.accessories"), nil);
     btCap.frame = NSMakeRect(14, 6, 300, 14);
     [btCard addSubview:btCap];
@@ -4383,12 +4357,8 @@ static PZPageView *PZBuildWeather(PZApplyBlock *outApply) {
             hourPrecips[i].stringValue = hp >= 5.0 ? [NSString stringWithFormat:@"☂ %.0f%%", hp] : @"";
         }
         NSArray *daily = PZArr(w, @"daily");
-        NSDateFormatter *df = [[NSDateFormatter alloc] init];
-        df.locale = PZLocale();
-        df.dateFormat = @"yyyy-MM-dd";
-        NSDateFormatter *outFmt = [[NSDateFormatter alloc] init];
-        outFmt.locale = PZLocale();
-        outFmt.dateFormat = [NSDateFormatter dateFormatFromTemplate:@"EEE" options:0 locale:PZLocale()];
+        NSDateFormatter *df = PZFormatterWithFormat(@"yyyy-MM-dd", PZLocale(), nil);
+        NSDateFormatter *outFmt = PZFormatterWithTemplate(@"EEE", PZLocale(), nil);
         for (int i = 0; i < 4; i++) {
             BOOL show = i < (int)daily.count && [daily[i] isKindOfClass:NSDictionary.class];
             dayIcons[i].hidden = !show; dayNames[i].hidden = !show; dayTemps[i].hidden = !show;
@@ -4429,11 +4399,8 @@ static PZPageView *PZBuildWeather(PZApplyBlock *outApply) {
     (void)dirtyRect;
     NSDate *date = self.date ?: [NSDate date];
     NSLocale *locale = PZLocale();
-    NSCalendar *cal = [[NSCalendar alloc] initWithCalendarIdentifier:NSCalendarIdentifierGregorian];
-    cal.locale = locale;
-    NSDateFormatter *fmt = [[NSDateFormatter alloc] init];
-    fmt.locale = locale;
-    fmt.dateFormat = [NSDateFormatter dateFormatFromTemplate:@"MMMM yyyy" options:0 locale:locale];
+    NSCalendar *cal = PZGregorianCalendar(locale);
+    NSDateFormatter *fmt = PZFormatterWithTemplate(@"MMMM yyyy", locale, nil);
     NSMutableParagraphStyle *left = [[NSMutableParagraphStyle alloc] init];
     left.alignment = NSTextAlignmentLeft;
     NSMutableParagraphStyle *center = [[NSMutableParagraphStyle alloc] init];
@@ -4525,24 +4492,17 @@ static PZPageView *PZBuildClock(PZApplyBlock *outApply) {
         (void)snap;
         NSDate *now = [NSDate date];
         NSLocale *locale = PZLocale();
-        NSDateFormatter *tf = [[NSDateFormatter alloc] init];
-        tf.locale = locale;
-        tf.dateFormat = @"HH:mm:ss";
+        NSDateFormatter *tf = PZFormatterWithFormat(@"HH:mm:ss", locale, nil);
         timeVal.stringValue = [tf stringFromDate:now];
-        NSDateFormatter *df = [[NSDateFormatter alloc] init];
-        df.locale = locale;
-        df.dateFormat = [NSDateFormatter dateFormatFromTemplate:@"EEEE d MMMM yyyy" options:0 locale:locale];
+        NSDateFormatter *df = PZFormatterWithTemplate(@"EEEE d MMMM yyyy", locale, nil);
         dateVal.stringValue = [df stringFromDate:now];
         NSTimeZone *local = [NSTimeZone localTimeZone];
         NSInteger offMin = [local secondsFromGMTForDate:now] / 60;
         tzVal.stringValue = [NSString stringWithFormat:@"%@ · %@ · UTC%@%02ld:%02ld", local.name, [local abbreviationForDate:now] ?: @"", offMin >= 0 ? @"+" : @"-", (long)labs(offMin) / 60, (long)labs(offMin) % 60];
         NSArray<NSString *> *zones = @[@"Europe/London", @"America/New_York", @"America/Los_Angeles", @"Asia/Tokyo", @"Australia/Sydney"];
         for (int i = 0; i < 5; i++) {
-            NSTimeZone *tz = [NSTimeZone timeZoneWithName:zones[i]];
-            NSDateFormatter *wf = [[NSDateFormatter alloc] init];
-            wf.locale = locale;
-            wf.timeZone = tz ?: local;
-            wf.dateFormat = [NSDateFormatter dateFormatFromTemplate:@"EEE HH:mm" options:0 locale:locale];
+            NSTimeZone *tz = [NSTimeZone timeZoneWithName:zones[i]] ?: local;
+            NSDateFormatter *wf = PZFormatterWithTemplate(@"EEE HH:mm", locale, tz);
             cityTimes[i].stringValue = [wf stringFromDate:now];
         }
         calView.date = now;
@@ -4723,7 +4683,7 @@ static PZPageView *PZBuildDetailedDashboard(PZApplyBlock *outApply) {
     NSDictionary *volumeValues = [volumeURL resourceValuesForKeys:@[NSURLVolumeNameKey] error:NULL];
     id volumeValue = volumeValues[NSURLVolumeNameKey];
     NSString *volumeName = [volumeValue isKindOfClass:NSString.class] && [(NSString *)volumeValue length] > 0 ? volumeValue : PZLoc(@"disk");
-    NSTextField *diskName = PZAddLabel(diskCard, NSMakeRect(12, 23, 156, 15), volumeName, PZText(11.0, NSFontWeightSemibold), NSColor.labelColor);
+    PZAddLabel(diskCard, NSMakeRect(12, 23, 156, 15), volumeName, PZText(11.0, NSFontWeightSemibold), NSColor.labelColor);
     NSTextField *diskAvailable = PZAddLabel(diskCard, NSMakeRect(12, 41, 156, 13), @"—", PZText(9.0, NSFontWeightRegular), PZSecondaryText());
     NSTextField *diskRead = PZAddLabel(diskCard, NSMakeRect(12, 60, 78, 14), @"R —", PZDigits(9.5, NSFontWeightSemibold), PZAccent(PZAccentGPU));
     NSTextField *diskWrite = PZAddLabel(diskCard, NSMakeRect(92, 60, 78, 14), @"W —", PZDigits(9.5, NSFontWeightSemibold), PZAccent(PZAccentMemory));
@@ -4866,7 +4826,7 @@ static PZPageView *PZBuildDetailedCPU(PZApplyBlock *outApply) {
     NSTextField *loadCap = PZCaptionLabel(PZLoc(@"load.average"), nil);
     loadCap.frame = NSMakeRect(134, 16, 220, 14); [top addSubview:loadCap];
     NSTextField *loadVal = PZAddLabel(top, NSMakeRect(134, 32, 220, 22), @"—", PZDigits(17.0, NSFontWeightSemibold), NSColor.labelColor);
-    NSTextField *loadSub = PZAddLabel(top, NSMakeRect(134, 56, 220, 13), @"1m · 5m · 15m", PZText(9.5, NSFontWeightRegular), PZTertiaryText());
+    PZAddLabel(top, NSMakeRect(134, 56, 220, 13), @"1m · 5m · 15m", PZText(9.5, NSFontWeightRegular), PZTertiaryText());
     NSTextField *coresCap = PZCaptionLabel(PZLoc(@"cores"), nil);
     coresCap.frame = NSMakeRect(134, 76, 220, 14); [top addSubview:coresCap];
     NSTextField *coresVal = PZAddLabel(top, NSMakeRect(134, 92, 220, 18), @"—", PZText(12.0, NSFontWeightSemibold), NSColor.labelColor);
@@ -5269,9 +5229,11 @@ static PZPageView *PZBuildDetailedBattery(id target, PZApplyBlock *outApply) {
     }
 
     NSMutableArray<NSTextField *> *gridVals = PZAddMetricGrid(page, 476, 96, @"detail.cap.battery", PZDetailFooterLabelKeys(7), 4);
+    PZCardView *gridCard = (PZCardView *)gridVals.firstObject.superview;
+    if (gridCard) [content addObject:gridCard];
 
     PZCardView *btCard = [[PZCardView alloc] initWithFrame:NSMakeRect(0, 580, 368, 52)];
-    [page addSubview:btCard];
+    [page addSubview:btCard]; [content addObject:btCard];
     NSTextField *btCap = PZCaptionLabel(PZLoc(@"bt.accessories"), nil);
     btCap.frame = NSMakeRect(12, 4, 300, 14); [btCard addSubview:btCap];
     NSTextField *btNone = PZAddLabel(btCard, NSMakeRect(12, 20, 344, 15), PZLoc(@"bt.none"), PZText(10.5, NSFontWeightRegular), PZTertiaryText());
@@ -5856,6 +5818,7 @@ static PZPageView *PZBuildDetailedSensors(id target, PZApplyBlock *outApply) {
                 double celsius = PZNum(t, @"celsius");
                 NSString *name = PZSensorRowName(t);
                 BOOL validTemp = PZValidHardwareTemp(celsius);
+                PZAssignHidden(rowIcons[(NSUInteger)rowIdx], YES);
                 NSTextField *nl = rowNames[(NSUInteger)rowIdx];
                 PZAssignHidden(nl, NO);
                 PZAssignFrame(nl, NSMakeRect(48, y, 210, 16));
@@ -6148,10 +6111,8 @@ static PZPageView *PZBuildDetailedWeather(PZApplyBlock *outApply) {
             hourPrecips[i].stringValue = hp >= 5.0 ? [NSString stringWithFormat:@"☂ %.0f%%", hp] : @"";
         }
         NSArray *daily = PZArr(w, @"daily");
-        NSDateFormatter *df = [[NSDateFormatter alloc] init];
-        df.locale = PZLocale(); df.dateFormat = @"yyyy-MM-dd";
-        NSDateFormatter *outFmt = [[NSDateFormatter alloc] init];
-        outFmt.locale = PZLocale(); outFmt.dateFormat = [NSDateFormatter dateFormatFromTemplate:@"EEE" options:0 locale:PZLocale()];
+        NSDateFormatter *df = PZFormatterWithFormat(@"yyyy-MM-dd", PZLocale(), nil);
+        NSDateFormatter *outFmt = PZFormatterWithTemplate(@"EEE", PZLocale(), nil);
         for (int i = 0; i < 4; i++) {
             BOOL show = i < (int)daily.count && [daily[i] isKindOfClass:NSDictionary.class];
             dayIcons[i].hidden = !show; dayNames[i].hidden = !show; dayTemps[i].hidden = !show;
@@ -6204,24 +6165,19 @@ static PZPageView *PZBuildDetailedClock(PZApplyBlock *outApply) {
     *outApply = ^(NSDictionary *snap) {
         NSDate *now = [NSDate date];
         NSLocale *locale = PZLocale();
-        NSDateFormatter *tf = [[NSDateFormatter alloc] init];
-        tf.locale = locale; tf.dateFormat = @"HH:mm:ss";
+        NSDateFormatter *tf = PZFormatterWithFormat(@"HH:mm:ss", locale, nil);
         timeVal.stringValue = [tf stringFromDate:now];
-        NSDateFormatter *df = [[NSDateFormatter alloc] init];
-        df.locale = locale; df.dateFormat = [NSDateFormatter dateFormatFromTemplate:@"EEEE d MMMM yyyy" options:0 locale:locale];
+        NSDateFormatter *df = PZFormatterWithTemplate(@"EEEE d MMMM yyyy", locale, nil);
         dateVal.stringValue = [df stringFromDate:now];
         NSTimeZone *local = [NSTimeZone localTimeZone];
         NSInteger offMin = [local secondsFromGMTForDate:now] / 60;
         tzVal.stringValue = [NSString stringWithFormat:@"%@ · %@ · UTC%@%02ld:%02ld", local.name, [local abbreviationForDate:now] ?: @"", offMin >= 0 ? @"+" : @"-", (long)labs(offMin) / 60, (long)labs(offMin) % 60];
-        NSCalendar *cal = [[NSCalendar alloc] initWithCalendarIdentifier:NSCalendarIdentifierGregorian];
-        cal.locale = locale;
+        NSCalendar *cal = PZGregorianCalendar(locale);
         sunVal.stringValue = [NSString stringWithFormat:@"%@: %ld", PZLoc(@"detail.dayyear"), (long)[cal ordinalityOfUnit:NSCalendarUnitDay inUnit:NSCalendarUnitYear forDate:now]];
         NSArray<NSString *> *zones = @[@"Europe/London", @"America/New_York", @"America/Los_Angeles", @"Asia/Tokyo", @"Australia/Sydney"];
         for (int i = 0; i < 5; i++) {
-            NSTimeZone *tz = [NSTimeZone timeZoneWithName:zones[i]];
-            NSDateFormatter *wf = [[NSDateFormatter alloc] init];
-            wf.locale = locale; wf.timeZone = tz ?: local;
-            wf.dateFormat = [NSDateFormatter dateFormatFromTemplate:@"EEE HH:mm" options:0 locale:locale];
+            NSTimeZone *tz = [NSTimeZone timeZoneWithName:zones[i]] ?: local;
+            NSDateFormatter *wf = PZFormatterWithTemplate(@"EEE HH:mm", locale, tz);
             cityTimes[i].stringValue = [wf stringFromDate:now];
         }
         calView.date = now;
@@ -6379,11 +6335,16 @@ static CAMediaTimingFunction *PZEaseOutTiming(void) {
 - (BOOL)canBecomeMainWindow { return NO; }
 @end
 
-#define PZ_WAKE_EVENT_SUBTYPE ((NSInteger)0x505A574B)
+#define PZ_WAKE_EVENT_SUBTYPE ((short)0x574B)
 
 static NSString *PZEmbeddedChangelog(void) {
     if (PZIsHungarian()) {
-        return @"## Prism 1.7.6\n"
+        return @"## Prism 1.7.7\n"
+               "- Blood 0.0.30 toolchain: a build script, dokumentáció és a kiadás is 0.0.30-ra állt át; forráskód-migráció nem kellett (a rewrite 0 fájlt érintett), a bináris ~10%-kal kisebb, mindkét szelet macOS 15.0-t céloz.\n"
+               "- Teljes kódellenőrzés és hibajavítások: időjárás hiba/üres válasz elutasítása, egyedi koordináta-validálás és geocode-gyorsítótár; split HTTP/TIME és EOF-kezelés a próbáknál; SMC PD0R fallback és placeholder mag-hőmérséklet javítás; IOReport E-core/DVFS, újrapróbálkozó inicializálás és macOS 27+ CLPC; 32 kötetes, PATH_MAX kulcsú, 15 s-os szabadhely-gyorsítótár, hálózati kötetek statfs-sel; link-local IPv4 háttérbe szorítása; CFString NUL-lezárás; fanhelper v4 biztonságosabb lock/socket létrehozással, signal-takarítással és root-only CLI-vel; UI wake-esemény, nyitási animáció/resize, elavult érzékelő-ikon, üres akkumulátor-kártyák, Retina skálázás, formatter/ikon cache és retain cycle-ok javítása; Blood induló időbélyegek, hiba utáni rate-baseline, fan státusz helyreállítás, szabály-validálás, snapshot-paritás és 16k folyamat-korlát.\n"
+               "- Gyorsabb zárt/nyitott útvonal: a zárt gyűjtő kihagyja a csak oldalakhoz kellő köteteket/magokat/swapot/top folyamatokat; a szabálykonfiguráció cache-elt, a szabály-státuszok csak teljes snapshothoz készülnek; a zárt SMC-olvasás előre, háttérszálon fut a 10 s-os frissítés előtt; a szabadhely 15 s-os cache-t használ; a snapshot-építés kevesebb clone-tallal jár. Ugyanazon gépen, azonos sessionben zárt paneles A/B mérés (2×18 s, 5 s bemelegítés): 1.7.7 1,74% átlagos CPU a 1.7.6 2,48%-a helyett, p95 2,10% vs 5,76%, footprint 69,0 MB vs 74,3 MB; ellenőrzött nyitott Érzékelők futásban 2,04% CPU / p95 3,21% volt, és egy 5 s-os sample nem mutatott főszálas SMC hőmérséklet/energia olvasást, CFURL lekérést vagy status-item replicant frissítést.\n"
+               "- Tesztek: 54 Blood egységteszt és 43 natív önellenőrzés arm64 és x86_64 futtatáson.\n\n"
+        @"## Prism 1.7.6\n"
                "- Javítva (#13): a ventilátor-csúszka egyedi, összevont egérmozgás-követéssel a legfrissebb mutatópozícióra ugrik, megtartva a fogási eltolást és a 20–100% biztonsági határt; a főszál késése után nem halad végig az elavult eseményeken, elengedés után pedig a jelentett SMC-célra áll be.\n"
                "- Javítva (#13): nyitott felületen az SMC hőmérséklet-összegzés, a részletes érzékelősorok és az SMC energiasínek háttérszálon frissülnek, a főszál gyorsítótárból olvassa őket; a zárt 10 s-os SMC ütem és a nyitott 1 Hz-es hőmérsékletfrissítés megmarad. Az Érzékelők oldal csak a változott sorokat/értékeket frissíti, az SF Symbol képek gyorsítótárazottak; nyitott panel/hover kártya/akkumulátor-jelentés mellett a menüsáv ikon nem rajzolódik újra másodpercenként, záráskor azonnal frissül.\n"
                "- Javítva (#13): a szabad hely a Finder/macOS értékét követi (`kCFURLVolumeAvailableCapacityForImportantUsageKey`), 0 érték esetén (pl. SMB, exFAT) `statfs` fallbackkel; a kötetenkénti lekérés 5 s-os gyorsítótárral és háttérszálas frissítéssel fut, így a főszál nem akad meg a CacheDelete/CFURL híváson.\n"
@@ -6459,7 +6420,12 @@ static NSString *PZEmbeddedChangelog(void) {
                "## Prism 1.0.0\n"
                "- Első nyilvános kiadás: 13 oldal, valós előzménygrafikonok, iStat-stílusú hover kártya, Liquid Glass panel és univerzális arm64 + x86_64 build.\n";
     }
-        return @"## Prism 1.7.6\n"
+        return @"## Prism 1.7.7\n"
+               "- Blood 0.0.30 toolchain: build script, docs and release now pin 0.0.30; no source migration was needed (rewrite touched 0 files), the binary is ~10% smaller, and both slices target macOS 15.0.\n"
+               "- Full code audit and bug fixes: reject Open-Meteo error/empty docs, validate custom coordinates and cache geocodes; complete HTTP/TIME parsing and fast EOF handling in probes; SMC PD0R fallback and placeholder-core CPU fallback; IOReport E-core/DVFS, retrying open and macOS 27+ CLPC fixes; 32-volume PATH_MAX free-space cache with 15 s refresh and direct statfs on network shares; prefer global IPv4 over link-local; NUL-terminate CFString conversions; fan helper v4 with safe lock/socket creation, signal cleanup and root-only CLI; UI wake subtype, open-animation resize, stale sensor icon, empty battery cards, display-scale bitmap, formatter/icon caches and retain cycles; Blood startup timestamps, failure-safe rate baselines, fan-status recovery, rule validation, snapshot parity and 16k process cap.\n"
+               "- Faster closed/open paths: compact closed-panel collection skips page-only volumes/cores/swap/top processes; parsed rules are cached and rule status rows are full-snapshot only; closed-panel SMC reads are prefetched on the worker before the 10 s refresh; free space uses a 15 s cache; snapshot building drops redundant clones. In a same-session closed-panel A/B on the M4 Max test machine (2×18 s after 5 s warm-up), 1.7.7 averaged 1.74% CPU vs 2.48% for 1.7.6, p95 2.10% vs 5.76%, footprint 69.0 MB vs 74.3 MB; a verified open-Sensors run averaged 2.04% CPU / p95 3.21%, and a 5 s sample showed no main-thread SMC temperature/power reads, CFURL lookups or status-item replicant updates.\n"
+               "- Tests: 54 Blood unit tests and 43 native self-checks on arm64 and x86_64.\n\n"
+        @"## Prism 1.7.6\n"
                "- Fixed (#13): the fan slider uses a coalesced custom mouse-tracking loop that jumps straight to the newest pointer position after a main-thread stall while preserving the grab offset and the 20–100% safe range; it no longer walks through stale queued events, and settles to the reported SMC target after release.\n"
                "- Fixed (#13): while a surface is open, the 1 Hz SMC temperature summary, detailed sensor rows and SMC power rails are read on a background worker and consumed from cache on the main loop; the closed 10 s SMC cadence and open 1 Hz temperature refresh stay unchanged. The Sensors page updates only changed rows/values, caches SF Symbols, and the menu bar status item skips periodic image updates while the panel, hover card or battery report is open and refreshes immediately on close.\n"
                "- Fixed (#13): free space follows Finder/macOS via `kCFURLVolumeAvailableCapacityForImportantUsageKey`, with a `statfs` fallback when the key returns 0 (SMB, exFAT); per-mount lookups are cached for 5 s and refreshed on a background worker so the UI loop never blocks on CacheDelete/CFURL.\n"
@@ -7284,6 +7250,7 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
     BOOL _statusDark;
     NSInteger _statusTheme;
     NSInteger _statusLayoutMask;
+    CGFloat _statusScale;
     NSInteger _statusTick;
     NSString *_lastA11yLabel;
     NSMutableDictionary<NSString *, NSNumber *> *_statusLabelWidths;
@@ -7382,14 +7349,22 @@ static NSAttributedString *PZUpdateAttributedBody(NSString *text) {
 - (void)appearanceMenu:(NSMenuItem *)sender {
     [[NSUserDefaults standardUserDefaults] setInteger:sender.tag forKey:@"PZAppearance"];
     [self applyStoredAppearance];
-    if (_popoverShown && _snapshot) [self applySnapshot:_snapshot];
-    else [self updateStatusItem];
+    if (_popoverShown && _snapshot) {
+        [self applySnapshot:_snapshot];
+        [self updateStatusItem];
+    } else {
+        [self updateStatusItem];
+    }
 }
 
 - (void)temperatureMenu:(NSMenuItem *)sender {
     [[NSUserDefaults standardUserDefaults] setInteger:sender.tag forKey:@"PZTemperatureUnit"];
-    if (_popoverShown && _snapshot) [self applySnapshot:_snapshot];
-    else [self updateStatusItem];
+    if (_popoverShown && _snapshot) {
+        [self applySnapshot:_snapshot];
+        [self updateStatusItem];
+    } else {
+        [self updateStatusItem];
+    }
 }
 
 - (NSMenu *)buildSettingsMenu {
@@ -8777,7 +8752,22 @@ static BOOL PZStatusWindowVisible(NSWindow *window) {
         } completionHandler:^{
             if (_panelTransitionToken != token) return;
             [_panel setAlphaValue:1.0];
-            [_panel setFrame:finalFrame display:NO];
+            // A full snapshot can arrive during the 180 ms open animation and
+            // resize the page (Sensors/Disk/Network). Keep the animator from
+            // restoring the stale pre-snapshot height.
+            CGFloat needNow = [self neededContentHeightForPage:_tabIndex snapshot:_snapshot];
+            CGFloat targetH = [self panelHeightForContentHeight:needNow screen:_panel.screen ?: screen];
+            NSRect targetFrame = finalFrame;
+            if (fabs(NSHeight(targetFrame) - targetH) > 0.5) {
+                targetFrame.size.height = targetH;
+                targetFrame.origin.y = NSMaxY(finalFrame) - targetH;
+                if (targetFrame.origin.y < NSMinY(vf) + 8.0) targetFrame.origin.y = NSMinY(vf) + 8.0;
+                if (NSMaxY(targetFrame) > NSMaxY(vf) - 4.0) targetFrame.origin.y = NSMaxY(vf) - 4.0 - targetH;
+            }
+            [_panel setFrame:targetFrame display:NO];
+            if (fabs(NSHeight(targetFrame) - NSHeight(finalFrame)) > 0.5) {
+                [self layoutContentForPanelHeight:NSHeight(targetFrame) preserveScroll:YES];
+            }
         }];
     }
     [self markSurfaceDirty];
@@ -9035,7 +9025,7 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
 
 - (void)showChangelog:(id)sender {
     (void)sender;
-    NSString *ver = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.6";
+    NSString *ver = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.7";
     PZUpdateWindow *w = [self updateWindow];
     w.onDismiss = nil;
     [w showKicker:PZLoc(@"update.kicker.changelog") title:PZLoc(@"changelog.title")
@@ -9053,7 +9043,7 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     unsigned long long checked = PZU64(update, @"checked_at");
     if (checked == 0ULL || checked == _lastUpdateCheckedAt) return;
     _lastUpdateCheckedAt = checked;
-    NSString *current = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.6";
+    NSString *current = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.7";
     NSString *latest = PZStr(update, @"latest_version");
     NSString *changelog = PZStr(update, @"changelog");
     NSString *release = PZStr(update, @"release_url");
@@ -9101,7 +9091,7 @@ static BOOL PZVersionIsNewer(NSString *latest, NSString *current) {
     (void)sender;
     NSAlert *alert = [[NSAlert alloc] init];
     alert.messageText = @"Prism";
-    NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.6";
+    NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.7.7";
     NSString *aboutText = PZLocFormat(@"about.body", version);
     NSDictionary *latestSnap = _statusSnapshot ?: _snapshot;
     if (latestSnap) {
@@ -9373,7 +9363,8 @@ static CGFloat PZStatusTextWidth(NSString *text, NSDictionary<NSAttributedString
     if (laid.count > 1u) contentW += (CGFloat)(laid.count - 1u) * sepGap;
     CGFloat W = ceil(1.0 + 2.0 * padX + contentW);
 
-    CGFloat scale = NSScreen.mainScreen ? MAX(1.0, MIN(3.0, NSScreen.mainScreen.backingScaleFactor)) : 2.0;
+    NSScreen *statusScreen = _statusItem.button.window.screen ?: NSScreen.mainScreen;
+    CGFloat scale = statusScreen ? MAX(1.0, MIN(3.0, statusScreen.backingScaleFactor)) : 2.0;
     NSInteger pxW = (NSInteger)ceil(W * scale), pxH = (NSInteger)ceil(imgH * scale);
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
     CGContextRef cg = CGBitmapContextCreate(NULL, (size_t)pxW, (size_t)pxH, 8, 0, cs, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
@@ -9520,12 +9511,16 @@ static CGFloat PZStatusTextWidth(NSString *text, NSDictionary<NSAttributedString
     BOOL graphs = [self menuBarGraphsEnabled];
     NSInteger layoutMask = ([self menuBarLabelsEnabled] ? 1 : 0) | (graphs ? 2 : 0);
     BOOL layoutChanged = _statusLayoutMask != layoutMask;
-    if (button.image == nil || titleChanged || pausedChanged || dark != _statusDark || theme != _statusTheme || layoutChanged || (graphs && (_statusTick % 4) == 0)) {
+    NSScreen *statusScreen = button.window.screen ?: NSScreen.mainScreen;
+    CGFloat statusScale = statusScreen ? MAX(1.0, MIN(3.0, statusScreen.backingScaleFactor)) : 2.0;
+    BOOL scaleChanged = fabs(statusScale - _statusScale) > 0.01;
+    if (button.image == nil || titleChanged || pausedChanged || dark != _statusDark || theme != _statusTheme || layoutChanged || scaleChanged || (graphs && (_statusTick % 4) == 0)) {
         NSString *imageSummary = nil;
         button.image = [self statusItemImageForSnapshot:snap dark:dark summary:&imageSummary];
         button.title = @"";
         _statusDark = dark;
         _statusTheme = theme;
+        _statusScale = statusScale;
         _statusLayoutMask = layoutMask;
     }
     _lastStatusTitle = [newTitle copy];
@@ -9854,6 +9849,11 @@ static CGFloat PZStatusTextWidth(NSString *text, NSDictionary<NSAttributedString
     };
     printf("SELFTEST START pages=%ld\n", (long)_pages.count);
     check(@"thirteen pages and appliers", _pages.count == 13 && _appliers.count == 13);
+    NSUserDefaults *selftestDefaults = [NSUserDefaults standardUserDefaults];
+    id selftestOldUiMode = [selftestDefaults objectForKey:@"PZUIMode"];
+    [selftestDefaults removeObjectForKey:@"PZUIMode"];
+    [self rebuildPagesForDensity];
+    [self showPage:0];
 
     BOOL wasShown = _popoverShown;
     [self statusItemClicked:nil];
@@ -10140,7 +10140,7 @@ static CGFloat PZStatusTextWidth(NSString *text, NSDictionary<NSAttributedString
         [self togglePageMenu:lastItem]; // must refuse to hide the last visible page
         BOOL keptOne = ![self pageHidden:0] && [self visiblePageIndexes].count == 1;
         if (oldMask) [ud setObject:oldMask forKey:@"PZHiddenPagesMask"]; else [ud removeObjectForKey:@"PZHiddenPagesMask"];
-        _hiddenMask = 0;
+        _hiddenMask = oldMask ? (NSUInteger)[oldMask integerValue] & 0x1FFFu : 0;
         [self rebuildTabs];
         [self showPage:0];
         check(@"page visibility hides tabs, keeps one page and persists", weatherHidden && keptOne);
@@ -10273,7 +10273,12 @@ static CGFloat PZStatusTextWidth(NSString *text, NSDictionary<NSAttributedString
             NSPoint center = [header convertPoint:NSMakePoint(NSMidX(header.bounds), NSMidY(header.bounds)) toView:pageView];
             hitHeader = [pageView hitTest:center];
         }
-        if ([hitHeader isKindOfClass:PZTemperatureCategoryHeaderView.class]) [(PZTemperatureCategoryHeaderView *)hitHeader mouseDown:nil];
+        if ([hitHeader isKindOfClass:PZTemperatureCategoryHeaderView.class]) {
+            NSEvent *dummy = [NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:NSZeroPoint
+                                          modifierFlags:0 timestamp:0 windowNumber:0 context:nil
+                                            eventNumber:0 clickCount:1 pressure:1.0];
+            [(PZTemperatureCategoryHeaderView *)hitHeader mouseDown:dummy];
+        }
         CGFloat reopenedH = PZSensorsPageHeightForSnapshot(_snapshot);
         BOOL expandOK = header != nil && hitHeader == header && reopenedH > collapsedH &&
             fabs(NSHeight(_contentView.frame) - reopenedH) < 0.5 &&
@@ -10385,10 +10390,12 @@ static CGFloat PZStatusTextWidth(NSString *text, NSDictionary<NSAttributedString
         CGFloat need = PZDiskPageHeightForVolumes(1, 3, [self detailedMode]);
         BOOL heightOK = need > needBase && fabs((need - needBase) - (10.0 + 34.0 + 3.0 * PZDriveHealthRowHeight)) < 0.2 &&
                         fabs(NSHeight(_contentView.frame) - need) < 0.5;
-        __block NSInteger visibleRows = 0;
-        __block BOOL sawCard = NO, saw97 = NO, sawContainer = NO;
-        __block void (^scan)(NSView *);
-        scan = ^(NSView *v) {
+        NSInteger visibleRows = 0;
+        BOOL sawCard = NO, saw97 = NO, sawContainer = NO;
+        NSMutableArray<NSView *> *stack = [NSMutableArray arrayWithObject:(NSView *)_pages[4]];
+        while (stack.count > 0) {
+            NSView *v = stack.lastObject;
+            [stack removeLastObject];
             if ([v isKindOfClass:PZDriveHealthCard.class] && !v.hidden) sawCard = YES;
             if ([v isKindOfClass:NSTextField.class] && [((NSTextField *)v).stringValue containsString:PZLoc(@"disk.kind.container")]) sawContainer = YES;
             if ([v isKindOfClass:PZDriveHealthRowView.class] && !v.hidden) {
@@ -10399,9 +10406,8 @@ static CGFloat PZStatusTextWidth(NSString *text, NSDictionary<NSAttributedString
                     if ([t hasPrefix:@"97%"]) saw97 = YES;
                 }
             }
-            for (NSView *sub in v.subviews) scan(sub);
-        };
-        scan((NSView *)_pages[4]);
+            for (NSView *sub in v.subviews) [stack addObject:sub];
+        }
         BOOL fmtOK = [PZFormatStorageBytes(402912075776.0, NO) isEqualToString:@"402.9 GB"] &&
                      [PZFormatStorageBytes(914599612416.0, NO) isEqualToString:@"914.6 GB"] &&
                      [PZFormatStorageBytes(10675991040000.0, NO) isEqualToString:@"10.7 TB"] &&
@@ -10416,24 +10422,31 @@ static CGFloat PZStatusTextWidth(NSString *text, NSDictionary<NSAttributedString
     // #3: the duplicate all_power row is gone from the Power page in both
     // detail levels; CPU/GPU/ANE/System/RAM remain.
     {
-        __block BOOL hasAll = NO, hasRam = NO, hasAllMin = NO, hasRamMin = NO;
+        BOOL hasAll = NO, hasRam = NO, hasAllMin = NO, hasRamMin = NO;
         [self showPage:9];
-        __block void (^scanPower)(NSView *, BOOL);
-        scanPower = ^(NSView *v, BOOL minimal) {
-            if ([v isKindOfClass:NSTextField.class]) {
-                NSString *t = ((NSTextField *)v).stringValue;
-                if ([t isEqualToString:PZLoc(@"all")]) { if (minimal) hasAllMin = YES; else hasAll = YES; }
-                if ([t isEqualToString:PZLoc(@"ram")]) { if (minimal) hasRamMin = YES; else hasRam = YES; }
-            }
-            for (NSView *sub in v.subviews) scanPower(sub, minimal);
-        };
-        scanPower((NSView *)_pages[9], NO);
         NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
         id oldUiMode = [ud objectForKey:@"PZUIMode"];
-        [ud setInteger:1 forKey:@"PZUIMode"];
-        [self rebuildPagesForDensity];
-        [self showPage:9];
-        scanPower((NSView *)_pages[9], YES);
+        NSArray<NSView *> *powerRoots = @[(NSView *)_pages[9]];
+        for (int pass = 0; pass < 2; pass++) {
+            BOOL minimal = pass == 1;
+            if (minimal) {
+                [ud setInteger:1 forKey:@"PZUIMode"];
+                [self rebuildPagesForDensity];
+                [self showPage:9];
+                powerRoots = @[(NSView *)_pages[9]];
+            }
+            NSMutableArray<NSView *> *pstack = [NSMutableArray arrayWithArray:powerRoots];
+            while (pstack.count > 0) {
+                NSView *v = pstack.lastObject;
+                [pstack removeLastObject];
+                if ([v isKindOfClass:NSTextField.class]) {
+                    NSString *t = ((NSTextField *)v).stringValue;
+                    if ([t isEqualToString:PZLoc(@"all")]) { if (minimal) hasAllMin = YES; else hasAll = YES; }
+                    if ([t isEqualToString:PZLoc(@"ram")]) { if (minimal) hasRamMin = YES; else hasRam = YES; }
+                }
+                for (NSView *sub in v.subviews) [pstack addObject:sub];
+            }
+        }
         if (oldUiMode) [ud setObject:oldUiMode forKey:@"PZUIMode"]; else [ud removeObjectForKey:@"PZUIMode"];
         [self rebuildPagesForDensity];
         [self showPage:0];
@@ -10726,6 +10739,9 @@ static CGFloat PZStatusTextWidth(NSString *text, NSDictionary<NSAttributedString
         check(@"compact status snapshot drives the menu bar", statusOK);
     }
 
+    if (selftestOldUiMode) [selftestDefaults setObject:selftestOldUiMode forKey:@"PZUIMode"];
+    else [selftestDefaults removeObjectForKey:@"PZUIMode"];
+    [selftestDefaults synchronize];
     printf("SELFTEST RESULT pass=%d fail=%d\n", pass, fail);
     fflush(stdout);
     _exit(fail == 0 ? 0 : 1);
@@ -10957,7 +10973,7 @@ static NSString *PZFanHelperVersionPath(void) {
 }
 
 static NSString *PZFanHelperVersion(void) {
-    return @"3";
+    return @"4";
 }
 
 static NSString *PZFanSocketPath(void) {

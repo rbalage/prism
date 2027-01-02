@@ -133,18 +133,18 @@ pub fn c_bytes_to_str(bytes: [u8]) -> str {
     std.text.from_utf8_lossy(bytes[0..end])
 }
 
-pub fn net_totals() -> (u64, u64, i32) needs { HostStats } {
+pub fn net_totals() -> Option<(u64, u64, i32)> needs { HostStats } {
     let raw: NetTotalsRaw = NetTotalsRaw {}
     let rc: i32 = HostStats.net_totals(mut raw)
-    if rc != 0 { return (0u64, 0u64, 0i32) }
-    (raw.rx_bytes, raw.tx_bytes, raw.interface_count)
+    if rc != 0 { return .None }
+    .Some((raw.rx_bytes, raw.tx_bytes, raw.interface_count))
 }
 
-pub fn disk_info() -> (u64, u64, u64, u64) needs { HostStats } {
+pub fn disk_info() -> Option<(u64, u64, u64, u64)> needs { HostStats } {
     let raw: DiskInfoRaw = DiskInfoRaw {}
     let rc: i32 = HostStats.disk_info(mut raw)
-    if rc != 0 { return (0u64, 0u64, 0u64, 0u64) }
-    (raw.read_bytes, raw.write_bytes, raw.capacity_total, raw.capacity_available)
+    if rc != 0 { return .None }
+    .Some((raw.read_bytes, raw.write_bytes, raw.capacity_total, raw.capacity_available))
 }
 
 pub fn primary_ipv4() -> str needs { HostStats } {
@@ -238,7 +238,7 @@ pub fn bluetooth_devices() -> Vec<BtDevice> needs { HostStats } {
 pub fn weather_site() -> str needs { HostStats } {
     let buf: [u8; 128] = [0u8; 128]
     let rc: i32 = HostStats.weather_site(mut buf)
-    if rc != 0 { return "Budapest|47.4979|19.0402".clone() }
+    if rc != 0 { return "Budapest|47.4979|19.0402" }
     c_bytes_to_str(buf)
 }
 
@@ -246,7 +246,7 @@ pub fn weather_site() -> str needs { HostStats } {
 pub fn rule_settings_text() -> str needs { HostStats } {
     let buf: [u8; 128] = [0u8; 128]
     let rc: i32 = HostStats.rule_settings(mut buf)
-    if rc != 0 { return "".clone() }
+    if rc != 0 { return "" }
     c_bytes_to_str(buf)
 }
 

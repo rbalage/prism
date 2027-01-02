@@ -21,8 +21,7 @@ done
 BLOOD="${BLOOD:-}"
 if [ -z "$BLOOD" ]; then
     for cand in \
-        "$HOME/.blood/toolchains/v0.0.25/blood" \
-        "$HOME/CODE/BLOODSHOT/.toolchain/blood-0.0.23-f3fc22cb0/bin/blood" \
+        "$HOME/.blood/toolchains/v0.0.30/blood" \
         "$(command -v blood 2>/dev/null || true)"; do
         if [ -n "$cand" ] && [ -x "$cand" ] && "$cand" --help 2>&1 | grep -q "usage: blood \[options\]"; then
             BLOOD="$cand"

@@ -4,15 +4,15 @@ namespace prism
 
 /// Maps `diskutil info` text to a localization key.
 pub fn smart_status_key(text: str) -> str {
-    let key: str = "smart.unknown".clone()
+    let key: str = "smart.unknown"
     for line in text.lines() {
         let t: str = line.trim()
         if t.starts_with("SMART Status:") {
             let v: str = t[13..].trim().clone()
-            if v == "Verified" { key = "smart.verified".clone() }
-            else if v == "Failing" || v == "Failed" { key = "smart.failing".clone() }
-            else if v == "Not Supported" { key = "smart.not_supported".clone() }
-            else { key = "smart.unknown".clone() }
+            if v == "Verified" { key = "smart.verified" }
+            else if v == "Failing" || v == "Failed" { key = "smart.failing" }
+            else if v == "Not Supported" { key = "smart.not_supported" }
+            else { key = "smart.unknown" }
             break
         }
     }
@@ -29,7 +29,7 @@ pub struct SmartProbe {
 }
 
 pub fn SmartProbe.new() -> SmartProbe {
-    SmartProbe { child: .None, buf: std.bytes.Bytes.new(), pending: false, started_ns: 0u64, status_key: "smart.checking".clone(), last_ok_ns: 0u64 }
+    SmartProbe { child: .None, buf: std.bytes.Bytes.new(), pending: false, started_ns: 0u64, status_key: "smart.checking", last_ok_ns: 0u64 }
 }
 
 pub fn SmartProbe.start_job(mut p: SmartProbe, now_ns: u64) needs { std.sys.Process } {
@@ -41,7 +41,7 @@ pub fn SmartProbe.start_job(mut p: SmartProbe, now_ns: u64) needs { std.sys.Proc
         std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
     } catch {
         std.sys.IoError { .. } => {
-            p.status_key = "smart.unavailable".clone()
+            p.status_key = "smart.unavailable"
             return
         }
     }
@@ -68,11 +68,12 @@ pub fn SmartProbe.poll(mut p: SmartProbe, now_ns: u64) needs { std.sys.Process }
     let chunk: std.bytes.Bytes = std.bytes.Bytes.with_capacity(65536)
     let n: u64 = try { c.read_stdout_within(mut chunk, 0u64)? } catch { std.sys.IoError { .. } => 0u64 }
     if n > 0u64 { p.buf.push_bytes(chunk.view_of()) }
+    let ended: bool = if n == 0u64 { try { let done = c.try_wait()?; done is .Some(_) } catch { std.sys.IoError { .. } => false } } else { false }
     let timed_out: bool = now_ns > p.started_ns.saturating_add(4_000_000_000u64)
     let text: str = std.text.from_utf8_lossy(p.buf.view_of())
     let has_line: bool = smart_status_line_complete(text)
-    if has_line || timed_out {
-        let key: str = if has_line { smart_status_key(text) } else { "smart.unavailable".clone() }
+    if has_line || timed_out || ended {
+        let key: str = if has_line { smart_status_key(text) } else { "smart.unavailable" }
         p.status_key = key
         p.last_ok_ns = now_ns
         p.pending = false

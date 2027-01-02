@@ -25,9 +25,9 @@ pub fn ups_sample() -> UpsData needs { HostStats } {
 pub fn ups_from_raw(raw: UpsInfoRaw, rc: i32) -> UpsData {
     if rc != 0 || raw.present == 0 {
         return UpsData {
-            present: false, name: "".clone(), percent: -1i32, charging: false, on_ac: true,
+            present: false, name: "", percent: -1i32, charging: false, on_ac: true,
             minutes_remaining: -1i64, minutes_to_full: -1i64, voltage_v: 0.0, current_a: 0.0,
-            transport: "".clone(),
+            transport: "",
         }
     }
     let pct: i32 = if raw.percent > 100i32 { 100i32 } else { raw.percent }
@@ -37,7 +37,7 @@ pub fn ups_from_raw(raw: UpsInfoRaw, rc: i32) -> UpsData {
     let ma: f64 = if raw.current_ma > 0i32 { raw.current_ma.to_f64() / 1000.0 } else { 0.0 }
     UpsData {
         present: true,
-        name: if name.len() > 0u64 { name } else { "UPS".clone() },
+        name: if name.len() > 0u64 { name } else { "UPS" },
         percent: if pct < 0i32 { -1i32 } else { pct },
         charging: raw.charging != 0i32,
         on_ac: raw.on_ac != 0i32,

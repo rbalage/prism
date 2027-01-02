@@ -181,7 +181,7 @@ static CFMutableDictionaryRef clpc_channel_dict(uint64_t driver, uint64_t id, co
 }
 
 static void add_clpc_channels(CFMutableArrayRef selected, int os_major) {
-    if (os_major != 27) return;
+    if (os_major < 27) return;
     io_iterator_t iter = 0;
     CFMutableDictionaryRef matching = IOServiceMatching("AppleCLPC");
     if (matching == NULL) return;
@@ -274,13 +274,13 @@ static void parse_cluster_order(CFDictionaryRef props, char *e_key, size_t e_cap
     if (len < 16) return;
     const uint8_t *bytes = CFDataGetBytePtr(data);
     int n = (int)(len / 8);
-    int idx_low = -1, type_low = -1;
+    int idx_low = -1, type_low = 256;
     int idx_high = -1, type_high = -1;
     for (int i = 0; i < n; i++) {
         uint8_t index = bytes[i * 8];
         uint8_t type = bytes[i * 8 + 1];
-        if (type < type_low) { type_low = type; idx_low = index; }
-        if (type > type_high) { type_high = type; idx_high = index; }
+        if ((int)type < type_low) { type_low = type; idx_low = index; }
+        if ((int)type > type_high) { type_high = type; idx_high = index; }
     }
     if (idx_low >= 0) snprintf(e_key, e_cap, "voltage-states%d-sram", idx_low);
     if (idx_high >= 0 && idx_high != idx_low) snprintf(p_key, p_cap, "voltage-states%d-sram", idx_high);
@@ -581,7 +581,6 @@ static void parse_sample(CFDictionaryRef delta, double seconds, float *out, int 
 
 int32_t prism_power_open(void) {
     if (g_pwr.initialized) return g_ior.available && g_pwr.subs != NULL;
-    g_pwr.initialized = 1;
     if (getenv("PRISM_NO_IOREPORT") != NULL) return 0;
     if (!load_ioreport()) return 0;
 
@@ -595,6 +594,10 @@ int32_t prism_power_open(void) {
     if (all == NULL) return 0;
     CFTypeRef arr_ref = CFDictionaryGetValue(all, CFSTR("IOReportChannels"));
     CFMutableArrayRef selected = CFArrayCreateMutable(kCFAllocatorDefault, 0, &kCFTypeArrayCallBacks);
+    if (selected == NULL) {
+        CFRelease(all);
+        return 0;
+    }
     if (arr_ref != NULL && CFGetTypeID(arr_ref) == CFArrayGetTypeID()) {
         CFArrayRef arr = (CFArrayRef)arr_ref;
         CFIndex n = CFArrayGetCount(arr);
@@ -618,6 +621,11 @@ int32_t prism_power_open(void) {
     }
 
     CFMutableDictionaryRef request = CFDictionaryCreateMutableCopy(kCFAllocatorDefault, 0, all);
+    if (request == NULL) {
+        CFRelease(selected);
+        CFRelease(all);
+        return 0;
+    }
     CFDictionarySetValue(request, CFSTR("IOReportChannels"), selected);
     CFMutableDictionaryRef subscribed = NULL;
     void *subs = g_ior.create_subscription(kCFAllocatorDefault, request, &subscribed, 0, NULL);
@@ -646,6 +654,7 @@ int32_t prism_power_open(void) {
     }
     g_pwr.prev_sample = baseline;
     g_pwr.prev_ns = now_ns();
+    g_pwr.initialized = 1;
     return 1;
 }
 

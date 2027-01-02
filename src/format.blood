@@ -57,7 +57,7 @@ pub fn bytes_label(bytes: u64) -> str {
 
 /// Byte rate with the same tiering as `bytes_label`, suffixed with "/s".
 pub fn rate_label(bytes_per_second: f64) -> str {
-    if bytes_per_second != bytes_per_second || bytes_per_second <= 0.0 { return "0 B/s".clone() }
+    if bytes_per_second != bytes_per_second || bytes_per_second <= 0.0 { return "0 B/s" }
     if bytes_per_second >= 1_048_576.0 {
         let mb: f64 = bytes_per_second / 1_048_576.0
         let tenths_mb: u64 = round_nonneg(mb * 10.0)
@@ -74,7 +74,7 @@ pub fn rate_label(bytes_per_second: f64) -> str {
 
 /// Power in W with a mW tier below one watt, and kW above 999.95 W.
 pub fn watts_label(milliwatts: f64) -> str {
-    if milliwatts != milliwatts || milliwatts <= 0.0 { return "0 mW".clone() }
+    if milliwatts != milliwatts || milliwatts <= 0.0 { return "0 mW" }
     if milliwatts < 999.5 { return "${round_nonneg(milliwatts)} mW".clone() }
     let watts: f64 = milliwatts / 1000.0
     let tenths: u64 = round_nonneg(watts * 10.0)
@@ -87,7 +87,7 @@ pub fn watts_label(milliwatts: f64) -> str {
 
 /// Frequency with GHz above 1000 MHz.
 pub fn freq_label(mhz: f64) -> str {
-    if mhz != mhz || mhz <= 0.0 { return "—".clone() }
+    if mhz != mhz || mhz <= 0.0 { return "—" }
     if mhz >= 1000.0 {
         let hundredths: u64 = round_nonneg(mhz / 1000.0 * 100.0)
         "${hundredths / 100u64}.${two_digits(hundredths % 100u64)} GHz"
@@ -96,11 +96,14 @@ pub fn freq_label(mhz: f64) -> str {
     }
 }
 
-/// Degree Celsius with one decimal, e.g. "58.5°".
+/// Degree Celsius with one decimal, e.g. "58.5°" or "-12.0°".
 pub fn celsius_label(celsius: f64) -> str {
-    if celsius != celsius || celsius <= -100.0 { return "—".clone() }
-    let tenths: u64 = round_nonneg(celsius * 10.0)
-    "${tenths / 10u64}.${tenths % 10u64}°"
+    if celsius != celsius || celsius <= -273.15 { return "—" }
+    let neg: bool = celsius < 0.0
+    let magnitude: f64 = if neg { -celsius } else { celsius }
+    let tenths: u64 = round_nonneg(magnitude * 10.0)
+    let sign: str = if neg && tenths > 0u64 { "-" } else { "" }
+    "${sign}${tenths / 10u64}.${tenths % 10u64}°"
 }
 
 test "percent rounding" {
@@ -139,4 +142,7 @@ test "power and frequency labels" {
     assert freq_label(950.0) == "950 MHz"
     assert freq_label(3050.0) == "3.05 GHz"
     assert celsius_label(58.49) == "58.5°"
+    assert celsius_label(-20.0) == "-20.0°"
+    assert celsius_label(-0.04) == "0.0°"
+    assert celsius_label(-300.0) == "—"
 }

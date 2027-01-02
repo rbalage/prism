@@ -13,10 +13,10 @@ pub fn History.new(cap: u64) -> History {
 }
 
 pub fn History.push(mut h: History, value: f32) {
-    if value != value { return }
+    if value != value || value > 1.0e30f32 || value < -1.0e30f32 { return }
     let v: f32 = if value < -1.0e9 { -1.0e9 } else if value > 1.0e9 { 1.0e9 } else { value }
     h.values.push(v)
-    while h.values.len() > h.cap {
+    if h.values.len() > h.cap {
         let _ = h.values.remove(0u64) ?? 0.0
     }
 }
@@ -50,6 +50,10 @@ test "history rejects NaN and clamps extremes" {
     h.push(nan)
     h.push(1.0e12)
     h.push(-1.0e12)
+    let pos_inf: f32 = 1.0f32 / 0.0f32
+    let neg_inf: f32 = -1.0f32 / 0.0f32
+    h.push(pos_inf)
+    h.push(neg_inf)
     assert h.values.len() == 2u64
     assert h.values[0] == 1.0e9
     assert h.values[1] == -1.0e9

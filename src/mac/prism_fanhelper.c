@@ -9,6 +9,7 @@
 // the daemon restore automatic mode and exit.
 #include <errno.h>
 #include <fcntl.h>
+#include <stdatomic.h>
 #include <math.h>
 #include <signal.h>
 #include <stdio.h>
@@ -24,6 +25,12 @@
 
 static void fan_socket_path(uid_t uid, char *out, size_t cap) {
     snprintf(out, cap, "/tmp/com.rbalage.prism.fanhelper.%u.sock", (unsigned)uid);
+}
+
+static volatile sig_atomic_t g_stop_requested = 0;
+static void handle_stop_signal(int sig) {
+    (void)sig;
+    g_stop_requested = 1;
 }
 
 static int write_all(int fd, const char *buf, size_t len) {
@@ -42,11 +49,15 @@ static int write_all(int fd, const char *buf, size_t len) {
 static int read_command_line(int fd, char *line, size_t cap) {
     size_t len = 0;
     while (len + 1 < cap) {
+        if (g_stop_requested) return -1;
         char c = 0;
         ssize_t n = recv(fd, &c, 1, 0);
         if (n == 0) return 0;
         if (n < 0) {
-            if (errno == EINTR) continue;
+            if (errno == EINTR) {
+                if (g_stop_requested) return -1;
+                continue;
+            }
             return -1;
         }
         if (c == '\n') {
@@ -68,6 +79,7 @@ static void send_reply(int fd, int rc) {
 static int serve_connection(int client, uint32_t smc) {
     char line[128];
     for (;;) {
+        if (g_stop_requested) break;
         int got = read_command_line(client, line, sizeof(line));
         if (got <= 0) break;
         if (strncmp(line, "WRITE ", 6) == 0) {
@@ -101,8 +113,15 @@ static int run_daemon(uid_t real_uid, gid_t real_gid) {
     fan_socket_path(real_uid, path, sizeof(path));
     snprintf(lock_path, sizeof(lock_path), "%s.lock", path);
 
-    int lock_fd = open(lock_path, O_CREAT | O_RDWR, 0600);
+    int lock_fd = open(lock_path, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0600);
     if (lock_fd < 0) return 1;
+    struct stat lock_st;
+    if (fstat(lock_fd, &lock_st) != 0 || !S_ISREG(lock_st.st_mode) ||
+        (lock_st.st_uid != 0 && lock_st.st_uid != real_uid)) {
+        close(lock_fd);
+        return 1;
+    }
+    (void)fchmod(lock_fd, 0600);
     if (flock(lock_fd, LOCK_EX | LOCK_NB) != 0) {
         close(lock_fd);
         return 0; // another daemon already owns this user's socket
@@ -125,9 +144,10 @@ static int run_daemon(uid_t real_uid, gid_t real_gid) {
     memset(&addr, 0, sizeof(addr));
     addr.sun_family = AF_UNIX;
     snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", path);
-    if (bind(server, (struct sockaddr *)&addr, sizeof(addr)) != 0 ||
-        chown(path, real_uid, real_gid) != 0 || chmod(path, 0600) != 0 ||
-        listen(server, 4) != 0) {
+    mode_t old_umask = umask(0177); // socket is created 0600, so chown cannot race a chmod
+    int bind_ok = bind(server, (struct sockaddr *)&addr, sizeof(addr));
+    umask(old_umask);
+    if (bind_ok != 0 || chown(path, real_uid, real_gid) != 0 || listen(server, 4) != 0) {
         close(server);
         (void)unlink(path);
         prism_smc_close(smc);
@@ -136,7 +156,7 @@ static int run_daemon(uid_t real_uid, gid_t real_gid) {
     }
 
     int client = -1;
-    while (client < 0) {
+    while (client < 0 && !g_stop_requested) {
         int fd = accept(server, NULL, NULL);
         if (fd < 0) {
             if (errno == EINTR) continue;
@@ -179,11 +199,22 @@ int main(int argc, char **argv) {
             if (devnull > STDERR_FILENO) close(devnull);
         }
         signal(SIGPIPE, SIG_IGN);
+        struct sigaction sa;
+        memset(&sa, 0, sizeof(sa));
+        sa.sa_handler = handle_stop_signal;
+        sigemptyset(&sa.sa_mask);
+        sa.sa_flags = 0; // interrupt accept/recv so cleanup runs promptly
+        sigaction(SIGTERM, &sa, NULL);
+        sigaction(SIGINT, &sa, NULL);
+        sigaction(SIGHUP, &sa, NULL);
         return run_daemon(real_uid, real_gid);
     }
 
-    // One-shot CLI commands are kept for diagnostics and smoke tests.
+    // One-shot CLI commands are kept for diagnostics and smoke tests, but the
+    // setuid binary must not let arbitrary local users bypass the per-uid daemon
+    // socket check; only invoke these directly as real root.
     if (argc < 2) return 2;
+    if (getuid() != 0) return 2;
     if (strcmp(argv[1], "restore") == 0) {
         uint32_t handle = prism_smc_open();
         if (handle == 0) return 3;

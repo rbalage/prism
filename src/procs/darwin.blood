@@ -327,7 +327,7 @@ priv fn darwin_reading_impl(taken_ns: u64, now_unix: i64, with_args: bool) -> Re
         // Fast path used by the monitor: one KERN_PROC_ALL sysctl + one
         // proc_pidinfo(PROC_PIDTASKINFO) per process instead of a per-PID
         // sysctl, cutting a full process scan from ~20 ms to ~2 ms.
-        let cap: u64 = 4096u64
+        let cap: u64 = 16384u64
         let buf: Vec<u8> = Vec.filled<u8>(cap * DARWIN_PROC_RECORD_SIZE, 0u8)
         let slice: [u8] = buf.slice_mut(0u64, cap * DARWIN_PROC_RECORD_SIZE)
         let n: i32 = DarwinProcSys.proc_table(mut slice, cap.to_i32())

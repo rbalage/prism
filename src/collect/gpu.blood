@@ -23,10 +23,10 @@ pub fn gpu_sample() -> GpuData needs { HostStats } {
 
 pub fn gpu_from_raw(raw: GpuInfoRaw, rc: i32) -> GpuData {
     if rc != 0 || raw.available == 0i32 {
-        return GpuData { available: false, error: .Some("no IOAccelerator device found".clone()) }
+        return GpuData { available: false, error: .Some("no IOAccelerator device found") }
     }
     let raw_name: str = c_bytes_to_str(raw.name)
-    let name: str = if raw_name.is_empty() { "GPU".clone() } else { raw_name }
+    let name: str = if raw_name.is_empty() { "GPU" } else { raw_name }
     GpuData {
         available: true, error: .None, name,
         cores: if raw.cores > 0i32 { raw.cores.to_u32() } else { 0u32 },

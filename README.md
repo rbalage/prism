@@ -11,7 +11,7 @@
   Written in <strong>Blood</strong> and <strong>AppKit</strong>, with real Liquid Glass on macOS 26+.
 </p>
 <p align="center">
-  <a href="https://github.com/rbalage/prism/releases/download/v1.7.6/Prism-1.7.6.zip"><img src="https://img.shields.io/badge/Download-Prism%201.7.6%20for%20macOS-0b1b20?style=for-the-badge&logo=apple&logoColor=white" alt="Download Prism 1.7.6 for macOS" height="42"></a>
+  <a href="https://github.com/rbalage/prism/releases/download/v1.7.7/Prism-1.7.7.zip"><img src="https://img.shields.io/badge/Download-Prism%201.7.7%20for%20macOS-0b1b20?style=for-the-badge&logo=apple&logoColor=white" alt="Download Prism 1.7.7 for macOS" height="42"></a>
   <a href="https://rbalage.github.io/prism/features.html"><img src="https://img.shields.io/badge/Feature_tour-Explore-087a63?style=for-the-badge" alt="Explore the feature tour" height="42"></a>
   <a href="https://rbalage.github.io/prism/"><img src="https://img.shields.io/badge/Product_page-Visit-0b1b20?style=for-the-badge" alt="Visit the product page" height="42"></a>
 </p>
@@ -20,14 +20,14 @@
   <img src="https://img.shields.io/badge/universal-arm64%20%2B%20x86__64-0b1b20?style=flat-square" alt="Universal binary: arm64 + x86_64">
   <a href="https://github.com/rbalage/prism/releases"><img src="https://img.shields.io/github/v/release/rbalage/prism?style=flat-square&color=087a63" alt="Latest release"></a>
   <a href="https://github.com/rbalage/prism/releases"><img src="https://img.shields.io/github/downloads/rbalage/prism/total?style=flat-square&color=2fa58a" alt="Downloads"></a>
-  <img src="https://img.shields.io/badge/tests-52%20Blood%20%2B%2043%20native-087a63?style=flat-square" alt="52 Blood tests and 43 native self-checks">
+  <img src="https://img.shields.io/badge/tests-54%20Blood%20%2B%2043%20native-087a63?style=flat-square" alt="54 Blood tests and 43 native self-checks">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0b1b20?style=flat-square" alt="MIT license"></a>
 </p>
 
 ![Prism dashboard in Liquid Glass](docs/assets/og.png)
 
 > [!NOTE]
-> **New in 1.7.6** — issue #13 fixed: the fan knob now tracks the pointer through main-thread stalls, the open Sensors panel refreshes SMC data off the main thread with incremental row updates, and free space now matches Finder/macOS (with a `statfs` fallback for SMB/exFAT). [Read the release notes →](https://github.com/rbalage/prism/releases/tag/v1.7.6)
+> **New in 1.7.7** — Blood 0.0.30 toolchain plus a full code audit/bug-hunt: weather/probe/SMC/IOReport/volume/fan-helper/UI/Blood fixes, compact closed-panel collection, background closed-panel SMC refresh and faster snapshots. [Read the release notes →](https://github.com/rbalage/prism/releases/tag/v1.7.7)
 
 ## 🎬 Prism in sixty seconds
 
@@ -67,7 +67,7 @@ More in [`docs/screenshots/`](docs/screenshots/) — all 13 pages in light and d
 
 ### Download
 
-[**Download Prism 1.7.6 for macOS →**](https://github.com/rbalage/prism/releases/download/v1.7.6/Prism-1.7.6.zip) — direct zip, 2.0 MB.
+[**Download Prism 1.7.7 for macOS →**](https://github.com/rbalage/prism/releases/download/v1.7.7/Prism-1.7.7.zip) — direct zip, 1.8 MB.
 
 - **Universal:** Apple Silicon and Intel (`arm64` + `x86_64`), minimum **macOS 15.0**.
 - **Ad-hoc signed:** if Gatekeeper asks on first open, right-click `Prism.app` in Finder and choose **Open**.
@@ -84,7 +84,7 @@ cd prism
 open ~/Applications/Prism.app
 ```
 
-Needs Xcode Command Line Tools and the Blood 0.0.25 toolchain. The script looks in `~/.blood` and accepts `BLOOD=/path/to/blood`. It runs 52 Blood tests, builds both slices and installs an arm64-only copy for local use.
+Needs Xcode Command Line Tools and the Blood 0.0.30 toolchain. The script looks in `~/.blood` and accepts `BLOOD=/path/to/blood`. It runs 54 Blood tests, builds both slices and installs an arm64-only copy for local use.
 
 </details>
 
@@ -92,11 +92,11 @@ Needs Xcode Command Line Tools and the Blood 0.0.25 toolchain. The script looks 
 
 | | |
 |:--|:--|
-| **Core** | Blood 0.0.25 — collectors, history, scheduling, rules, fan limits and snapshot encoding; thin Objective-C (ARC) AppKit shell and C23 shims. |
+| **Core** | Blood 0.0.30 — collectors, history, scheduling, rules, fan limits and snapshot encoding; thin Objective-C (ARC) AppKit shell and C23 shims. |
 | **Bridge** | A compact status JSON every second via `UiSys.set_status` while closed; a full snapshot via `UiSys.set_snapshot` when the panel, hover card or battery report opens. The native side answers with a single integer action code via `UiSys.pump`. No callbacks. |
 | **Probes** | SMC, IOReport (Energy Model / macOS 27 CLPC), IOKit, sysctl, IOPowerSources and SystemConfiguration in-process; only `curl` and `diskutil` run as timed, non-blocking probes. |
 | **Measured** | **1.44%** combined idle CPU with the panel closed (M4 Max, macOS 27.4; 1.6.0 was 2.49%, 1.5.0 ~3.3%) · **7.8** wakeups/s (was 22.7) · **~55 MB** physical footprint (~114 MB RSS) · **0** child processes on the hot path. |
-| **Verified** | **52** Blood unit tests · **41** native self-check items on both `arm64` and `x86_64` slices. |
+| **Verified** | **54** Blood unit tests · **43** native self-check items on both `arm64` and `x86_64` slices. |
 
 [Technical reference — architecture, full feature details, compatibility notes and known limitations →](docs/REFERENCE.md)
 

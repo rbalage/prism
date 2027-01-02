@@ -403,57 +403,57 @@ pub fn build_snapshot(
     if smc_thermal.available {
         let direct: Vec<TempSnapshot> = []
         if smc_temp_valid(smc_thermal.cpu_avg) {
-            direct.push(TempSnapshot { label: "cpu".clone(), celsius: smc_thermal.cpu_avg.to_f64() })
+            direct.push(TempSnapshot { label: "cpu", celsius: smc_thermal.cpu_avg.to_f64() })
         }
         if smc_temp_valid(smc_thermal.gpu_avg) {
-            direct.push(TempSnapshot { label: "gpu".clone(), celsius: smc_thermal.gpu_avg.to_f64() })
+            direct.push(TempSnapshot { label: "gpu", celsius: smc_thermal.gpu_avg.to_f64() })
             gpu_temp = smc_thermal.gpu_avg.to_f64()
         }
         if direct.len() > 0u64 { temps = direct }
     }
     let raw_smc_temp_rows: Vec<TempSnapshot> = []
-    for s in smc_thermal.sensors.clone() {
+    for s in smc_thermal.sensors {
         raw_smc_temp_rows.push(TempSnapshot { label: s.name.clone(), celsius: s.value.to_f64() })
     }
     let cooked_temp_rows: Vec<TempSnapshot> = []
-    for r in smc_temp_rows_arg.clone() { cooked_temp_rows.push(r.clone()) }
+    for r in smc_temp_rows_arg { cooked_temp_rows.push(r.clone()) }
     let drive_row_idx: u32 = 0u32
-    for d in drive_temps_arg.clone() {
+    for d in drive_temps_arg {
         if d.celsius > -100.0f32 && d.celsius < 130.0f32 && d.name.len() > 0u64 {
             cooked_temp_rows.push(TempSnapshot {
                 label: d.name.clone(), celsius: d.celsius.to_f64(),
-                kind: "ssd.external".clone(), index: drive_row_idx,
+                kind: "ssd.external", index: drive_row_idx,
             })
             drive_row_idx = drive_row_idx + 1u32
         }
     }
     if battery.present && battery.temperature_c > 0.0 {
         cooked_temp_rows.push(TempSnapshot {
-            label: "battery".clone(), celsius: battery.temperature_c,
-            kind: "battery".clone(), index: 0u32,
+            label: "battery", celsius: battery.temperature_c,
+            kind: "battery", index: 0u32,
         })
     }
     let fan_rows: Vec<FanSnapshot> = []
-    for f in fans.clone() {
+    for f in fans {
         fan_rows.push(FanSnapshot { index: f.index, actual: f.actual, target: f.target, min: f.min, max: f.max, manual: f.manual })
     }
     let bt_rows: Vec<BtSnapshot> = []
-    for d in bt.clone() {
+    for d in bt {
         bt_rows.push(BtSnapshot { name: d.name.clone(), battery: d.battery, kind: d.kind })
     }
     let fired_rows: Vec<FiredAlert> = []
-    for f in fired.clone() {
+    for f in fired {
         fired_rows.push(FiredAlert { kind: f.kind, value: f.value })
     }
     let volume_rows: Vec<VolumeSnapshot> = []
-    for v in sys.volumes.clone() {
+    for v in sys.volumes {
         volume_rows.push(VolumeSnapshot {
             name: v.name.clone(), mount: v.mount.clone(), fs: v.fs.clone(),
             kind: v.kind, total: v.total, available: v.available,
         })
     }
     let nvme_rows: Vec<NvmeHealthSnapshot> = []
-    for d in nvme_arg.clone() {
+    for d in nvme_arg {
         nvme_rows.push(NvmeHealthSnapshot {
             name: d.name.clone(), internal: d.internal, used_pct: d.used_pct, spare: d.spare,
             spare_threshold: d.spare_threshold, critical: d.critical,
@@ -465,10 +465,10 @@ pub fn build_snapshot(
     let cpu_usage_pct: f64 = (sys.cpu.global.to_f64() * 10.0 + 0.5).to_u64().to_f64() / 10.0
     let cpu_user_pct: f64 = (sys.cpu.user.to_f64() * 10.0 + 0.5).to_u64().to_f64() / 10.0
     let cpu_system_pct: f64 = (sys.cpu.system.to_f64() * 10.0 + 0.5).to_u64().to_f64() / 10.0
-    let cpu_top: Vec<ProcSnapshot> = proc_list(sys.top_cpu.clone(), 5u64)
-    let mem_top: Vec<ProcSnapshot> = proc_list(sys.top_mem.clone(), 5u64)
+    let cpu_top: Vec<ProcSnapshot> = proc_list(sys.top_cpu, 5u64)
+    let mem_top: Vec<ProcSnapshot> = proc_list(sys.top_mem, 5u64)
     let iface_rows: Vec<NetInterfaceSnapshot> = []
-    for it in ifaces.clone() {
+    for it in ifaces {
         iface_rows.push(NetInterfaceSnapshot {
             name: it.name.clone(), bsd: it.bsd.clone(), kind: it.kind,
             ipv4: it.ipv4.clone(), ipv6: it.ipv6.clone(),
@@ -484,7 +484,7 @@ pub fn build_snapshot(
         cpu: CpuSnapshot {
             usage: cpu_usage_pct, user: cpu_user_pct, system: cpu_system_pct,
             history: h.cpu.to_f64(), user_history: h.cpu_user.to_f64(), system_history: h.cpu_system.to_f64(),
-            cores: f64_list(sys.cores.clone()),
+            cores: f64_list(sys.cores),
             load1: sys.host.load1, load5: sys.host.load5, load15: sys.host.load15,
             p_cores: sys.host.p_cores, e_cores: sys.host.e_cores, top: cpu_top,
         },
@@ -537,7 +537,7 @@ pub fn build_snapshot(
             can_control: fan_can_control && fans.len() > 0u64,
         },
         power: PowerSnapshot {
-            available: power is .Some(_) && chip_mw > 0.0, status_key: power_status_key.clone(),
+            available: power is .Some(_) && (chip_mw > 0.0 || sys_mw > 0.0), status_key: power_status_key.clone(),
             all_mw, ram_mw, display_mw,
             chip_mw, cpu_mw, gpu_mw, ane_mw, sys_mw, p_mhz, e_mhz, gpu_mhz: gpu_freq,
             cpu_active, gpu_active,
@@ -655,24 +655,25 @@ pub fn build_status_snapshot(
     h: Histories, paused: bool, fired: Vec<RuleEvent>, update: UpdateData,
 ) -> StatusSnapshot {
     let temps: Vec<TempSnapshot> = []
-    if smc_thermal.available {
-        if smc_temp_valid(smc_thermal.cpu_avg) {
-            temps.push(TempSnapshot { label: "cpu".clone(), celsius: smc_thermal.cpu_avg.to_f64(), kind: "cpu".clone(), index: 0u32 })
-        }
-        if smc_temp_valid(smc_thermal.gpu_avg) {
-            temps.push(TempSnapshot { label: "gpu".clone(), celsius: smc_thermal.gpu_avg.to_f64(), kind: "gpu".clone(), index: 0u32 })
-        }
-    } else {
-        match power.clone() {
-            .Some(p) => {
-                for t in p.temperatures.clone() {
-                    if smc_temp_valid(t.value.to_f32()) {
-                        temps.push(TempSnapshot { label: t.label.clone(), celsius: t.value, kind: t.label.clone(), index: 0u32 })
-                    }
+    match power.clone() {
+        .Some(p) => {
+            for t in p.temperatures.clone() {
+                if smc_temp_valid(t.value.to_f32()) {
+                    temps.push(TempSnapshot { label: t.label.clone(), celsius: t.value, kind: t.label.clone(), index: 0u32 })
                 }
             }
-            .None => (),
         }
+        .None => (),
+    }
+    if smc_thermal.available {
+        let direct: Vec<TempSnapshot> = []
+        if smc_temp_valid(smc_thermal.cpu_avg) {
+            direct.push(TempSnapshot { label: "cpu", celsius: smc_thermal.cpu_avg.to_f64(), kind: "cpu", index: 0u32 })
+        }
+        if smc_temp_valid(smc_thermal.gpu_avg) {
+            direct.push(TempSnapshot { label: "gpu", celsius: smc_thermal.gpu_avg.to_f64(), kind: "gpu", index: 0u32 })
+        }
+        if direct.len() > 0u64 { temps = direct }
     }
     let chip_mw: f64 = 0.0
     let sys_mw: f64 = 0.0
@@ -685,7 +686,7 @@ pub fn build_status_snapshot(
     }
     let pwr_mw: f64 = if sys_mw > 0.0 { sys_mw } else { chip_mw }
     let fired_rows: Vec<FiredAlert> = []
-    for f in fired.clone() { fired_rows.push(FiredAlert { kind: f.kind, value: f.value }) }
+    for f in fired { fired_rows.push(FiredAlert { kind: f.kind, value: f.value }) }
     let mem_pct: f64 = (sys.mem_used_percent().to_f64() * 10.0 + 0.5).to_u64().to_f64() / 10.0
     let cpu_usage_pct: f64 = (sys.cpu.global.to_f64() * 10.0 + 0.5).to_u64().to_f64() / 10.0
     StatusSnapshot {
@@ -725,7 +726,7 @@ test "status snapshot is compact and carries menu bar fields" {
     let power: PowerSample = PowerSample { combined_power_mw: .Some(12000.0), package_power_mw: .Some(17000.0) }
     let smc: SmcThermal = SmcThermal { available: true, cpu_avg: 55.0f32, gpu_avg: 45.0f32 }
     let status: StatusSnapshot = build_status_snapshot(
-        sys, gpu, batt, .Some(power), "ioreport".clone(), "power.ok".clone(), smc, h, false, [], UpdateData {},
+        sys, gpu, batt, .Some(power), "ioreport", "power.ok", smc, h, false, [], UpdateData {},
     )
     let text: str = std.json.encode(status)
     assert text.contains("\"usage\":12.5")
@@ -735,6 +736,37 @@ test "status snapshot is compact and carries menu bar fields" {
     assert status.power.sys_mw == 17000.0
     assert text.contains("\"history\":[")
     assert !text.contains("\"cores\":")
+}
+
+test "compact status keeps power temperatures when direct SMC is parked" {
+    let sys: SystemData = SystemData {
+        host: HostInfo { uptime: 10u64 },
+        cpu: CpuInfo { global: 5.0 },
+        mem: MemInfo { total: 100u64, used: 40u64 },
+    }
+    let gpu: GpuData = GpuData {}
+    let batt: BatteryData = BatteryData {}
+    let h: Histories = Histories.new()
+    let parked: SmcThermal = SmcThermal { available: true, cpu_avg: -1.0f32, gpu_avg: -1.0f32, max_temp: -1.0f32 }
+    let power: PowerSample = PowerSample {
+        combined_power_mw: .Some(12000.0),
+        package_power_mw: .Some(15000.0),
+        temperatures: [TempReading { label: "gpu", value: 48.0 }],
+    }
+    let status: StatusSnapshot = build_status_snapshot(
+        sys.clone(), gpu.clone(), batt.clone(), .Some(power.clone()), "ioreport", "power.ok", parked, h.clone(), false, [], UpdateData {},
+    )
+    assert status.sensors.temps.len() == 1u64
+    assert status.sensors.temps[0].label == "gpu"
+    assert status.sensors.temps[0].celsius == 48.0
+    assert status.power.available
+    let live: SmcThermal = SmcThermal { available: true, cpu_avg: 55.0f32, gpu_avg: 45.0f32, max_temp: 55.0f32 }
+    let status2: StatusSnapshot = build_status_snapshot(
+        sys, gpu, batt, .Some(power), "ioreport", "power.ok", live, h, false, [], UpdateData {},
+    )
+    assert status2.sensors.temps.len() == 2u64
+    assert status2.sensors.temps[0].label == "cpu"
+    assert status2.sensors.temps[1].label == "gpu"
 }
 
 test "battery history keeps charge states aligned" {
@@ -752,7 +784,7 @@ test "battery history keeps charge states aligned" {
 
 test "snapshot encodes to json with every section" {
     let sys: SystemData = SystemData {
-        host: HostInfo { hostname: "mac".clone(), os: "macOS 27.4".clone(), logical_cores: 16u64, p_cores: 12u64, e_cores: 4u64 },
+        host: HostInfo { hostname: "mac", os: "macOS 27.4", logical_cores: 16u64, p_cores: 12u64, e_cores: 4u64 },
         cpu: CpuInfo { global: 15.0, user: 9.0, system: 4.0, frequency_mhz: 0u64 },
         cores: [10.0f32, 20.0f32],
         mem: MemInfo { total: 1000u64, used: 600u64, available: 400u64, free: 100u64, file_backed: 250u64, anonymous: 500u64, wired: 200u64, compressed: 100u64, swap_used: 100u64 },
@@ -762,13 +794,13 @@ test "snapshot encodes to json with every section" {
     h.push_system(sys.clone())
     let snap: UiSnapshot = build_snapshot(
         sys, GpuData {}, .None, BatteryData { present: false, on_ac: true },
-        UpsData { present: true, name: "Eaton 5E".clone(), percent: 100i32, on_ac: true, voltage_v: 235.0, transport: "USB".clone() },
-        "".clone(), SmcThermal {}, SmcPower {}, [],
-        [DriveTemp { name: "Samsung Portable SSD T5".clone(), celsius: 27.0f32 }],
-        [NvmeHealth { name: "APPLE SSD AP0512Z".clone(), internal: true, used_pct: 3i32, spare: 100i32, spare_threshold: 99i32, critical: 0i32, written: 12400000000000u64, read: 4800000000000u64 }], [], false,
-        "fan.unsupported".clone(), false, "power.unavailable".clone(),
-        WeatherData {}, "smart.verified".clone(), [], [], [], "203.0.113.5".clone(), 12.5, "net.online".clone(),
-        [NetInterface { name: "Wi-Fi".clone(), bsd: "en0".clone(), kind: 1i32, ipv4: "192.168.1.20".clone(), ipv6: "".clone() }],
+        UpsData { present: true, name: "Eaton 5E", percent: 100i32, on_ac: true, voltage_v: 235.0, transport: "USB" },
+        "", SmcThermal {}, SmcPower {}, [],
+        [DriveTemp { name: "Samsung Portable SSD T5", celsius: 27.0f32 }],
+        [NvmeHealth { name: "APPLE SSD AP0512Z", internal: true, used_pct: 3i32, spare: 100i32, spare_threshold: 99i32, critical: 0i32, written: 12400000000000u64, read: 4800000000000u64 }], [], false,
+        "fan.unsupported", false, "power.unavailable",
+        WeatherData {}, "smart.verified", [], [], [], "203.0.113.5", 12.5, "net.online",
+        [NetInterface { name: "Wi-Fi", bsd: "en0", kind: 1i32, ipv4: "192.168.1.20", ipv6: "" }],
         h, false,
         UpdateData {},
     )
@@ -830,8 +862,8 @@ test "gpu snapshot temperature comes from direct SMC and rejects sentinels" {
     let smc: SmcThermal = SmcThermal { available: true, cpu_avg: 50.0f32, gpu_avg: 47.5f32 }
     let snap: UiSnapshot = build_snapshot(
         sys.clone(), gpu.clone(), .None, BatteryData { present: false, on_ac: true }, UpsData { present: false, on_ac: true },
-        "smc".clone(), smc, SmcPower {}, [], [], [], [], false, "fan.no_sensor".clone(), false,
-        "power.waiting".clone(), WeatherData {}, "smart.idle".clone(), [], [], [], "", 0.0, "net.idle".clone(), [],
+        "smc", smc, SmcPower {}, [], [], [], [], false, "fan.no_sensor", false,
+        "power.waiting", WeatherData {}, "smart.idle", [], [], [], "", 0.0, "net.idle", [],
         h, false, UpdateData {},
     )
     assert snap.gpu.temp_c == 47.5
@@ -839,8 +871,8 @@ test "gpu snapshot temperature comes from direct SMC and rejects sentinels" {
     let parked: SmcThermal = SmcThermal { available: true, cpu_avg: -1.0f32, gpu_avg: -1.0f32 }
     let snap2: UiSnapshot = build_snapshot(
         sys, gpu, .None, BatteryData { present: false, on_ac: true }, UpsData { present: false, on_ac: true },
-        "smc".clone(), parked, SmcPower {}, [], [], [], [], false, "fan.no_sensor".clone(), false,
-        "power.waiting".clone(), WeatherData {}, "smart.idle".clone(), [], [], [], "", 0.0, "net.idle".clone(), [],
+        "smc", parked, SmcPower {}, [], [], [], [], false, "fan.no_sensor", false,
+        "power.waiting", WeatherData {}, "smart.idle", [], [], [], "", 0.0, "net.idle", [],
         h, false, UpdateData {},
     )
     assert snap2.gpu.temp_c == -1.0

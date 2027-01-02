@@ -442,11 +442,10 @@ static int32_t prism_smc_read_thermal_sync(uint32_t handle, float *summary, floa
     } else {
         uint8_t picked[PRISM_SMC_MAX_TEMP_KEYS];
         memset(picked, 0, sizeof(picked));
-        int n_e = 0, n_p = 0, n_g = 0;
+        int n_p = 0, n_g = 0;
         for (int i = 0; i < prism_smc_live_n; ++i) {
             char kind = prism_smc_temp_keys[prism_smc_live_idx[i]][1];
-            if (kind == 'e') ++n_e;
-            else if (kind == 'p') ++n_p;
+            if (kind == 'p') ++n_p;
             else if (kind == 'g') ++n_g;
         }
         stride_p = n_p > 8 ? n_p / 8 : 1;
@@ -720,8 +719,10 @@ static int g_prism_async_active = 0;
 static uint32_t g_prism_async_active_handle = 0;
 static uint32_t g_prism_async_req_handle = 0;
 static int32_t g_prism_async_req_family = 0;
+static int32_t g_prism_async_req_rows = 1;
 static uint64_t g_prism_async_epoch = 1;
-static int g_prism_async_cache_valid = 0;
+static int g_prism_async_cache_thermal_valid = 0;
+static int g_prism_async_cache_rows_valid = 0;
 static int g_prism_async_cache_power_valid = 0;
 static uint32_t g_prism_async_cache_handle = 0;
 static int32_t g_prism_async_cache_family = -1;
@@ -744,6 +745,7 @@ static void *prism_smc_async_worker(void *arg) {
         while (!g_prism_async_pending) pthread_cond_wait(&g_prism_async_cond, &g_prism_async_cache_lock);
         uint32_t handle = g_prism_async_req_handle;
         int32_t family = g_prism_async_req_family;
+        int32_t include_rows = g_prism_async_req_rows;
         uint64_t epoch = g_prism_async_epoch;
         g_prism_async_pending = 0;
         g_prism_async_active = 1;
@@ -766,7 +768,7 @@ static void *prism_smc_async_worker(void *arg) {
             // shared. Main-thread fan/power/action calls do not touch them.
             pthread_mutex_lock(&g_prism_temp_io_lock);
             tcount = prism_smc_read_thermal_sync(handle, summary, values, names, 9);
-            if (tcount >= 0) {
+            if (tcount >= 0 && include_rows != 0) {
                 float gpu_avg = summary[1];
                 rcount = prism_smc_read_temp_rows_sync(handle, family, gpu_avg, kinds, indices, row_values, 64);
             }
@@ -775,7 +777,7 @@ static void *prism_smc_async_worker(void *arg) {
         }
         pthread_mutex_lock(&g_prism_async_cache_lock);
         if (epoch == g_prism_async_epoch) {
-            if (tcount >= 0 && rcount >= 0) {
+            if (tcount >= 0) {
                 memset(g_prism_cache_values, 0, sizeof(g_prism_cache_values));
                 memset(g_prism_cache_names, 0, sizeof(g_prism_cache_names));
                 memcpy(g_prism_cache_summary, summary, sizeof(summary));
@@ -784,18 +786,21 @@ static void *prism_smc_async_worker(void *arg) {
                 memcpy(g_prism_cache_values, values, (size_t)tc * sizeof(float));
                 memcpy(g_prism_cache_names, names, (size_t)tc * 8);
                 g_prism_cache_thermal_count = tc;
-                int rc = rcount > 64 ? 64 : rcount;
-                if (rc < 0) rc = 0;
-                memset(g_prism_cache_kinds, 0, sizeof(g_prism_cache_kinds));
-                memset(g_prism_cache_indices, 0, sizeof(g_prism_cache_indices));
-                memset(g_prism_cache_row_values, 0, sizeof(g_prism_cache_row_values));
-                memcpy(g_prism_cache_kinds, kinds, (size_t)rc * sizeof(int32_t));
-                memcpy(g_prism_cache_indices, indices, (size_t)rc * sizeof(int32_t));
-                memcpy(g_prism_cache_row_values, row_values, (size_t)rc * sizeof(float));
-                g_prism_cache_row_count = rc;
                 g_prism_async_cache_handle = handle;
                 g_prism_async_cache_family = family;
-                g_prism_async_cache_valid = 1;
+                g_prism_async_cache_thermal_valid = 1;
+                if (include_rows != 0 && rcount >= 0) {
+                    int rc = rcount > 64 ? 64 : rcount;
+                    if (rc < 0) rc = 0;
+                    memset(g_prism_cache_kinds, 0, sizeof(g_prism_cache_kinds));
+                    memset(g_prism_cache_indices, 0, sizeof(g_prism_cache_indices));
+                    memset(g_prism_cache_row_values, 0, sizeof(g_prism_cache_row_values));
+                    memcpy(g_prism_cache_kinds, kinds, (size_t)rc * sizeof(int32_t));
+                    memcpy(g_prism_cache_indices, indices, (size_t)rc * sizeof(int32_t));
+                    memcpy(g_prism_cache_row_values, row_values, (size_t)rc * sizeof(float));
+                    g_prism_cache_row_count = rc;
+                    g_prism_async_cache_rows_valid = 1;
+                }
             }
             if (power_rc == 0) {
                 memcpy(g_prism_cache_power, power, sizeof(power));
@@ -813,7 +818,7 @@ static void *prism_smc_async_worker(void *arg) {
     return NULL;
 }
 
-int32_t prism_smc_async_kick(uint32_t handle, int32_t family) {
+int32_t prism_smc_async_kick(uint32_t handle, int32_t family, int32_t include_rows) {
     if (handle == 0) return -1;
     pthread_mutex_lock(&g_prism_async_cache_lock);
     if (!g_prism_async_started) {
@@ -825,11 +830,12 @@ int32_t prism_smc_async_kick(uint32_t handle, int32_t family) {
         pthread_detach(thread);
         g_prism_async_started = 1;
     }
-    // Invalidation clears pending, so the next kick queues a fresh refresh.
-    if (g_prism_async_req_handle != handle || !g_prism_async_pending) {
+    // Overwrite any queued (not yet started) request with the newest mode.
+    g_prism_async_req_handle = handle;
+    g_prism_async_req_family = family;
+    g_prism_async_req_rows = include_rows;
+    if (!g_prism_async_pending) {
         g_prism_async_pending = 1;
-        g_prism_async_req_handle = handle;
-        g_prism_async_req_family = family;
         pthread_cond_signal(&g_prism_async_cond);
     }
     pthread_mutex_unlock(&g_prism_async_cache_lock);
@@ -839,7 +845,8 @@ int32_t prism_smc_async_kick(uint32_t handle, int32_t family) {
 void prism_smc_async_invalidate(void) {
     pthread_mutex_lock(&g_prism_async_cache_lock);
     g_prism_async_epoch += 1;
-    g_prism_async_cache_valid = 0;
+    g_prism_async_cache_thermal_valid = 0;
+    g_prism_async_cache_rows_valid = 0;
     g_prism_async_cache_power_valid = 0;
     g_prism_async_pending = 0;
     pthread_mutex_unlock(&g_prism_async_cache_lock);
@@ -852,7 +859,7 @@ int32_t prism_smc_read_thermal(uint32_t handle, float *summary, float *values,
     int used_cache = 0;
     int32_t count = 0;
     pthread_mutex_lock(&g_prism_async_cache_lock);
-    if (g_prism_async_cache_valid && g_prism_async_cache_handle == handle) {
+    if (g_prism_async_cache_thermal_valid && g_prism_async_cache_handle == handle) {
         summary[0] = g_prism_cache_summary[0];
         summary[1] = g_prism_cache_summary[1];
         summary[2] = g_prism_cache_summary[2];
@@ -879,7 +886,7 @@ int32_t prism_smc_read_thermal(uint32_t handle, float *summary, float *values,
 static int32_t prism_smc_read_temp_rows_cached(uint32_t handle, int32_t family, float gpu_avg,
                                                int32_t *kinds, int32_t *indices, float *values, int32_t max_rows) {
     pthread_mutex_lock(&g_prism_async_cache_lock);
-    if (g_prism_async_cache_valid && g_prism_async_cache_handle == handle && g_prism_async_cache_family == family) {
+    if (g_prism_async_cache_rows_valid && g_prism_async_cache_handle == handle && g_prism_async_cache_family == family) {
         int32_t count = g_prism_cache_row_count;
         if (count > max_rows) count = max_rows;
         for (int32_t i = 0; i < count; ++i) {
@@ -942,7 +949,7 @@ static int32_t prism_smc_read_power_sync(uint32_t handle, float *out, int32_t ma
     out[3] = values[3];
     out[4] = ram_keys > 0 ? (float)ram_sum : values[4];
     out[5] = values[5];
-    int any = ok[0] || ok[1] || ok[2] || ok[3] || ok[4] || ok[5] || ram_keys > 0;
+    int any = ok[0] || ok[1] || ok[2] || ok[3] || ok[4] || ok[5] || ram_keys > 0 || dc > 0.0f;
     return any ? 0 : PRISM_SMC_ERR_KEY;
 }
 
@@ -1111,7 +1118,8 @@ void prism_smc_close(uint32_t handle) {
         // connection, then wait for an in-flight read to finish before close.
         pthread_mutex_lock(&g_prism_async_cache_lock);
         g_prism_async_epoch += 1;
-        g_prism_async_cache_valid = 0;
+        g_prism_async_cache_thermal_valid = 0;
+        g_prism_async_cache_rows_valid = 0;
         g_prism_async_cache_power_valid = 0;
         if (g_prism_async_pending && g_prism_async_req_handle == handle) g_prism_async_pending = 0;
         while (g_prism_async_active && g_prism_async_active_handle == handle) {

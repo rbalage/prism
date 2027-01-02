@@ -36,8 +36,14 @@ fn u64_or(text: str, fallback: u64) -> u64 {
     try { std.num.parse_u64(text)? } catch { _ => fallback }
 }
 
-fn f64_or(text: str, fallback: f64) -> f64 {
-    try { std.num.parse_f64(text)? } catch { _ => fallback }
+fn u64_or_max(text: str, fallback: u64, max: u64) -> u64 {
+    let v: u64 = try { std.num.parse_u64(text)? } catch { _ => return fallback }
+    if v > max { fallback } else { v }
+}
+
+fn f64_or(text: str, fallback: f64, min: f64, max: f64) -> f64 {
+    let v: f64 = try { std.num.parse_f64(text)? } catch { _ => return fallback }
+    if v != v || v < min || v > max { fallback } else { v }
 }
 
 /// Parses "cpu,hold,disk,hold,bat,hold,temp,hold,cooldown[,enabled_mask]"; bad
@@ -50,15 +56,15 @@ pub fn rule_config_parse(text: str) -> RuleConfig {
     if parts.len() < 9u64 { return cfg }
     let mask: u64 = if parts.len() >= 10u64 { u64_or(parts[9].trim().clone(), 0x1Fu64) & 0x1Fu64 } else { 0x1Fu64 }
     RuleConfig {
-        cpu_pct: f64_or(parts[0].trim().clone(), cfg.cpu_pct),
-        cpu_hold_s: u64_or(parts[1].trim().clone(), cfg.cpu_hold_s),
-        disk_free_pct: f64_or(parts[2].trim().clone(), cfg.disk_free_pct),
-        disk_hold_s: u64_or(parts[3].trim().clone(), cfg.disk_hold_s),
-        battery_pct: f64_or(parts[4].trim().clone(), cfg.battery_pct),
-        battery_hold_s: u64_or(parts[5].trim().clone(), cfg.battery_hold_s),
-        temp_c: f64_or(parts[6].trim().clone(), cfg.temp_c),
-        temp_hold_s: u64_or(parts[7].trim().clone(), cfg.temp_hold_s),
-        cooldown_s: u64_or(parts[8].trim().clone(), cfg.cooldown_s),
+        cpu_pct: f64_or(parts[0].trim().clone(), cfg.cpu_pct, 0.0, 100.0),
+        cpu_hold_s: u64_or_max(parts[1].trim().clone(), cfg.cpu_hold_s, 86_400u64),
+        disk_free_pct: f64_or(parts[2].trim().clone(), cfg.disk_free_pct, 0.0, 100.0),
+        disk_hold_s: u64_or_max(parts[3].trim().clone(), cfg.disk_hold_s, 86_400u64),
+        battery_pct: f64_or(parts[4].trim().clone(), cfg.battery_pct, 0.0, 100.0),
+        battery_hold_s: u64_or_max(parts[5].trim().clone(), cfg.battery_hold_s, 86_400u64),
+        temp_c: f64_or(parts[6].trim().clone(), cfg.temp_c, 0.0, 150.0),
+        temp_hold_s: u64_or_max(parts[7].trim().clone(), cfg.temp_hold_s, 86_400u64),
+        cooldown_s: u64_or_max(parts[8].trim().clone(), cfg.cooldown_s, 86_400u64),
         mem_hold_s: cfg.mem_hold_s,
         enabled_mask: mask,
     }
@@ -220,6 +226,19 @@ test "config parse and custom thresholds" {
     // After cooldown of 60 s the still-high CPU fires again.
     let ev2: Vec<RuleEvent> = e.step_with(input.clone(), 67_000_000_000u64, cfg.clone())
     assert ev2.len() == 1u64
+}
+
+test "malformed rule values fall back safely" {
+    let cfg: RuleConfig = rule_config_parse("NaN,999999999999,250,-5,101,0,1000,99999999,-1,7")
+    assert cfg.cpu_pct == 90.0
+    assert cfg.cpu_hold_s == 10u64
+    assert cfg.disk_free_pct == 8.0
+    assert cfg.disk_hold_s == 30u64
+    assert cfg.battery_pct == 20.0
+    assert cfg.temp_c == 95.0
+    assert cfg.temp_hold_s == 10u64
+    assert cfg.cooldown_s == 300u64
+    assert cfg.enabled_mask == 7u64
 }
 
 test "rules can be disabled individually" {

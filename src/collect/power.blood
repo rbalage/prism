@@ -107,7 +107,7 @@ pub fn PowerSampler.new() -> PowerSampler needs { PowerSys } {
     PowerSampler {
         available: ok,
         have_sample: false,
-        status_key: if ok { "power.waiting".clone() } else { "power.unavailable".clone() },
+        status_key: if ok { "power.waiting" } else { "power.unavailable" },
     }
 }
 
@@ -120,21 +120,21 @@ pub fn PowerSampler.poll(mut p: PowerSampler, smc: SmcPower) -> Option<PowerSamp
         match power_from_raw(raw, smc) {
             .Some(s) => {
                 p.have_sample = true
-                p.status_key = "power.ok".clone()
+                p.status_key = "power.ok"
                 return .Some(s)
             }
             .None => {
                 // A successful IOReport read without any energy field means this
                 // Mac has no usable power channels; stop polling.
                 p.available = false
-                p.status_key = "power.unavailable".clone()
+                p.status_key = "power.unavailable"
             }
         }
     } else if rc == 0i32 {
-        if !p.have_sample { p.status_key = "power.waiting".clone() }
+        if !p.have_sample { p.status_key = "power.waiting" }
     } else {
         p.available = false
-        p.status_key = "power.unavailable".clone()
+        p.status_key = "power.unavailable"
     }
     .None
 }

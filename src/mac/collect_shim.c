@@ -109,7 +109,8 @@ static void prism_copy_cfstring(CFStringRef s, char *out, size_t cap) {
     if (out == NULL || cap == 0) return;
     out[0] = '\0';
     if (s == NULL || CFGetTypeID(s) != CFStringGetTypeID()) return;
-    CFStringGetCString(s, out, (CFIndex)cap, kCFStringEncodingUTF8);
+    if (!CFStringGetCString(s, out, (CFIndex)cap, kCFStringEncodingUTF8)) out[0] = '\0';
+    out[cap - 1] = '\0';
 }
 
 static int prism_cf_int(CFDictionaryRef d, CFStringRef key, int *out) {
@@ -470,15 +471,22 @@ int32_t prism_net_interfaces(char *names, char *bsds, int32_t *kinds, char *ipv4
             if (e == NULL) continue;
             e->flags |= a->ifa_flags;
             if (a->ifa_addr == NULL) continue;
-            if (a->ifa_addr->sa_family == AF_INET && !e->has_v4) {
+            if (a->ifa_addr->sa_family == AF_INET) {
                 struct sockaddr_in *sin = (struct sockaddr_in *)a->ifa_addr;
                 char buf[INET_ADDRSTRLEN] = { 0 };
                 if (inet_ntop(AF_INET, &sin->sin_addr, buf, sizeof(buf)) != NULL) {
                     uint32_t addr = ntohl(sin->sin_addr.s_addr);
                     if ((addr >> 24) != 127u) {
                         int is_linklocal = ((addr >> 16) == 0xA9FEu);
-                        if (e->ipv4[0] != '\0' && is_linklocal) continue;
+                        if (e->has_v4) {
+                            // Allow a real DHCP address to replace an earlier link-local one.
+                            struct in_addr old_addr;
+                            int old_linklocal = inet_pton(AF_INET, e->ipv4, &old_addr) == 1 &&
+                                ((ntohl(old_addr.s_addr) >> 16) == 0xA9FEu);
+                            if (!(old_linklocal && !is_linklocal)) continue;
+                        }
                         strncpy(e->ipv4, buf, sizeof(e->ipv4) - 1);
+                        e->ipv4[sizeof(e->ipv4) - 1] = '\0';
                         e->has_v4 = 1;
                     }
                 }
@@ -670,12 +678,12 @@ static void prism_disk_scan(void) {
     IOObjectRelease(it);
 }
 
-#define PRISM_VOLUME_CACHE_MAX 16
-#define PRISM_VOLUME_REFRESH_MS 5000ull
+#define PRISM_VOLUME_CACHE_MAX 32
+#define PRISM_VOLUME_REFRESH_MS 15000ull
 #define PRISM_VOLUME_QUEUE_MAX 32
 
 typedef struct {
-    char mount[256];
+    char mount[PATH_MAX];
     uint64_t available;      // 0 means the volume does not expose the key (SMB)
     uint64_t expires_ms;
     int valid;
@@ -687,7 +695,7 @@ static int prism_volume_cache_next = 0;
 static pthread_mutex_t prism_volume_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t prism_volume_cond = PTHREAD_COND_INITIALIZER;
 static int prism_volume_worker_started = 0;
-static char prism_volume_queue[PRISM_VOLUME_QUEUE_MAX][256];
+static char prism_volume_queue[PRISM_VOLUME_QUEUE_MAX][PATH_MAX];
 static int prism_volume_queue_head = 0;
 static int prism_volume_queue_tail = 0;
 static int prism_volume_queue_count = 0;
@@ -725,7 +733,7 @@ static int prism_volume_lookup_important(const char *mount, uint64_t *out) {
 static void *prism_volume_worker(void *arg) {
     (void)arg;
     for (;;) {
-        char mount[256];
+        char mount[PATH_MAX];
         pthread_mutex_lock(&prism_volume_lock);
         while (prism_volume_queue_count <= 0) {
             pthread_cond_wait(&prism_volume_cond, &prism_volume_lock);
@@ -771,9 +779,11 @@ static int prism_volume_enqueue_locked(const char *mount) {
 }
 
 // Finder/macOS count purgeable space as available for important usage; statfs
-// f_bavail does not. The first lookup for a mount is synchronous (startup or
-// volume attach); later refreshes run on a worker thread and return the cached
-// value, so the 1 Hz UI loop never blocks on CacheDelete/CFURL (5-15 ms).
+// f_bavail does not. The first lookup for a local mount is synchronous (startup
+// or volume attach); later refreshes run on a worker thread and return the
+// cached value, so the 1 Hz UI loop never blocks on CacheDelete/CFURL (5-15 ms).
+// The 15 s TTL keeps background refresh overhead small while staying close to
+// Finder's free-space value; network mounts use statfs directly.
 static uint64_t prism_volume_available_important(const char *mount, uint64_t fallback, uint64_t total) {
     if (mount == NULL || mount[0] == '\0') return fallback;
     uint64_t now = prism_monotonic_ms();
@@ -838,7 +848,7 @@ int prism_disk_info(PrismDiskInfo *out) {
     prism_disk_ticks += 1;
     for (int i = 0; i < prism_disk_service_count; i++) {
         CFTypeRef stats = IORegistryEntryCreateCFProperty(prism_disk_services[i], CFSTR("Statistics"), kCFAllocatorDefault, 0);
-        if (stats == NULL) { prism_disk_ticks = 1000; continue; }
+        if (stats == NULL) continue;
         if (CFGetTypeID(stats) == CFDictionaryGetTypeID()) {
             CFDictionaryRef d = (CFDictionaryRef)stats;
             CFTypeRef r = CFDictionaryGetValue(d, CFSTR("Bytes (Read)"));
@@ -901,7 +911,9 @@ int32_t prism_disk_volumes(char *names, char *mounts, char *fstypes,
         uint64_t total = (uint64_t)s->f_blocks * (uint64_t)s->f_bsize;
         uint64_t fallback = (uint64_t)s->f_bavail * (uint64_t)s->f_bsize;
         totals[n] = total;
-        available[n] = prism_volume_available_important(mnt, fallback, total);
+        // Network shares (SMB/AFP/NFS) do not expose a meaningful important-usage
+        // value and may block in CacheDelete; use statfs directly for them.
+        available[n] = (s->f_flags & MNT_LOCAL) ? prism_volume_available_important(mnt, fallback, total) : fallback;
         ++n;
     }
     free(buf);

@@ -39,8 +39,8 @@ pub fn update_parse(text: str, checked_at: u64) -> Option<UpdateData> {
     if r.tag_name.len() == 0u64 && r.html_url.len() == 0u64 { return .None }
     let raw: str = r.tag_name.trim()
     let version: str = if raw.starts_with("v") || raw.starts_with("V") { raw[1..].trim().clone() } else { raw.clone() }
-    let release_title: str = if r.name.trim().len() > 0u64 { r.name.trim().clone() } else if version.len() > 0u64 { "Prism ${version}".clone() } else { "Prism".clone() }
-    let changelog: str = if r.body.trim().len() > 0u64 { r.body.clone() } else { "Release notes are available on GitHub.".clone() }
+    let release_title: str = if r.name.trim().len() > 0u64 { r.name.trim().clone() } else if version.len() > 0u64 { "Prism ${version}".clone() } else { "Prism" }
+    let changelog: str = if r.body.trim().len() > 0u64 { r.body.clone() } else { "Release notes are available on GitHub." }
     let download: str = r.html_url.clone()
     let found: bool = false
     for a in r.assets.clone() {
@@ -50,7 +50,7 @@ pub fn update_parse(text: str, checked_at: u64) -> Option<UpdateData> {
         }
     }
     .Some(UpdateData {
-        status_key: "update.ok".clone(),
+        status_key: "update.ok",
         latest_version: version,
         name: release_title,
         changelog,
@@ -88,7 +88,7 @@ pub fn UpdateProbe.start_job(mut p: UpdateProbe, now_ns: u64, now_unix: u64) nee
         std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
     } catch {
         std.sys.IoError { .. } => {
-            p.data.status_key = "update.error".clone()
+            p.data.status_key = "update.error"
             p.data.checked_at = now_unix
             p.last_done_ns = now_ns
             return
@@ -99,7 +99,7 @@ pub fn UpdateProbe.start_job(mut p: UpdateProbe, now_ns: u64, now_unix: u64) nee
     p.buf = std.bytes.Bytes.new()
     p.pending = true
     p.started_ns = now_ns
-    p.data.status_key = "update.checking".clone()
+    p.data.status_key = "update.checking"
     p.data.checked_at = 0u64
 }
 
@@ -113,13 +113,16 @@ pub fn UpdateProbe.poll(mut p: UpdateProbe, now_ns: u64, now_unix: u64) needs { 
     // to the parser and report a spurious update error.
     let rounds: u64 = 0u64
     let reading: bool = true
+    let last_n: u64 = 0u64
     while reading && rounds < 8u64 {
         let chunk: std.bytes.Bytes = std.bytes.Bytes.with_capacity(65536)
         let n: u64 = try { c.read_stdout_within(mut chunk, 0u64)? } catch { std.sys.IoError { .. } => 0u64 }
+        last_n = n
         if n > 0u64 { p.buf.push_bytes(chunk.view_of()) }
         else { reading = false }
         rounds += 1u64
     }
+    let ended: bool = if last_n == 0u64 { try { let done = c.try_wait()?; done is .Some(_) } catch { std.sys.IoError { .. } => false } } else { false }
     let text: str = std.text.from_utf8_lossy(p.buf.view_of())
     let timed_out: bool = now_ns > p.started_ns.saturating_add(10_000_000_000u64)
     // Only finish when the document decodes successfully; a failed decode is
@@ -138,8 +141,8 @@ pub fn UpdateProbe.poll(mut p: UpdateProbe, now_ns: u64, now_unix: u64) needs { 
     }
     let trimmed: str = text.trim()
     let error_doc: bool = trimmed.starts_with("{") && trimmed.ends_with("}") && trimmed.contains("\"message\"")
-    if error_doc || timed_out {
-        p.data.status_key = "update.error".clone()
+    if error_doc || timed_out || ended {
+        p.data.status_key = "update.error"
         p.data.checked_at = now_unix
         p.pending = false
         p.buf = std.bytes.Bytes.new()

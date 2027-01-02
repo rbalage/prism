@@ -11,6 +11,7 @@
 #include <libproc.h>
 #include <sys/proc_info.h>
 #include <unistd.h>
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -126,9 +127,18 @@ int32_t prism_proc_table(char *out, int32_t max_records) {
         if (grown == NULL) return -1;
         buf = grown; cap = alloc;
     }
-    size_t len = cap;
     if (buf == NULL || cap < sizeof(struct kinfo_proc)) return -1;
-    if (sysctl(mib, 4, buf, &len, NULL, 0) != 0 || len < sizeof(struct kinfo_proc)) return -1;
+    size_t len = cap;
+    for (int attempt = 0; attempt < 4; attempt++) {
+        if (sysctl(mib, 4, buf, &len, NULL, 0) == 0) break;
+        if (errno != ENOMEM) return -1;
+        size_t grow = cap + cap / 2u + 4096u;
+        if (grow <= cap || grow > (size_t)64u * 1024u * 1024u) return -1;
+        char *grown = (char *)realloc(buf, grow);
+        if (grown == NULL) return -1;
+        buf = grown; cap = grow; len = cap;
+    }
+    if (len < sizeof(struct kinfo_proc)) return -1;
     const size_t rec = sizeof(struct kinfo_proc);
     int32_t count = 0;
     for (size_t off = 0; off + rec <= len && count < max_records; off += rec) {
